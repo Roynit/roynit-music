@@ -8,6 +8,8 @@ mod notify;
 mod voice;
 mod chat_media_ui;
 mod skins;
+mod rooms;
+mod groups_ui;
 mod custom_ui;
 mod shop_assets;
 mod shop_ui;
@@ -287,6 +289,20 @@ struct App {
     /// A voice message being recorded: the friend it is for, and the recording.
     recording: Option<(String, voice::Recorder)>,
     photo_view: Option<chat_media_ui::PhotoView>,
+    groups: rooms::Groups,
+    open_group: Option<String>,
+    open_channel: Option<String>,
+    room_saved: Option<groups_ui::SavedPlayback>,
+    room_sync_state: groups_ui::RoomSync,
+    group_form: groups_ui::GroupForm,
+    channel_form: Option<(String, String, String)>,
+    /// The newest message seen in each group channel, to mark the ones with something new.
+    channel_seen: HashMap<String, i64>,
+    room_query: String,
+    room_results: Vec<Track>,
+    /// A room search is on its way, and the songs already played, queued or asked for from the results.
+    room_searching: bool,
+    room_added: std::collections::HashSet<String>,
     update_staging: bool,
     /// Update now was pressed: install as soon as the download is verified.
     update_now: bool,
@@ -592,6 +608,18 @@ impl App {
             update_told: String::new(),
             recording: None,
             photo_view: None,
+            groups: rooms::Groups::new(String::new()),
+            open_group: None,
+            open_channel: None,
+            room_saved: None,
+            room_sync_state: Default::default(),
+            group_form: Default::default(),
+            channel_form: None,
+            channel_seen: HashMap::new(),
+            room_query: String::new(),
+            room_results: Vec::new(),
+            room_searching: false,
+            room_added: Default::default(),
             update_due: std::time::Instant::now() + std::time::Duration::from_secs(30 * 60),
             update_staging: false,
             update_now: false,
@@ -831,6 +859,11 @@ impl App {
         }
         match tag {
             "account-merged" => self.roynit_merge_complete(),
+            "room-search" => {
+                self.room_searching = false;
+                self.room_results = serde_json::from_value(data.get("tracks").cloned().unwrap_or_default()).unwrap_or_default();
+            }
+            "room-fill" => self.room_fill_arrived(&data),
             "account-reset" => {
                 self.roy_account.library_reset();
                 self.reset_mixes();
@@ -8189,7 +8222,7 @@ impl eframe::App for App {
                 });
             return;
         }
-        self.friends_tick();
+        self.friends_tick(ctx);
         self.notify_tick();
         image_cache::prefetch(ctx, self.social.friends.iter().filter_map(|f| self.social.avatar_uri(&f.person)).chain(self.social.suggestions.iter().filter_map(|p| self.social.avatar_uri(p))));
         self.player_bar(ctx);

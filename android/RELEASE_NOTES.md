@@ -1,5 +1,6 @@
 # Roy Music for Android
 
-- New Custom page (tap your picture, then Custom): 21 skins that recolour the whole app without moving anything, from Dark and Light to Sakura, Aurora, Ocean and bright Pop colours.
-- Many skins come with a moving background: falling leaves, snow and petals, fish, shooting stars, aurora and smoke. It can be switched off.
-- The skin you pick follows your account to the PC app and back.
+- Groups, like Discord servers: find them in the Friends tab. Chat in text channels, and listen together in voice channels, in step with your friends on the phone or the PC.
+- The first one in a voice channel picks the music: search, play or queue songs, or a whole playlist. Others ask for songs and the host accepts them. When the queue runs out, similar songs keep playing.
+- Leaving brings back what you were playing. Joining on another device moves you there.
+- Shop: items bought in another colour now show as owned instead of with a price.

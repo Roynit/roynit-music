@@ -37,6 +37,7 @@ class MainActivity : Activity(), SongHost {
     private lateinit var library: LibraryPage
     private lateinit var friends: FriendsPage
     private lateinit var chat: ChatView
+    private lateinit var groupView: GroupView
     private lateinit var pages: List<Page>
     private lateinit var nowPlaying: NowPlayingView
     private lateinit var cropper: CropView
@@ -154,6 +155,7 @@ class MainActivity : Activity(), SongHost {
             cropper.visibility == View.VISIBLE -> { cropper.visibility = View.GONE; cropDone?.invoke(null); cropDone = null }
             nowPlaying.isOpen -> nowPlaying.close()
             detail.isOpen -> detail.back()
+            groupView.isOpen -> groupView.back()
             selected == 2 && library.back() -> Unit
             selected == 3 && friends.back() -> Unit
             else -> @Suppress("DEPRECATION") super.onBackPressed()
@@ -195,6 +197,12 @@ class MainActivity : Activity(), SongHost {
         detail = DetailView(this, this)
         // Inside the page area, so the player bar and the tabs stay in reach while a page is open.
         frame.addView(detail, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        // A group's page and its voice rooms, also inside the page area so the player bar stays in reach.
+        groupView = GroupView(this) { channel, group -> chat.openChannel(channel, group) }
+        frame.addView(groupView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        Rooms.init(this)
+        Rooms.say = { say(it) }
+        Rooms.show = { id -> nowPlaying.close(); select(3); if (id == null) groupView.openRoom() else groupView.openGroup(id) }
         drawer = DrawerView(this, { select(it) }, { select(2); library.showRecents() }, { select(3); friends.openShop() })
         root.addView(drawer, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         chat = ChatView(this, { person -> chat.close(); select(3); friends.openPerson(person) }, { })
@@ -301,6 +309,7 @@ class MainActivity : Activity(), SongHost {
             image.setColorFilter(color)
             text.setTextColor(color)
         }
+        if (index != 3 && ::groupView.isInitialized) groupView.close()
         if (index == selected && animate) return
         val old = pages[selected]
         val new = pages[index]

@@ -1,3 +1,11 @@
+# Roy Music 0.4.3
+
+- Groups, like Discord servers: make a group with your friends, chat in its text channels (with photos and voice messages), and listen together in its voice channels.
+- In a voice channel everyone hears the same music in step. The first one in is the host and picks songs or whole playlists; when the queue runs out, songs in the same style carry on. Others can ask for songs, and the host accepts or declines.
+- Leaving a voice channel brings back what you were playing. If the host leaves, the music pauses, and after 5 minutes the next person becomes the host.
+- One account is in one voice channel on one device: joining from your phone moves you there and the PC steps out, like on Discord.
+- Shop: items bought in another colour now show as owned (Wear or Wearing) instead of with a price.
+
 # Roy Music 0.4.2
 
 - New Settings → Custom: 21 skins that recolour the whole app without moving anything. Classic skins (Dark, Light, Green, Ocean, Latte coffee, Snow, Sakura, Meteor shower, Starry night, Aurora, Color smoke, Album colors) and bright Pop skins (Paper, Lilac, Lemon, Bubblegum, Sky, Mint, Night, Grape).

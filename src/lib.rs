@@ -1515,7 +1515,7 @@ impl Engine {
             "cookies.browser"=>{let browser=p["browser"].as_str().filter(|s|!s.is_empty());ensure!(browser.is_none_or(|s|["chrome","edge","firefox","brave","vivaldi","opera"].contains(&s)),"Unsupported browser");self.providers.browser=browser.map(str::to_owned);self.store.data.settings.insert("cookie_browser".into(),json!(browser));self.store.save()?;Ok(json!({"browser":browser,"scope":"yt-dlp playback only; Music account personalization uses a cookie file"}))},
             "spotify.library"|"spotify.import"=>self.submit_job(&json!({"operation":command,"params":p})),
             "spotify.search" => self.submit_job(&json!({"operation":"spotify.search","params":p})),
-            "player.request" => {self.radio=None;self.region_end=None;self.request_playback(text(p,"id")?,true,0.)}
+            "player.request" => {self.radio=None;self.region_end=None;self.request_playback(text(p,"id")?,true,p["position"].as_f64().unwrap_or(0.).max(0.))}
             "player.next.request"|"player.previous.request"=>{
                 let cursor=cancelled_cursor.unwrap_or_else(||QueueCursor{index:self.store.data.queue.index,back_stack:self.store.data.queue.back_stack.clone()});
                 let id=if command=="player.next.request"{self.advance_queue(false)}else{self.store.data.queue.previous().map(str::to_owned)};

@@ -405,7 +405,13 @@ impl App {
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 12.;
                 for item in row {
-                    let choice = self.shop_choice.get(&item.id).copied().unwrap_or(0).min(item.variants.len() - 1);
+                    // Owning is per colour: open each card on the colour you wear, else one you own, else the first.
+                    let has = |i: usize| owned.contains(&format!("{}:{}", item.id, item.variants[i].id));
+                    let choice = self.shop_choice.get(&item.id).copied()
+                        .or_else(|| (0..item.variants.len()).find(|&i| equipped.get(&item.kind) == Some(&format!("{}:{}", item.id, item.variants[i].id))))
+                        .or_else(|| (0..item.variants.len()).find(|&i| has(i)))
+                        .unwrap_or(0)
+                        .min(item.variants.len() - 1);
                     let variant = &item.variants[choice];
                     let key = format!("{}:{}", item.id, variant.id);
                     let price = prices.get(item.id.as_str()).copied().unwrap_or(item.price);
@@ -421,8 +427,11 @@ impl App {
                             for (i, v) in item.variants.iter().enumerate() {
                                 let (rect, response) = ui.allocate_exact_size(egui::vec2(20., 20.), egui::Sense::click());
                                 ui.painter().circle_filled(rect.center(), 8.5, hex(&v.color));
+                                // White ring: the colour shown; green ring: a colour you own.
                                 if i == choice {
                                     ui.painter().circle_stroke(rect.center(), 10., egui::Stroke::new(2., crate::skins::text()));
+                                } else if has(i) {
+                                    ui.painter().circle_stroke(rect.center(), 10., egui::Stroke::new(2., crate::skins::accent()));
                                 }
                                 if response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                                     self.shop_choice.insert(item.id.clone(), i);

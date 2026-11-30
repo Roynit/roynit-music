@@ -291,6 +291,7 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
     // ---- friends ----
 
     private fun loadFriends() {
+        Rooms.load { if (mode == Mode.Friends && Account.signedIn) render() }
         Thread {
             val reply = Account.call("GET", "/social")
             val found = Account.call("GET", "/friends/suggestions").optJSONArray("suggestions")
@@ -337,6 +338,7 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
             body.addView(note(social.getString("error")))
             return
         }
+        drawGroups()
         val incoming = social.optJSONArray("incoming")
         if (incoming != null && incoming.length() > 0) {
             section("Requests")
@@ -358,6 +360,58 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
             section("Waiting for an answer")
             for (i in 0 until outgoing.length()) outgoing.getJSONObject(i).let { p -> row(p, "Request sent").apply { foreground = pressable(); setOnClickListener { openPerson(p) } } }
         }
+    }
+
+    /** Groups, like Discord servers: each opens its channels; the voice channel you are in is shown on top. */
+    private fun drawGroups() {
+        section("Groups")
+        Rooms.channel?.let {
+            body.addView(LinearLayout(c).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                background = roundRect(Skins.overlay(0x22), c.dp(14))
+                setPadding(c.dp(12), c.dp(10), c.dp(12), c.dp(10))
+                addView(c.icon(R.drawable.ic_volume, Ui.GREEN, 32, 4))
+                addView(LinearLayout(c).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(c.label(14f, Ui.GREEN, bold = true).apply { text = "Voice connected" })
+                    addView(c.label(13f, Ui.MUTED).apply { text = Rooms.channelName + " / " + Rooms.groupName })
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = c.dp(10) })
+                addView(button("Leave") { Rooms.leave(); render() })
+                foreground = pressable()
+                setOnClickListener { Rooms.show?.invoke(null) }
+            }, wide(4))
+        }
+        val groups = (0 until Rooms.groups.length()).map { Rooms.groups.getJSONObject(it) }
+        groups.forEach { g ->
+            val listening = g.optJSONArray("channels")?.let { a -> (0 until a.length()).sumOf { a.getJSONObject(it).optJSONArray("voice")?.length() ?: 0 } } ?: 0
+            val members = g.optJSONArray("members")?.length() ?: 0
+            body.addView(LinearLayout(c).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, c.dp(8), 0, c.dp(8))
+                foreground = pressable()
+                addView(c.label(18f, Ui.TEXT, bold = true).apply {
+                    text = g.optString("name").take(1).uppercase()
+                    gravity = Gravity.CENTER
+                    background = roundRect(Ui.RAISED, c.dp(14))
+                }, LinearLayout.LayoutParams(c.dp(44), c.dp(44)))
+                addView(LinearLayout(c).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(c.label(15f, Ui.TEXT, bold = true).apply { text = g.optString("name") })
+                    addView(c.label(13f, if (listening > 0) Ui.GREEN else Ui.MUTED).apply { text = "$members member" + (if (members == 1) "" else "s") + if (listening > 0) "  -  $listening listening" else "" })
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = c.dp(12) })
+                setOnClickListener { Rooms.show?.invoke(g.optString("id")) }
+            }, wide(0))
+        }
+        if (Rooms.loaded && groups.isEmpty()) body.addView(note("Make a group with your friends: chat in its channels, and listen together in its voice channels."))
+        body.addView(LinearLayout(c).apply {
+            addView(button("New group") {
+                val field = input("Group name").apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES }
+                dialog("New group", field, "Create") {
+                    val name = field.text.toString().trim()
+                    if (name.isNotEmpty()) Rooms.change("POST", "/groups", JSONObject().put("name", name)) { reply -> render(); Rooms.show?.invoke(reply.optString("created")) }
+                }
+            })
+        }, wide(6))
     }
 
     private fun row(person: JSONObject, line: String, extra: View? = null, badge: Int = 0): LinearLayout {

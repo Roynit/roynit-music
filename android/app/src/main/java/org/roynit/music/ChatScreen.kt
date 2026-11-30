@@ -226,18 +226,31 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
         header.addView(avatarFor(who.optString("display_name"), Account.avatarUrl(who.optString("id"), who.optInt("avatar_version")), 38, who.optJSONObject("equipped")), LinearLayout.LayoutParams(c.dp(38), c.dp(38)).apply { marginStart = c.dp(2) })
         header.addView(LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
-            setOnClickListener { onProfile(who) }
+            if (!inChannel) setOnClickListener { onProfile(who) }
             addView(c.label(17f, Ui.TEXT, bold = true).apply { text = who.optString("display_name") })
-            addView(c.label(12f, Ui.MUTED).apply { text = "@" + who.optString("username") })
+            addView(c.label(12f, Ui.MUTED).apply { text = if (inChannel) who.optString("subtitle") else "@" + who.optString("username") })
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = c.dp(12) })
     }
 
     // ---- the network ----
 
+    /** A group channel's chat (opened with [openChannel]) rather than one with a friend. */
+    private val inChannel get() = person?.optString("id")?.startsWith("ch:") == true
+
+    private fun pathOf(who: JSONObject): String = who.optString("id").let { if (it.startsWith("ch:")) "/channels/${it.removePrefix("ch:")}/messages" else "/messages/$it" }
+
+    /** Who wrote [m]: you, or in a channel the member it names. */
+    private fun author(m: JSONObject) = if (m.optBoolean("mine")) "me" else m.optJSONObject("sender")?.optString("id").orEmpty()
+
+    /** Opens the chat of a group channel; [channel] has its id and name, [group] the group's name. */
+    fun openChannel(channel: JSONObject, group: String) {
+        open(JSONObject().put("id", "ch:" + channel.optString("id")).put("display_name", (if (channel.optString("kind") == "voice") "" else "#") + channel.optString("name")).put("subtitle", group))
+    }
+
     private fun load(first: Boolean) {
         val who = person ?: return
         Thread {
-            val reply = Account.call("GET", "/messages/${who.optString("id")}?after=$last&read=1")
+            val reply = Account.call("GET", "${pathOf(who)}?after=$last&read=1")
             val found = reply.optJSONArray("messages")
             val marks = reply.optJSONObject("reactions")
             post {
@@ -285,7 +298,7 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
         Thread {
             val body = JSONObject().put("body", text)
             if (replyId > 0) body.put("reply_to", replyId)
-            val reply = Account.call("POST", "/messages/${who.optString("id")}", body)
+            val reply = Account.call("POST", pathOf(who), body)
             post {
                 messages.remove(placeholder)
                 if (!reply.has("error") && messages.none { it.optLong("id") == reply.optLong("id") }) {
@@ -301,7 +314,7 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
     private fun react(message: JSONObject, emoji: String?) {
         val who = person ?: return
         val id = message.optLong("id")
-        if (id <= 0) return
+        if (id <= 0 || inChannel) return
         val others = reactions[id].orEmpty().filter { !it.second }
         reactions[id] = if (emoji == null) others else others + (emoji to true)
         draw(false)
@@ -321,7 +334,7 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
         val groups = ArrayList<MutableList<JSONObject>>()
         for (m in messages) {
             val tail = groups.lastOrNull()?.last()
-            if (tail != null && photo(m) && photo(tail) && tail.optBoolean("mine") == m.optBoolean("mine") && m.optLong("at") - tail.optLong("at") <= 120) groups.last() += m
+            if (tail != null && photo(m) && photo(tail) && author(tail) == author(m) && m.optLong("at") - tail.optLong("at") <= 120) groups.last() += m
             else groups += mutableListOf(m)
         }
         for ((index, group) in groups.withIndex()) {
@@ -336,9 +349,15 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
                 setPadding(0, c.dp(12), 0, c.dp(8))
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             val next = groups.getOrNull(index + 1)?.first()
-            val endsRun = next == null || next.optBoolean("mine") != mine || next.optLong("at") - m.optLong("at") > 300
-            val startsRun = gap || previous?.optBoolean("mine") != mine || at - (previous?.optLong("at") ?: 0) > 300
-            list.addView(row(m, who, showAvatar = !mine && endsRun, spaced = startsRun, group = group.takeIf { it.size > 1 }))
+            val endsRun = next == null || author(next) != author(m) || next.optLong("at") - m.optLong("at") > 300
+            val startsRun = gap || previous == null || author(previous) != author(m) || at - previous.optLong("at") > 300
+            // In a channel each message carries who sent it; their name heads each run of their messages.
+            val sender = m.optJSONObject("sender")?.takeIf { inChannel } ?: who
+            if (inChannel && !mine && startsRun) list.addView(c.label(12f, Ui.MUTED, bold = true).apply {
+                text = sender.optString("display_name").ifEmpty { sender.optString("username") }
+                setPadding(c.dp(50), c.dp(8), 0, 0)
+            })
+            list.addView(row(m, sender, showAvatar = !mine && endsRun, spaced = startsRun && !(inChannel && !mine), group = group.takeIf { it.size > 1 }))
             previous = m
         }
         if (messages.isEmpty()) list.addView(c.label(14f, Ui.MUTED, lines = 3).apply { text = "No messages yet. Say hello to ${who.optString("display_name")}!"; gravity = Gravity.CENTER; ellipsize = null; setPadding(c.dp(24), c.dp(40), c.dp(24), 0) })
@@ -425,7 +444,7 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
         val base = IntArray(2); stage.getLocationInWindow(base)
         val top = spot[1] - base[1]
         holdLayer.removeAllViews()
-        val clone = row(m, who, showAvatar = false, spaced = false, forClone = true)
+        val clone = row(m, m.optJSONObject("sender")?.takeIf { inChannel } ?: who, showAvatar = false, spaced = false, forClone = true)
         val mine = m.optBoolean("mine")
         val cloneWidth = source.width
         holdLayer.addView(clone, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -453,7 +472,8 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
         }
         val barHeight = c.dp(56)
         val aboveTop = top - barHeight - c.dp(6)
-        holdLayer.addView(bar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, barHeight).apply {
+        // Channels have no reactions or replies; holding a message there just offers copy and share.
+        if (!inChannel) holdLayer.addView(bar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, barHeight).apply {
             gravity = Gravity.TOP or Gravity.START
             topMargin = if (aboveTop >= c.dp(4)) aboveTop else top + source.height + c.dp(6)
             val screen = c.resources.displayMetrics.widthPixels
@@ -480,7 +500,7 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
             setOnClickListener { run() }
         }
         val grow = { LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) }
-        actions.addView(item(R.drawable.ic_reply, "Reply") { replyingTo = m; updateReplyBar(); dismissSelection(); field.requestFocus(); (c.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(field, 0) }, grow())
+        if (!inChannel) actions.addView(item(R.drawable.ic_reply, "Reply") { replyingTo = m; updateReplyBar(); dismissSelection(); field.requestFocus(); (c.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(field, 0) }, grow())
         actions.addView(item(R.drawable.ic_copy, "Copy") {
             (c.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("message", m.optString("body")))
             dismissSelection()

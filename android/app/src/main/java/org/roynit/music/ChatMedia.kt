@@ -74,7 +74,8 @@ object ChatMedia {
 
     /** Sends one prepared message to a friend; the reply is the new message or `{"error":...}`. Worker thread. */
     fun send(friend: String, kind: String, bytes: ByteArray, type: String, seconds: Int = 0, replyTo: Long = 0): org.json.JSONObject {
-        var path = "/messages/$friend/media?kind=$kind"
+        // A group channel's chat is opened as "ch:<channel id>".
+        var path = (if (friend.startsWith("ch:")) "/channels/${friend.removePrefix("ch:")}" else "/messages/$friend") + "/media?kind=$kind"
         if (seconds > 0) path += "&seconds=$seconds"
         if (replyTo > 0) path += "&reply_to=$replyTo"
         return Account.post(path, bytes, type)

@@ -406,6 +406,11 @@ impl State {
         self.new_username = text;
     }
 
+    /// The signed-in account's id.
+    pub(super) fn user_id(&self) -> Option<String> {
+        self.profile["id"].as_str().map(str::to_owned)
+    }
+
     pub fn name(&self) -> &str {
         self.profile["display_name"].as_str().unwrap_or("Listener")
     }

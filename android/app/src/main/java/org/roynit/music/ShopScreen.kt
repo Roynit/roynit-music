@@ -164,7 +164,11 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
     /** One shop card. Picking a colour redraws just this card. */
     private fun fill(holder: FrameLayout, item: Shop.Item) {
         holder.removeAllViews()
-        val index = chosen[item.id] ?: 0
+        // Owning is per colour: open each card on the colour you wear, else one you own, else the first.
+        fun has(i: Int) = item.id + ":" + item.variants[i].id in Shop.owned
+        val index = chosen[item.id]
+            ?: item.variants.indices.firstOrNull { Shop.equipped.optString(item.kind) == item.id + ":" + item.variants[it].id }
+            ?: item.variants.indices.firstOrNull(::has) ?: 0
         val variant = item.variants[index]
         val key = item.id + ":" + variant.id
         val owns = key in Shop.owned
@@ -204,7 +208,8 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
             gravity = Gravity.CENTER_VERTICAL
             item.variants.forEachIndexed { i, v ->
                 addView(View(c).apply {
-                    background = roundRect(v.color, c.dp(11)).also { if (i == index) it.setStroke(c.dp(2), Ui.TEXT) }
+                    // White ring: the colour shown; green ring: a colour you own.
+                    background = roundRect(v.color, c.dp(11)).also { if (i == index) it.setStroke(c.dp(2), Ui.TEXT) else if (has(i)) it.setStroke(c.dp(2), Ui.GREEN) }
                     setOnClickListener { chosen[item.id] = i; fill(holder, item) }
                 }, LinearLayout.LayoutParams(c.dp(22), c.dp(22)).apply { marginEnd = c.dp(8) })
             }
@@ -227,7 +232,7 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
             clipChildren = false
             addView(stage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, c.dp(h)))
             addView(c.label(15f, Ui.TEXT, bold = true).apply { text = item.name; setPadding(c.dp(2), c.dp(10), 0, 0) })
-            addView(c.label(12f, Ui.MUTED).apply { text = item.tier.replaceFirstChar { it.uppercase() } + " · " + variant.label; setPadding(c.dp(2), c.dp(2), 0, c.dp(8)) })
+            addView(c.label(12f, Ui.MUTED).apply { text = item.tier.replaceFirstChar { it.uppercase() } + " · " + variant.label + if (!owns && item.variants.indices.any(::has)) " · you own another colour" else ""; setPadding(c.dp(2), c.dp(2), 0, c.dp(8)) })
             addView(swatches, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(c.dp(2), 0, 0, c.dp(10)) })
             addView(action, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }

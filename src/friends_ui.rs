@@ -18,6 +18,11 @@ pub(super) enum FriendsTab {
     Add,
 }
 
+/// A person's small round picture (or initials), for lists in groups.
+pub(super) fn paint_avatar_small(ui: &egui::Ui, rect: egui::Rect, person: &Person, uri: Option<String>) {
+    paint_person(ui, rect, &person.display_name, uri, None, crate::skins::shade(0x1D));
+}
+
 fn initials(name: &str) -> String {
     let letters: String = name
         .split_whitespace()
@@ -86,7 +91,7 @@ fn last_seen(seconds: Option<i64>) -> String {
 
 impl App {
     /// Called once a frame: keeps the friends service in step with the account and with what is playing.
-    pub(super) fn friends_tick(&mut self) {
+    pub(super) fn friends_tick(&mut self, ctx: &egui::Context) {
         let (endpoint, token) = self.roy_account.session();
         self.social.follow(endpoint, token);
         let playing = self.player["track_id"]
@@ -105,7 +110,11 @@ impl App {
                     self.player["position"].as_f64().unwrap_or(0.),
                 )
             });
-        let open = self.open_chat.clone();
+        // In a group the open conversation is the channel's chat.
+        let open = match (&self.open_group, &self.open_channel) {
+            (Some(_), Some(channel)) => Some(format!("ch:{channel}")),
+            _ => self.open_chat.clone(),
+        };
         let watching = self.page == Page::Friends;
         self.social.tick(watching, open.as_deref(), playing);
         if let Some((text, error)) = self.social.notice.take() {
@@ -114,6 +123,7 @@ impl App {
         if self.friends_notice.as_ref().is_some_and(|n| n.2.elapsed() > Duration::from_secs(6)) {
             self.friends_notice = None;
         }
+        self.groups_tick(ctx);
         if let Some(id) = &self.open_chat
             && self.social.loaded
             && self.social.friend(id).is_none()
@@ -195,7 +205,7 @@ impl App {
 
     /// One row of people: picture, name and a second line. Returns the row and where it was clicked.
     #[allow(clippy::too_many_arguments)]
-    fn person_row(
+    pub(super) fn person_row(
         &self,
         ui: &mut egui::Ui,
         key: &str,
@@ -265,6 +275,10 @@ impl App {
             .show(ctx, |ui| {
                 ui.visuals_mut().panel_fill = crate::skins::shade(0);
                 Self::panel_card(ui, 10, |ui| {
+                    if let Some(group) = self.open_group.as_ref().and_then(|id| self.groups.group(id)).cloned() {
+                        self.group_sidebar(ui, &group);
+                        return;
+                    }
                     ui.spacing_mut().item_spacing.y = 2.;
                     let requests = self.social.requests() as u32;
                     let home = Person { display_name: "Friends".into(), ..Person::default() };
@@ -292,6 +306,7 @@ impl App {
                         self.open_chat = None;
                     }
                     ui.add_space(8.);
+                    self.groups_section(ui);
                     ui.label(RichText::new("DIRECT MESSAGES").small().bold().color(crate::skins::muted()));
                     ui.add_space(2.);
                     let mut friends = self.social.friends.clone();
@@ -484,8 +499,11 @@ impl App {
                 ui.visuals_mut().panel_fill = crate::skins::shade(0);
                 Self::panel_card(ui, 0, |ui| {
                     let chosen = self.open_chat.as_deref().and_then(|id| self.social.friend(id)).cloned();
+                    let group = self.open_group.as_ref().and_then(|id| self.groups.group(id)).cloned();
                     egui::ScrollArea::vertical().id_salt("friends-side").auto_shrink([false, false]).show(ui, |ui| {
-                        if let Some(friend) = chosen {
+                        if let Some(group) = group {
+                            self.group_members_panel(ui, &group);
+                        } else if let Some(friend) = chosen {
                             self.profile_card(ui, &friend);
                         } else {
                             ui.add_space(16.);
@@ -693,6 +711,11 @@ impl App {
         if !self.social.signed_in() {
             ui.add_space(40.);
             ui.label(RichText::new("Sign in with your Roynit ID to add friends and chat.").size(18.).color(crate::skins::muted()));
+            return;
+        }
+        self.group_dialogs(ui.ctx());
+        if let Some(group) = self.open_group.as_ref().and_then(|id| self.groups.group(id)).cloned() {
+            self.group_page(ui, &group);
             return;
         }
         if let Some(id) = self.open_chat.clone()

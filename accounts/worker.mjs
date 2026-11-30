@@ -2,6 +2,7 @@ import { scrypt, timingSafeEqual } from "node:crypto";
 import { Buffer } from "node:buffer";
 import { connect } from "cloudflare:sockets";
 import { credit, questState, claim, shopState, buy, equip, equippedOf } from "./shop.mjs";
+import { groupRoute } from "./groups.mjs";
 
 const encoder = new TextEncoder();
 const DAY = 86_400;
@@ -899,6 +900,9 @@ async function route(request, env, ctx) {
   const {user,hash} = await authenticate(request,env);
   const social = await socialRoute(request,env,user,path,url);
   if (social) return social;
+  const groups = await groupRoute(request,env,user,path,url,{reply,json,bytes,rate,HttpError,now,str,person,uuidPattern,friendship,
+    imageMatches,voiceMatches,mediaOf,MEDIA_LIMITS,MEDIA_WORDS,MEDIA_QUOTA,MEDIA_DAYS});
+  if (groups) return groups;
   if (path==="/links" && request.method==="GET") return reply(await linkList(env,user));
   const linkRoute = path.match(/^\/link\/(google|spotify)(?:\/(start|token))?$/);
   if (linkRoute) {

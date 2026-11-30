@@ -81,7 +81,7 @@ object Notifier {
     /** Sets it for both of you: shown at once from the local copy, and saved on the server so the friend and your other devices get it. */
     fun setQuickIcon(context: Context, friend: String, icon: String) {
         syncQuick(context, friend, icon)
-        Thread { Account.call("PUT", "/messages/$friend/quick", JSONObject().put("emoji", icon)) }.start()
+        if (!friend.startsWith("ch:")) Thread { Account.call("PUT", "/messages/$friend/quick", JSONObject().put("emoji", icon)) }.start()
     }
 
     /** Takes what the server says (null = the default) into the local copy that the button and the notification read. */

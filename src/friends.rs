@@ -60,6 +60,17 @@ pub struct Message {
     pub reply: Option<Quote>,
     /// A photo or voice message, when this is one.
     pub media: Option<Media>,
+    /// Who wrote it, in a group channel (a direct message is between the two of you).
+    pub sender: Option<Person>,
+}
+
+/// Where a conversation lives on the server: a friend's id for direct messages, or "ch:" and a channel id for a group
+/// channel. Answers the address for its messages and the one for its photos and voice messages.
+fn paths(key: &str) -> (String, String) {
+    match key.strip_prefix("ch:") {
+        Some(channel) => (format!("/channels/{channel}/messages"), format!("/channels/{channel}/media")),
+        None => (format!("/messages/{key}"), format!("/messages/{key}/media")),
+    }
 }
 
 /// A photo or a voice message in a conversation. The file is kept for 30 days; after that it is shown as expired.
@@ -386,13 +397,13 @@ impl Social {
         // Show it at once; the server's answer replaces this placeholder (its id is negative).
         let reply = chat.replying.take();
         let quote = reply.as_ref().map(|m| Quote { id: m.id, mine: m.mine, body: m.body.chars().take(120).collect() });
-        chat.messages.push(Message { id: -1, mine: true, body: body.clone(), at: now_seconds(), reply: quote, media: None });
+        chat.messages.push(Message { id: -1, mine: true, body: body.clone(), at: now_seconds(), reply: quote, media: None, sender: None });
         chat.stick = true;
         let mut payload = json!({"body":body});
         if let Some(target) = reply.filter(|m| m.id > 0) {
             payload["reply_to"] = json!(target.id);
         }
-        self.call(Tag::Send(id.to_owned()), reqwest::Method::POST, format!("/messages/{id}"), Some(payload));
+        self.call(Tag::Send(id.to_owned()), reqwest::Method::POST, paths(id).0, Some(payload));
     }
 
     /// Reacts to a message with an emoji (None takes your reaction back). Shown at once; the server catches up.
@@ -440,9 +451,10 @@ impl Social {
             at: now_seconds(),
             reply: quote,
             media: Some(Media { kind: if photo { "image" } else { "voice" }.into(), seconds, pending: true, ..Default::default() }),
+            sender: None,
         });
         chat.stick = true;
-        let mut address = format!("{}/messages/{id}/media?kind={}", self.endpoint, if photo { "image" } else { "voice" });
+        let mut address = format!("{}{}?kind={}", self.endpoint, paths(id).1, if photo { "image" } else { "voice" });
         if seconds > 0 {
             address.push_str(&format!("&seconds={seconds}"));
         }
@@ -536,7 +548,7 @@ impl Social {
             self.call(
                 Tag::Chat(id.clone()),
                 reqwest::Method::GET,
-                format!("/messages/{id}?after={after}&read=1"),
+                format!("{}?after={after}&read=1", paths(&id).0),
                 None,
             );
         }

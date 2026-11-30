@@ -98,7 +98,8 @@ class PlaybackService : MediaSessionService() {
                 mediaItem?.let { Library.played(it.toSong()) }
                 saveQueue(player)
                 announce(player)
-                if (player.repeatMode == Player.REPEAT_MODE_OFF && player.currentMediaItemIndex >= player.mediaItemCount - 2) more(player)
+                // In a group's voice channel the room's host picks what comes next.
+                if (!Rooms.inRoom && player.repeatMode == Player.REPEAT_MODE_OFF && player.currentMediaItemIndex >= player.mediaItemCount - 2) more(player)
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
