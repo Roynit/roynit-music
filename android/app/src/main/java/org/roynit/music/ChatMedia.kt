@@ -222,8 +222,8 @@ class WaveView(context: Context, private val bars: Int = 28) : View(context) {
         set(value) { field = value; invalidate() }
     var progress = 0f
         set(value) { field = value; invalidate() }
-    var played = Color.WHITE
-    var rest = 0x66FFFFFF
+    var played = Ui.TEXT
+    var rest = Skins.overlay(0x66)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     override fun onDraw(canvas: Canvas) {
@@ -248,7 +248,7 @@ class WaveView(context: Context, private val bars: Int = 28) : View(context) {
 class PhotoTray(private val c: Context, private val onSend: (List<Uri>) -> Unit, private val onBrowse: () -> Unit) : LinearLayout(c) {
     private val chosen = ArrayList<Uri>()
     private val grid = GridLayout(c).apply { columnCount = 3 }
-    private val send = c.label(15f, Color.BLACK, bold = true).apply {
+    private val send = c.label(15f, Ui.CHROME, bold = true).apply {
         gravity = Gravity.CENTER
         background = roundRect(Ui.GREEN, c.dp(24))
         setPadding(c.dp(22), c.dp(11), c.dp(22), c.dp(11))
@@ -265,7 +265,7 @@ class PhotoTray(private val c: Context, private val onSend: (List<Uri>) -> Unit,
         val head = LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(c.dp(16), c.dp(10), c.dp(16), c.dp(8))
-            addView(c.label(16f, Color.WHITE, bold = true).apply { text = "All photos" }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(c.label(16f, Ui.TEXT, bold = true).apply { text = "All photos" }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(c.label(14f, Ui.GREEN, bold = true).apply { text = "Browse"; setPadding(c.dp(8), c.dp(4), c.dp(8), c.dp(4)); setOnClickListener { onBrowse() } })
         }
         addView(head)

@@ -1058,7 +1058,7 @@ impl State {
         );
     }
 }
-use super::{App, MUTED, TEXT, Weight};
+use super::{App, Weight};
 use eframe::egui::{self, Color32, RichText};
 
 /// Crop to the middle square, shrink to 256 px and re-encode, so uploads stay small whatever the source.
@@ -1184,13 +1184,13 @@ fn initials(name: &str) -> String {
 pub(super) fn paint_avatar(ui: &mut egui::Ui, account: &State, rect: egui::Rect) {
     if account.is_signed_out() {
         ui.painter()
-            .circle_filled(rect.center(), rect.width() / 2., Color32::from_gray(0x3A));
+            .circle_filled(rect.center(), rect.width() / 2., crate::skins::shade(0x3A));
         ui.painter().text(
             rect.center(),
             egui::Align2::CENTER_CENTER,
             "👤",
             egui::FontId::proportional(16.),
-            Color32::WHITE,
+            crate::skins::text(),
         );
         return;
     }
@@ -1202,7 +1202,7 @@ pub(super) fn paint_avatar(ui: &mut egui::Ui, account: &State, rect: egui::Rect)
         egui::Align2::CENTER_CENTER,
         initials(name),
         egui::FontId::proportional(rect.width() * 0.38),
-        Color32::from_white_alpha(230),
+        crate::skins::overlay(230),
     );
     if let Some(uri) = account.avatar_uri() {
         super::App::paint_cover(ui, rect, &uri, (rect.width() / 2.) as u8);
@@ -1229,7 +1229,7 @@ fn avatar(ui: &mut egui::Ui, account: &State, size: f32, editable: bool) -> egui
         egui::Align2::CENTER_CENTER,
         initials(name),
         egui::FontId::proportional(size * 0.36),
-        Color32::from_white_alpha(230),
+        crate::skins::overlay(230),
     );
     if let Some(uri) = account.avatar_uri() {
         super::App::paint_cover(ui, rect, &uri, (size / 2.) as u8);
@@ -1249,7 +1249,7 @@ fn avatar(ui: &mut egui::Ui, account: &State, size: f32, editable: bool) -> egui
                 egui::Align2::CENTER_CENTER,
                 "Choose photo",
                 egui::FontId::proportional((size * 0.11).max(12.)),
-                Color32::from_white_alpha((255. * t) as u8),
+                crate::skins::overlay((255. * t) as u8),
             );
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
@@ -1267,7 +1267,7 @@ pub(super) fn badge(ui: &mut egui::Ui, account: &State, rect: egui::Rect) -> egu
     painter.circle_filled(
         rect.center(),
         rect.width() / 2. + 2. * t,
-        Color32::from_gray(0x2A).lerp_to_gamma(Color32::from_gray(0x3A), t),
+        crate::skins::shade(0x2A).lerp_to_gamma(crate::skins::shade(0x3A), t),
     );
     if account.is_signed_out() {
         painter.text(
@@ -1275,7 +1275,7 @@ pub(super) fn badge(ui: &mut egui::Ui, account: &State, rect: egui::Rect) -> egu
             egui::Align2::CENTER_CENTER,
             "👤",
             egui::FontId::proportional(16.),
-            Color32::WHITE,
+            crate::skins::text(),
         );
     } else {
         let name = account.name();
@@ -1286,7 +1286,7 @@ pub(super) fn badge(ui: &mut egui::Ui, account: &State, rect: egui::Rect) -> egu
             egui::Align2::CENTER_CENTER,
             initials(name),
             egui::FontId::proportional(13.),
-            Color32::from_white_alpha(230),
+            crate::skins::overlay(230),
         );
         if let Some(uri) = account.avatar_uri() {
             super::App::paint_cover(ui, inner, &uri, (inner.width() / 2.) as u8);
@@ -1334,7 +1334,7 @@ fn services_card(ui: &mut egui::Ui, account: &mut State) {
                         Some(_) => "Linked".to_owned(),
                         None => provider.hint().to_owned(),
                     };
-                    ui.add(egui::Label::new(RichText::new(detail).small().color(MUTED)).truncate());
+                    ui.add(egui::Label::new(RichText::new(detail).small().color(crate::skins::muted())).truncate());
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.add_enabled_ui(account.pending.is_none() || working, |ui| {
@@ -1349,8 +1349,8 @@ fn services_card(ui: &mut egui::Ui, account: &mut State) {
                                 account.unlink(provider);
                             }
                         } else if ui
-                            .add_enabled(ready, egui::Button::new(RichText::new("Link").bold().color(Color32::BLACK))
-                                .fill(Color32::WHITE).corner_radius(18).min_size(egui::vec2(96., 34.)))
+                            .add_enabled(ready, egui::Button::new(RichText::new("Link").bold().color(crate::skins::shade(0)))
+                                .fill(crate::skins::text()).corner_radius(18).min_size(egui::vec2(96., 34.)))
                             .on_disabled_hover_text("This server has not been set up for linking yet.")
                             .clicked()
                         {
@@ -1368,7 +1368,7 @@ fn outline_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
     ui.add(
         egui::Button::new(RichText::new(text).bold())
             .fill(Color32::TRANSPARENT)
-            .stroke(egui::Stroke::new(1.0_f32, Color32::from_gray(0x7C)))
+            .stroke(egui::Stroke::new(1.0_f32, crate::skins::shade(0x7C)))
             .corner_radius(18)
             .min_size(egui::vec2(110., 36.)),
     )
@@ -1452,8 +1452,8 @@ impl App {
                 let green = Color32::from_rgb(0x3B, 0xA5, 0x5C);
                 let red = Color32::from_rgb(244, 155, 158);
                 let button = |text: &str| {
-                    egui::Button::new(RichText::new(text).bold().color(Color32::BLACK))
-                        .fill(Color32::WHITE)
+                    egui::Button::new(RichText::new(text).bold().color(crate::skins::shade(0)))
+                        .fill(crate::skins::text())
                         .corner_radius(18)
                         .min_size(egui::vec2(96., 34.))
                 };
@@ -1472,8 +1472,8 @@ impl App {
                 }
                 let typed = account.new_username.clone();
                 let (note, color) = match account.name_state {
-                    NameState::Own => ("This is your username now.".to_owned(), MUTED),
-                    NameState::Waiting | NameState::Checking => ("Checking…".to_owned(), MUTED),
+                    NameState::Own => ("This is your username now.".to_owned(), crate::skins::muted()),
+                    NameState::Waiting | NameState::Checking => ("Checking…".to_owned(), crate::skins::muted()),
                     NameState::Free => (format!("@{typed} is available."), green),
                     NameState::Taken => (format!("@{typed} is already taken. Try another."), red),
                     NameState::Invalid => ("Use 3–24 letters, numbers or underscores.".to_owned(), red),
@@ -1543,7 +1543,7 @@ impl App {
                 }
                 if !account.status.is_empty() {
                     ui.add_space(8.);
-                    let color = if account.error { red } else { MUTED };
+                    let color = if account.error { red } else { crate::skins::muted() };
                     ui.add(egui::Label::new(RichText::new(&account.status).color(color)).wrap());
                 }
                 });
@@ -1587,7 +1587,7 @@ impl App {
                         egui::Align2::CENTER_CENTER,
                         "Change cover",
                         egui::FontId::proportional(15.),
-                        Color32::from_white_alpha((255. * hover) as u8),
+                        crate::skins::overlay((255. * hover) as u8),
                     );
                     if response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                         account.choose_banner(ctx);
@@ -1615,7 +1615,7 @@ impl App {
                     });
                     ui.add_space(12.);
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(format!("@{}", account.username())).color(MUTED));
+                        ui.label(RichText::new(format!("@{}", account.username())).color(crate::skins::muted()));
                         if ui.small_button("Username & password").clicked() {
                             open_security = true;
                         }
@@ -1633,7 +1633,7 @@ impl App {
                     ui.label(
                         RichText::new(format!("{}/160", account.bio.chars().count()))
                             .small()
-                            .color(MUTED),
+                            .color(crate::skins::muted()),
                     );
                     ui.add_space(6.);
                     field(ui, "Birthday (year-month-day, only you see it)", &mut account.birthday, false, 10);
@@ -1642,7 +1642,7 @@ impl App {
                     let color = if account.error {
                         Color32::from_rgb(244, 155, 158)
                     } else {
-                        MUTED
+                        crate::skins::muted()
                     };
                     ui.add(egui::Label::new(RichText::new(&account.status).color(color)).wrap());
                 }
@@ -1658,9 +1658,9 @@ impl App {
                             .add_enabled(
                                 ready,
                                 egui::Button::new(
-                                    RichText::new("Save").bold().color(Color32::BLACK),
+                                    RichText::new("Save").bold().color(crate::skins::shade(0)),
                                 )
-                                .fill(Color32::WHITE)
+                                .fill(crate::skins::text())
                                 .corner_radius(18)
                                 .min_size(egui::vec2(96., 36.)),
                             )
@@ -1715,7 +1715,7 @@ impl App {
                 let color = if account.error {
                     Color32::from_rgb(244, 155, 158)
                 } else {
-                    MUTED
+                    crate::skins::muted()
                 };
                 ui.add(egui::Label::new(RichText::new(&account.status).color(color)).wrap());
             }
@@ -1757,14 +1757,14 @@ impl App {
                 ui.label(
                     RichText::new("Can't find it? Look in your Spam or Junk folder too. It can take a minute to arrive.")
                         .small()
-                        .color(MUTED),
+                        .color(crate::skins::muted()),
                 );
                 ui.add_space(4.);
                 field(ui, "6-digit code", &mut account.verify_code, false, 6);
                 ui.horizontal_wrapped(|ui| {
                     let ready = account.verify_code.trim().len() == 6;
-                    let verify = egui::Button::new(RichText::new("Verify").bold().color(Color32::BLACK))
-                        .fill(Color32::WHITE)
+                    let verify = egui::Button::new(RichText::new("Verify").bold().color(crate::skins::shade(0)))
+                        .fill(crate::skins::text())
                         .corner_radius(18)
                         .min_size(egui::vec2(110., 36.));
                     if ui.add_enabled(ready, verify).clicked() {
@@ -1777,11 +1777,11 @@ impl App {
                     }
                 });
                 ui.horizontal_wrapped(|ui| {
-                    if ui.add(egui::Button::new(RichText::new("Wrong email?").small().color(MUTED)).frame(false)).clicked() {
+                    if ui.add(egui::Button::new(RichText::new("Wrong email?").small().color(crate::skins::muted())).frame(false)).clicked() {
                         account.changing_email = true;
                         account.new_email = address.clone();
                     }
-                    if ui.add(egui::Button::new(RichText::new("Sign out").small().color(MUTED)).frame(false)).clicked() {
+                    if ui.add(egui::Button::new(RichText::new("Sign out").small().color(crate::skins::muted())).frame(false)).clicked() {
                         account.sign_out();
                     }
                 });
@@ -1870,7 +1870,7 @@ impl App {
                     ui.add_space(8.);
                     ui.horizontal_wrapped(|ui| {
                         let ready = account.reset_code.trim().len() == 6 && account.password.chars().count() >= 6;
-                        let go = ui.add_enabled(ready, egui::Button::new(RichText::new("Reset password").bold().color(Color32::BLACK)).fill(Color32::WHITE).corner_radius(18).min_size(egui::vec2(140., 36.)));
+                        let go = ui.add_enabled(ready, egui::Button::new(RichText::new("Reset password").bold().color(crate::skins::shade(0))).fill(crate::skins::text()).corner_radius(18).min_size(egui::vec2(140., 36.)));
                         if go.clicked() {
                             let password = std::mem::take(&mut account.password);
                             account.request(Action::Reset, json!({"login":account.email,"code":account.reset_code.trim(),"password":password}));
@@ -1910,7 +1910,7 @@ impl App {
                 field(ui,"Password",&mut account.password,true,128);
                 if account.register {
                     muted(ui, "Use at least 6 characters.");
-                } else if ui.add(egui::Button::new(RichText::new("Forgot password?").small().color(MUTED)).frame(false)).clicked() {
+                } else if ui.add(egui::Button::new(RichText::new("Forgot password?").small().color(crate::skins::muted())).frame(false)).clicked() {
                     account.reset = ResetStage::Asking;
                     account.password.clear();
                     account.notice("", false);
@@ -1985,10 +1985,10 @@ impl App {
             ui.vertical(|ui| {
                 ui.set_width(ui.available_width());
                 ui.add_space(24.);
-                ui.label(RichText::new("Profile").size(13.).color(TEXT));
+                ui.label(RichText::new("Profile").size(13.).color(crate::skins::text()));
                 ui.add(egui::Label::new(RichText::new(&name).size(54.).bold()).truncate());
                 if !bio.is_empty() {
-                    ui.add(egui::Label::new(RichText::new(&bio).color(MUTED)).wrap());
+                    ui.add(egui::Label::new(RichText::new(&bio).color(crate::skins::muted())).wrap());
                 }
                 ui.label(
                     RichText::new(format!(
@@ -1997,7 +1997,7 @@ impl App {
                         self.library.favorites.len(),
                         self.library.playlists.len()
                     ))
-                    .color(MUTED),
+                    .color(crate::skins::muted()),
                 );
             });
         });
@@ -2038,7 +2038,7 @@ impl App {
                                     egui::Align2::CENTER_CENTER,
                                     initials(artist),
                                     egui::FontId::proportional(40.),
-                                    Color32::from_white_alpha(220),
+                                    crate::skins::overlay(220),
                                 );
                             }
                         }
@@ -2049,7 +2049,7 @@ impl App {
                                 if *count == 1 { "play" } else { "plays" }
                             ))
                             .small()
-                            .color(MUTED),
+                            .color(crate::skins::muted()),
                         );
                     });
                     ui.add_space(8.);
@@ -2073,7 +2073,7 @@ impl App {
                 ui.add_space(4.);
                 egui::Grid::new("account-details").num_columns(2).spacing([24., 6.]).show(ui, |ui| {
                     for (label, value) in [("Email", &email), ("Username", &format!("@{username}")), ("Sign-in", &provider.to_owned()), ("Member since", &joined)] {
-                        ui.label(RichText::new(label).color(MUTED));
+                        ui.label(RichText::new(label).color(crate::skins::muted()));
                         ui.add(egui::Label::new(value.as_str()).truncate());
                         ui.end_row();
                     }

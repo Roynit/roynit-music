@@ -39,7 +39,7 @@ fn cover(ui: &mut egui::Ui, src: egui::ImageSource<'static>, rect: egui::Rect, r
     let image = egui::Image::new(src);
     let natural = image.load_for_size(ui.ctx(), rect.size()).ok().and_then(|poll| poll.size());
     let Some(size) = natural.filter(|s| s.x > 0. && s.y > 0.) else {
-        ui.painter().rect_filled(rect, radius, Color32::from_white_alpha(14));
+        ui.painter().rect_filled(rect, radius, crate::skins::overlay(14));
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(80));
         return;
     };
@@ -51,13 +51,13 @@ fn cover(ui: &mut egui::Ui, src: egui::ImageSource<'static>, rect: egui::Rect, r
         let h = have / want;
         egui::Rect::from_min_max(egui::pos2(0., (1. - h) / 2.), egui::pos2(1., (1. + h) / 2.))
     };
-    let image = image.uv(uv).maintain_aspect_ratio(false).fit_to_exact_size(rect.size()).corner_radius(radius).tint(if dim { Color32::from_white_alpha(150) } else { Color32::WHITE });
+    let image = image.uv(uv).maintain_aspect_ratio(false).fit_to_exact_size(rect.size()).corner_radius(radius).tint(if dim { crate::skins::overlay(150) } else { crate::skins::text() });
     ui.put(rect, image);
 }
 
 /// One photo, at its own proportions.
 pub(super) fn single(ui: &mut egui::Ui, media: &Media) {
-    let tint = if media.pending { Color32::from_white_alpha(150) } else { Color32::WHITE };
+    let tint = if media.pending { crate::skins::overlay(150) } else { crate::skins::text() };
     ui.add(egui::Image::new(source(&media.url, &media.local)).max_width(280.).max_height(360.).corner_radius(14).tint(tint));
 }
 
@@ -85,7 +85,7 @@ pub(super) fn collage(ui: &mut egui::Ui, medias: &[&Media]) {
     if n > 4 {
         let rect = rects[3];
         ui.painter().rect_filled(rect, 8, Color32::from_black_alpha(150));
-        ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, format!("+{}", n - 4), egui::FontId::proportional(26.), Color32::WHITE);
+        ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, format!("+{}", n - 4), egui::FontId::proportional(26.), crate::skins::text());
     }
 }
 
@@ -93,14 +93,14 @@ pub(super) fn collage(ui: &mut egui::Ui, medias: &[&Media]) {
 pub(super) fn voice_bubble(ui: &mut egui::Ui, media: &Media, id: i64) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(240., 38.), egui::Sense::hover());
     if media.pending {
-        ui.painter().text(rect.left_center(), egui::Align2::LEFT_CENTER, "Sending voice message…", egui::FontId::proportional(14.), MUTED);
+        ui.painter().text(rect.left_center(), egui::Align2::LEFT_CENTER, "Sending voice message…", egui::FontId::proportional(14.), crate::skins::muted());
         return;
     }
     let playing = voice::state(&media.url);
     let painter = ui.painter();
     let circle = rect.left_center() + egui::vec2(19., 0.);
-    painter.circle_filled(circle, 19., Color32::WHITE);
-    let ink = Color32::from_gray(28);
+    painter.circle_filled(circle, 19., crate::skins::text());
+    let ink = crate::skins::shade(28);
     if playing.is_some() {
         pause_glyph(painter, circle, 7., ink);
     } else {
@@ -113,10 +113,10 @@ pub(super) fn voice_bubble(ui: &mut egui::Ui, media: &Media, id: i64) {
     for (i, level) in bars.iter().enumerate() {
         let x = x0 + i as f32 * step + step / 2.;
         let h = 4. + level * 24.;
-        let color = if (i as f32 / bars.len() as f32) < progress { Color32::WHITE } else { Color32::from_white_alpha(95) };
+        let color = if (i as f32 / bars.len() as f32) < progress { crate::skins::text() } else { crate::skins::overlay(95) };
         painter.line_segment([egui::pos2(x, rect.center().y - h / 2.), egui::pos2(x, rect.center().y + h / 2.)], egui::Stroke::new((step * 0.55).max(2.), color));
     }
-    painter.text(rect.right_center(), egui::Align2::RIGHT_CENTER, format!("{}:{:02}", media.seconds / 60, media.seconds % 60), egui::FontId::proportional(13.), Color32::WHITE);
+    painter.text(rect.right_center(), egui::Align2::RIGHT_CENTER, format!("{}:{:02}", media.seconds / 60, media.seconds % 60), egui::FontId::proportional(13.), crate::skins::text());
     if playing.is_some() {
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
     }
@@ -136,9 +136,9 @@ fn pause_glyph(painter: &egui::Painter, c: egui::Pos2, r: f32, color: Color32) {
 pub(super) fn icon_button(ui: &mut egui::Ui, size: f32, tip: &str, paint: impl FnOnce(&egui::Painter, egui::Pos2, f32, Color32)) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::click());
     if response.hovered() {
-        ui.painter().circle_filled(rect.center(), size / 2., Color32::from_white_alpha(18));
+        ui.painter().circle_filled(rect.center(), size / 2., crate::skins::overlay(18));
     }
-    let color = if response.hovered() { Color32::WHITE } else { MUTED };
+    let color = if response.hovered() { crate::skins::text() } else { crate::skins::muted() };
     paint(ui.painter(), rect.center(), size * 0.3, color);
     response.on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand)
 }
@@ -197,11 +197,11 @@ impl App {
             ui.set_width(ui.available_width() - 50.);
             ui.horizontal(|ui| {
                 let (rect, response) = ui.allocate_exact_size(egui::vec2(32., 32.), egui::Sense::click());
-                ui.painter().circle_filled(rect.center(), 16., Color32::WHITE);
+                ui.painter().circle_filled(rect.center(), 16., crate::skins::text());
                 if paused {
-                    play_glyph(ui.painter(), rect.center(), 6., Color32::from_gray(28));
+                    play_glyph(ui.painter(), rect.center(), 6., crate::skins::shade(28));
                 } else {
-                    pause_glyph(ui.painter(), rect.center(), 6., Color32::from_gray(28));
+                    pause_glyph(ui.painter(), rect.center(), 6., crate::skins::shade(28));
                 }
                 if response.on_hover_text(if paused { "Resume" } else { "Pause" }).clicked()
                     && let Some((_, recorder)) = &self.recording
@@ -214,9 +214,9 @@ impl App {
                 for (i, level) in levels.iter().enumerate() {
                     let x = wave.left() + i as f32 * step + step / 2.;
                     let h = if *level <= 0. { 2. } else { 3. + level * 26. };
-                    ui.painter().line_segment([egui::pos2(x, wave.center().y - h / 2.), egui::pos2(x, wave.center().y + h / 2.)], egui::Stroke::new((step * 0.5).max(1.5), Color32::from_white_alpha(if *level <= 0. { 60 } else { 230 })));
+                    ui.painter().line_segment([egui::pos2(x, wave.center().y - h / 2.), egui::pos2(x, wave.center().y + h / 2.)], egui::Stroke::new((step * 0.5).max(1.5), crate::skins::overlay(if *level <= 0. { 60 } else { 230 })));
                 }
-                ui.label(RichText::new(format!("{}:{:02}", seconds as i64 / 60, seconds as i64 % 60)).bold().color(Color32::WHITE));
+                ui.label(RichText::new(format!("{}:{:02}", seconds as i64 / 60, seconds as i64 % 60)).bold().color(crate::skins::text()));
             });
         });
         let (rect, response) = ui.allocate_exact_size(egui::vec2(40., 40.), egui::Sense::click());
@@ -263,11 +263,11 @@ impl App {
                     let place = egui::Rect::from_center_size(screen.center(), size);
                     ui.put(place, egui::Image::new(source(&shot.url, &shot.local)).fit_to_exact_size(size).corner_radius(8));
                     if count > 1 {
-                        ui.painter().text(screen.center_top() + egui::vec2(0., 34.), egui::Align2::CENTER_CENTER, format!("{} / {}", next + 1, count), egui::FontId::proportional(15.), Color32::WHITE);
+                        ui.painter().text(screen.center_top() + egui::vec2(0., 34.), egui::Align2::CENTER_CENTER, format!("{} / {}", next + 1, count), egui::FontId::proportional(15.), crate::skins::text());
                         for (dir, label, enabled) in [(-1i32, "‹", next > 0), (1, "›", next + 1 < count)] {
                             let x = if dir < 0 { screen.left() + 16. } else { screen.right() - 60. };
                             let button = egui::Rect::from_min_size(egui::pos2(x, screen.center().y - 24.), egui::vec2(44., 48.));
-                            if enabled && ui.put(button, egui::Button::new(RichText::new(label).size(30.).color(Color32::WHITE)).fill(Color32::from_white_alpha(26)).corner_radius(24)).clicked() {
+                            if enabled && ui.put(button, egui::Button::new(RichText::new(label).size(30.).color(crate::skins::text())).fill(crate::skins::overlay(26)).corner_radius(24)).clicked() {
                                 next = (next as i32 + dir) as usize;
                             }
                         }
@@ -275,7 +275,7 @@ impl App {
                     viewing = Some(next);
                 }
                 None => {
-                    ui.painter().text(screen.left_top() + egui::vec2(72., 36.), egui::Align2::LEFT_CENTER, format!("{count} photos"), egui::FontId::proportional(19.), Color32::WHITE);
+                    ui.painter().text(screen.left_top() + egui::vec2(72., 36.), egui::Align2::LEFT_CENTER, format!("{count} photos"), egui::FontId::proportional(19.), crate::skins::text());
                     let columns = ((screen.width() - 48.) / 220.).floor().clamp(2., 5.) as usize;
                     let tile = (screen.width() - 48. - (columns as f32 - 1.) * 8.) / columns as f32;
                     let top = screen.top() + 76.;
@@ -288,7 +288,7 @@ impl App {
                         cover(ui, source(&shot.url, &shot.local), rect, 10, false);
                         let hit = ui.interact(rect, egui::Id::new(("photo-tile", i)), egui::Sense::click());
                         if hit.hovered() {
-                            ui.painter().rect_stroke(rect, 10, egui::Stroke::new(2.0_f32, Color32::WHITE), egui::StrokeKind::Inside);
+                            ui.painter().rect_stroke(rect, 10, egui::Stroke::new(2.0_f32, crate::skins::text()), egui::StrokeKind::Inside);
                         }
                         if hit.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                             viewing = Some(i);
@@ -297,9 +297,9 @@ impl App {
                 }
             }
             let button = ui.interact(shut, egui::Id::new("photo-view-close"), egui::Sense::click());
-            ui.painter().circle_filled(shut.center(), 22., Color32::from_white_alpha(if button.hovered() { 50 } else { 26 }));
+            ui.painter().circle_filled(shut.center(), 22., crate::skins::overlay(if button.hovered() { 50 } else { 26 }));
             for (a, b) in [(egui::vec2(-7., -7.), egui::vec2(7., 7.)), (egui::vec2(-7., 7.), egui::vec2(7., -7.))] {
-                ui.painter().line_segment([shut.center() + a, shut.center() + b], egui::Stroke::new(2.0_f32, Color32::WHITE));
+                ui.painter().line_segment([shut.center() + a, shut.center() + b], egui::Stroke::new(2.0_f32, crate::skins::text()));
             }
             if button.on_hover_text("Close").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                 close = true;

@@ -1500,7 +1500,7 @@ impl Engine {
             "updates.rollback"=>installation::stage_previous(std::env::current_exe()?.parent().context("Missing application directory")?,&self.store.root.join("updates")),
             "updates.configure"=>{let repo=text(p,"repo")?.trim();if !repo.is_empty(){updates::validate_repo(repo)?;}self.store.data.settings.insert("release_repo".into(),json!(repo));self.store.save()?;Ok(json!({"configured":!repo.is_empty()}))},
             "updates.check"|"updates.stage"=>self.submit_job(&json!({"operation":command,"params":{"repo":self.store.data.settings.get("release_repo")}})),
-            "appearance.set"=>{let appearance=appearance::Appearance::from_tokens(p.clone())?;self.store.data.settings.insert("appearance".into(),json!(appearance));self.store.save()?;Ok(json!(appearance))},
+            "appearance.set"=>{let appearance=appearance::Appearance::from_tokens(p.clone())?;let before=self.store.data.settings.get("appearance").cloned().unwrap_or_default();if before["skin"]!=json!(appearance.skin)||before["effects"]!=json!(appearance.effects){self.store.data.settings.insert("skin_at".into(),json!(chrono::Utc::now().timestamp()));}self.store.data.settings.insert("appearance".into(),json!(appearance));self.store.save()?;Ok(json!(appearance))},
             "themes.apply"=>{let theme=extensions::themes(&self.store.root)?.into_iter().find(|t|Some(t.id.as_str())==p["id"].as_str()).context("Theme not found")?;self.dispatch(&json!({"command":"appearance.set","params":theme.tokens}))},
             "network.status"=>Ok(self.client.config.status()),
             "network.set"=>{

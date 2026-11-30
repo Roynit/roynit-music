@@ -272,7 +272,11 @@ function musicSnapshot(input) {
         cover:Number.isSafeInteger(p.cover) ? p.cover : 0};
     }
   }
-  return {tracks,playlists,favorites:input.favorites.filter((id)=>typeof id==="string" && tracks[id]),
+  // The skin picked in Settings → Custom, shared by every device on the account; the newest pick wins.
+  const p = input.prefs;
+  const prefs = p && typeof p === "object" && typeof p.skin === "string" && /^[a-z-]{1,24}$/.test(p.skin) && Number.isSafeInteger(p.at)
+    ? {skin:p.skin, effects:p.effects !== false, at:p.at} : undefined;
+  return {prefs,tracks,playlists,favorites:input.favorites.filter((id)=>typeof id==="string" && tracks[id]),
     dislikes:(Array.isArray(input.dislikes) ? input.dislikes : []).filter((id)=>typeof id==="string" && tracks[id]).slice(0,2000),
     history:input.history.filter((event)=>event && typeof event.track_id==="string" && tracks[event.track_id] && Number.isSafeInteger(event.started_at))
       .map(({track_id,started_at})=>({track_id,started_at}))};

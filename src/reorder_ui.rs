@@ -172,7 +172,7 @@ impl List {
         let response = ui.interact(zone, self.id.with(("grip", &self.keys[i])), Sense::click_and_drag());
         let active = response.hovered() || self.held == Some(i);
         if active || ui.rect_contains_pointer(row) {
-            let color = if active { Color32::WHITE } else { Color32::from_gray(0x80) };
+            let color = if active { crate::skins::text() } else { crate::skins::shade(0x80) };
             for dx in [-3.5, 3.5] {
                 for dy in [-6., 0., 6.] {
                     ui.painter().circle_filled(zone.center() + Vec2::new(dx, dy), 1.6, color);

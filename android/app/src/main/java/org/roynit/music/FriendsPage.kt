@@ -104,17 +104,17 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
         this.hint = hint
         setText(text)
         setHintTextColor(Ui.MUTED)
-        setTextColor(Color.WHITE)
+        setTextColor(Ui.TEXT)
         setSingleLine()
         inputType = if (password) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
         background = roundRect(Ui.SURFACE, c.dp(24))
         setPadding(c.dp(18), c.dp(12), c.dp(18), c.dp(12))
     }
 
-    private fun button(text: String, primary: Boolean = false, action: () -> Unit) = c.label(14f, if (primary) Color.BLACK else Color.WHITE, bold = true).apply {
+    private fun button(text: String, primary: Boolean = false, action: () -> Unit) = c.label(14f, if (primary) Ui.CHROME else Ui.TEXT, bold = true).apply {
         this.text = text
         gravity = Gravity.CENTER
-        background = roundRect(if (primary) Color.WHITE else Ui.SURFACE, c.dp(22))
+        background = roundRect(if (primary) Ui.TEXT else Ui.SURFACE, c.dp(22))
         setPadding(c.dp(18), c.dp(10), c.dp(18), c.dp(10))
         setOnClickListener { action() }
     }
@@ -123,17 +123,17 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
 
     private fun side(left: Int = 10) = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = c.dp(left) }
 
-    private fun title(text: String) = c.label(26f, Color.WHITE, bold = true).apply { this.text = text }
+    private fun title(text: String) = c.label(26f, Ui.TEXT, bold = true).apply { this.text = text }
 
     private fun note(text: String, color: Int = Ui.MUTED) = c.label(14f, color, lines = 6).apply { this.text = text; setPadding(0, c.dp(8), 0, c.dp(4)) }
 
     private fun section(text: String) {
-        body.addView(c.label(16f, Color.WHITE, bold = true).apply { this.text = text; setPadding(0, c.dp(22), 0, c.dp(6)) })
+        body.addView(c.label(16f, Ui.TEXT, bold = true).apply { this.text = text; setPadding(0, c.dp(22), 0, c.dp(6)) })
     }
 
     /** A round picture, or the person's first letter until (or unless) there is one. */
     private fun avatar(name: String, url: String?, size: Int, equipped: JSONObject? = null): View {
-        val letter = c.label(size / 2.6f, Color.WHITE, bold = true).apply {
+        val letter = c.label(size / 2.6f, Ui.TEXT, bold = true).apply {
             text = name.take(1).uppercase()
             gravity = Gravity.CENTER
         }
@@ -324,7 +324,7 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
             addView(avatar(Account.name, link(me, "avatar_url"), 44, me.optJSONObject("equipped")))
             addView(LinearLayout(c).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(c.label(15f, Color.WHITE, bold = true).apply { text = Account.name })
+                addView(c.label(15f, Ui.TEXT, bold = true).apply { text = Account.name })
                 addView(c.label(13f, Ui.MUTED).apply { text = (if (Account.invisible) "Invisible" else "Online") + "  -  ${Account.orbs} Orbs" })
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = c.dp(12) })
             setOnClickListener { mode = Mode.Profile; render() }
@@ -364,7 +364,7 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
         val name = person.optString("display_name").ifEmpty { person.optString("username") }
         val texts = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
-            addView(c.label(15f, Color.WHITE, bold = true).apply { text = name })
+            addView(c.label(15f, Ui.TEXT, bold = true).apply { text = name })
             addView(c.label(13f, Ui.MUTED).apply { text = line; setPadding(0, c.dp(2), 0, 0) })
         }
         val plate = Shop.plate(c, person.optJSONObject("equipped"))
@@ -374,7 +374,7 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
             if (plate != null) { background = plate; setPadding(c.dp(12), c.dp(10), c.dp(12), c.dp(10)) } else setPadding(0, c.dp(8), 0, c.dp(8))
             addView(avatar(name, Account.avatarUrl(person.optString("id"), person.optInt("avatar_version")), 44, person.optJSONObject("equipped")))
             addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = c.dp(12) })
-            if (badge > 0) addView(c.label(12f, Color.BLACK, bold = true).apply {
+            if (badge > 0) addView(c.label(12f, Ui.CHROME, bold = true).apply {
                 text = badge.toString()
                 gravity = Gravity.CENTER
                 background = roundRect(Ui.GREEN, c.dp(10))
@@ -436,12 +436,12 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
         Account.bannerUrl(id, person.optInt("banner_version"))?.let { Images.load(cover, it, c.dp(480)) }
         body.addView(FrameLayout(c).apply {
             addView(cover, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, c.dp(130)))
-            addView(c.icon(R.drawable.ic_down, Color.WHITE, 40, 9).apply {
+            addView(c.icon(R.drawable.ic_down, Ui.TEXT, 40, 9).apply {
                 rotation = 90f
                 background = roundRect(0x99000000.toInt(), c.dp(20))
                 setOnClickListener { back() }
             }, LayoutParams(c.dp(40), c.dp(40), Gravity.TOP or Gravity.START).apply { setMargins(c.dp(inset), c.dp(inset), 0, 0) })
-            if (relation == "friend") addView(c.icon(R.drawable.ic_more, Color.WHITE, 40, 9).apply {
+            if (relation == "friend") addView(c.icon(R.drawable.ic_more, Ui.TEXT, 40, 9).apply {
                 background = roundRect(0x99000000.toInt(), c.dp(20))
                 setOnClickListener { friendMenu(person, person.optJSONObject("listening")) }
             }, LayoutParams(c.dp(40), c.dp(40), Gravity.TOP or Gravity.END).apply { setMargins(0, c.dp(inset), c.dp(inset), 0) })
@@ -459,14 +459,14 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
             }, LayoutParams(c.dp(24), c.dp(24), Gravity.BOTTOM or Gravity.END))
         }
         body.addView(ring, LinearLayout.LayoutParams(c.dp(96), c.dp(96)).apply { topMargin = -c.dp(46); marginStart = c.dp(if (Shop.worn(details?.optJSONObject("equipped") ?: person.optJSONObject("equipped"), "decoration") != null) 40 else 14) })
-        body.addView(c.label(25f, Color.WHITE, bold = true).apply { text = name; setPadding(c.dp(18), c.dp(if (Shop.worn(details?.optJSONObject("equipped") ?: person.optJSONObject("equipped"), "decoration") != null) 30 else 8), c.dp(18), 0) })
+        body.addView(c.label(25f, Ui.TEXT, bold = true).apply { text = name; setPadding(c.dp(18), c.dp(if (Shop.worn(details?.optJSONObject("equipped") ?: person.optJSONObject("equipped"), "decoration") != null) 30 else 8), c.dp(18), 0) })
         body.addView(c.label(14f, Ui.MUTED).apply { text = "@" + person.optString("username"); setPadding(c.dp(18), c.dp(2), c.dp(18), 0) })
 
         // Message and the rest, like the buttons under a Discord profile.
-        fun wideButton(label: String, primary: Boolean, run: () -> Unit) = c.label(15f, if (primary) Color.BLACK else Color.WHITE, bold = true).apply {
+        fun wideButton(label: String, primary: Boolean, run: () -> Unit) = c.label(15f, if (primary) Ui.CHROME else Ui.TEXT, bold = true).apply {
             text = label
             gravity = Gravity.CENTER
-            background = roundRect(if (primary) Color.WHITE else Ui.SURFACE, c.dp(24))
+            background = roundRect(if (primary) Ui.TEXT else Ui.SURFACE, c.dp(24))
             setPadding(0, c.dp(13), 0, c.dp(13))
             setOnClickListener { run() }
         }
@@ -507,7 +507,7 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
                 gravity = Gravity.CENTER_VERTICAL
                 background = pressable()
                 addView(faces)
-                addView(c.label(15f, Color.WHITE, bold = true).apply {
+                addView(c.label(15f, Ui.TEXT, bold = true).apply {
                     text = if (people.size == 1) "1 mutual friend" else "${people.size} mutual friends"
                     setPadding(c.dp(12), 0, 0, 0)
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -529,14 +529,14 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
         val bio = person.optString("bio").ifEmpty { info?.optString("bio").orEmpty() }
         val facts = ArrayList<View>()
         facts += c.label(14f, Ui.MUTED, bold = true).apply { text = "About me" }
-        facts += c.label(15f, Color.WHITE, lines = 10).apply { text = bio.ifEmpty { "Nothing here yet." }; ellipsize = null; setPadding(0, c.dp(6), 0, c.dp(12)) }
+        facts += c.label(15f, Ui.TEXT, lines = 10).apply { text = bio.ifEmpty { "Nothing here yet." }; ellipsize = null; setPadding(0, c.dp(6), 0, c.dp(12)) }
         if (info != null && info.optLong("joined") > 0) {
             facts += c.label(14f, Ui.MUTED, bold = true).apply { text = "Member since" }
-            facts += c.label(15f, Color.WHITE).apply { text = date(info.optLong("joined")); setPadding(0, c.dp(6), 0, c.dp(12)) }
+            facts += c.label(15f, Ui.TEXT).apply { text = date(info.optLong("joined")); setPadding(0, c.dp(6), 0, c.dp(12)) }
         }
         if (info != null && !info.isNull("friends_since") && info.optLong("friends_since") > 0) {
             facts += c.label(14f, Ui.MUTED, bold = true).apply { text = "Friends since" }
-            facts += c.label(15f, Color.WHITE).apply { text = date(info.optLong("friends_since")); setPadding(0, c.dp(6), 0, 0) }
+            facts += c.label(15f, Ui.TEXT).apply { text = date(info.optLong("friends_since")); setPadding(0, c.dp(6), 0, 0) }
         }
         card(*facts.toTypedArray())
         body.addView(View(c), LinearLayout.LayoutParams(1, c.dp(24)))
@@ -568,7 +568,7 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
         }
         val texts = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
-            addView(c.label(16f, Color.WHITE, bold = true).apply { text = listening.optString("title") })
+            addView(c.label(16f, Ui.TEXT, bold = true).apply { text = listening.optString("title") })
             addView(c.label(14f, Ui.MUTED).apply { text = listening.optString("artist") })
             addView(status, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = c.dp(4) })
         }
@@ -580,7 +580,7 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
         val box = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; addView(top) }
         if (duration > 0) {
             val done = View(c).apply { background = roundRect(Ui.GREEN, c.dp(2)) }
-            val rest = View(c).apply { background = roundRect(0x33FFFFFF, c.dp(2)) }
+            val rest = View(c).apply { background = roundRect(Skins.overlay(0x33), c.dp(2)) }
             val bar = LinearLayout(c).apply {
                 addView(done, LinearLayout.LayoutParams(0, c.dp(4), 0f))
                 addView(rest, LinearLayout.LayoutParams(0, c.dp(4), 1f))
@@ -629,7 +629,7 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
             }
         }
         Sheet.show(c as Activity, person.optString("display_name"), "@" + person.optString("username"), Account.avatarUrl(person.optString("id"), person.optInt("avatar_version")),
-            options.map { (label, run) -> Sheet.Option(label, color = if (label == "Remove friend") 0xFFFF6B6B.toInt() else Color.WHITE, run = run) })
+            options.map { (label, run) -> Sheet.Option(label, color = if (label == "Remove friend") 0xFFFF6B6B.toInt() else Ui.TEXT, run = run) })
     }
 
     private fun request(person: JSONObject) {
@@ -685,7 +685,7 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
     }.also { body.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(c.dp(16), c.dp(12), c.dp(16), 0) }) }
 
     /** A tappable line inside a card: a label and an arrow. */
-    private fun action(text: String, color: Int = Color.WHITE, run: () -> Unit) = LinearLayout(c).apply {
+    private fun action(text: String, color: Int = Ui.TEXT, run: () -> Unit) = LinearLayout(c).apply {
         gravity = Gravity.CENTER_VERTICAL
         background = pressable()
         setPadding(0, c.dp(13), 0, c.dp(13))
@@ -706,7 +706,7 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
         link(me, "banner_url")?.let { Images.load(cover, it, c.dp(480)) }
         val top = FrameLayout(c).apply {
             addView(cover, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, c.dp(130)))
-            addView(c.icon(R.drawable.ic_down, Color.WHITE, 40, 9).apply {
+            addView(c.icon(R.drawable.ic_down, Ui.TEXT, 40, 9).apply {
                 rotation = 90f
                 background = roundRect(0x99000000.toInt(), c.dp(20))
                 setOnClickListener { back() }
@@ -726,12 +726,12 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
         }
         body.addView(ring, LinearLayout.LayoutParams(c.dp(96), c.dp(96)).apply { topMargin = -c.dp(46); marginStart = c.dp(if (Shop.worn(me.optJSONObject("equipped"), "decoration") != null) 40 else 14) })
 
-        body.addView(c.label(25f, Color.WHITE, bold = true).apply { text = Account.name; setPadding(c.dp(18), c.dp(if (Shop.worn(me.optJSONObject("equipped"), "decoration") != null) 30 else 8), c.dp(18), 0) })
+        body.addView(c.label(25f, Ui.TEXT, bold = true).apply { text = Account.name; setPadding(c.dp(18), c.dp(if (Shop.worn(me.optJSONObject("equipped"), "decoration") != null) 30 else 8), c.dp(18), 0) })
         body.addView(c.label(14f, Ui.MUTED).apply { text = "@${Account.username}"; setPadding(c.dp(18), c.dp(2), c.dp(18), 0) })
-        body.addView(c.label(15f, Color.BLACK, bold = true).apply {
+        body.addView(c.label(15f, Ui.CHROME, bold = true).apply {
             text = "Edit profile"
             gravity = Gravity.CENTER
-            background = roundRect(Color.WHITE, c.dp(24))
+            background = roundRect(Ui.TEXT, c.dp(24))
             setPadding(0, c.dp(13), 0, c.dp(13))
             setOnClickListener { editProfile() }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(c.dp(16), c.dp(14), c.dp(16), 0) })
@@ -749,8 +749,8 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
         // Orbs, like the balance card on Discord's profile.
         card(LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
-            addView(c.label(15f, Color.WHITE, bold = true).apply { text = "Orbs balance" }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(c.label(16f, Color.WHITE, bold = true).apply {
+            addView(c.label(15f, Ui.TEXT, bold = true).apply { text = "Orbs balance" }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(c.label(16f, Ui.TEXT, bold = true).apply {
                 text = "◆  ${Account.orbs}"
                 background = roundRect(Ui.RAISED, c.dp(14))
                 setPadding(c.dp(14), c.dp(7), c.dp(14), c.dp(7))
@@ -761,23 +761,23 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
         val bio = me.optString("bio")
         card(
             c.label(14f, Ui.MUTED, bold = true).apply { text = "About me" },
-            c.label(15f, Color.WHITE, lines = 10).apply { text = bio.ifEmpty { "Nothing here yet. Tap Edit profile to add a bio." }; ellipsize = null; setPadding(0, c.dp(6), 0, c.dp(12)) },
+            c.label(15f, Ui.TEXT, lines = 10).apply { text = bio.ifEmpty { "Nothing here yet. Tap Edit profile to add a bio." }; ellipsize = null; setPadding(0, c.dp(6), 0, c.dp(12)) },
             c.label(14f, Ui.MUTED, bold = true).apply { text = "Member since" },
-            c.label(15f, Color.WHITE).apply {
+            c.label(15f, Ui.TEXT).apply {
                 text = java.text.SimpleDateFormat("d MMMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(me.optLong("created_at") * 1000))
                 setPadding(0, c.dp(6), 0, 0)
             },
         )
 
-        val online = c.label(14f, if (Account.invisible) Color.WHITE else Color.BLACK, bold = true).apply {
+        val online = c.label(14f, if (Account.invisible) Ui.TEXT else Ui.CHROME, bold = true).apply {
             text = "Online"; gravity = Gravity.CENTER
-            background = roundRect(if (Account.invisible) Ui.RAISED else Color.WHITE, c.dp(20))
+            background = roundRect(if (Account.invisible) Ui.RAISED else Ui.TEXT, c.dp(20))
             setPadding(0, c.dp(10), 0, c.dp(10))
             setOnClickListener { setStatus(false) }
         }
-        val hidden = c.label(14f, if (Account.invisible) Color.BLACK else Color.WHITE, bold = true).apply {
+        val hidden = c.label(14f, if (Account.invisible) Ui.CHROME else Ui.TEXT, bold = true).apply {
             text = "Invisible"; gravity = Gravity.CENTER
-            background = roundRect(if (Account.invisible) Color.WHITE else Ui.RAISED, c.dp(20))
+            background = roundRect(if (Account.invisible) Ui.TEXT else Ui.RAISED, c.dp(20))
             setPadding(0, c.dp(10), 0, c.dp(10))
             setOnClickListener { setStatus(true) }
         }
@@ -818,13 +818,13 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
             LinearLayout(c).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(0, c.dp(6), 0, c.dp(6))
-                addView(c.label(15f, Color.WHITE).apply { text = "Let friends Blend with my music" }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(c.label(15f, Ui.TEXT).apply { text = "Let friends Blend with my music" }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 addView(share)
             },
             LinearLayout(c).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(0, c.dp(6), 0, c.dp(6))
-                addView(c.label(15f, Color.WHITE).apply { text = "Floating chat bubbles" }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(c.label(15f, Ui.TEXT).apply { text = "Floating chat bubbles" }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 addView(bubbles)
             },
             LinearLayout(c).apply {
@@ -832,7 +832,7 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
                 setPadding(0, c.dp(6), 0, c.dp(6))
                 addView(LinearLayout(c).apply {
                     orientation = LinearLayout.VERTICAL
-                    addView(c.label(15f, Color.WHITE).apply { text = "Instant message notifications" })
+                    addView(c.label(15f, Ui.TEXT).apply { text = "Instant message notifications" })
                     addView(c.label(12f, Ui.MUTED).apply { text = "Keeps a quiet notification in the status bar" })
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 addView(live)

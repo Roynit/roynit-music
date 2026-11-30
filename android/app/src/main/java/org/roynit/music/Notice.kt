@@ -25,11 +25,11 @@ fun Context.say(text: String) {
     current?.let { (it.parent as? ViewGroup)?.removeView(it) }
     val pill = TextView(activity).apply {
         this.text = text
-        setTextColor(Color.WHITE)
+        setTextColor(Ui.TEXT)
         textSize = 14f
         maxLines = 4
         gravity = Gravity.CENTER_VERTICAL
-        background = roundRect(0xFF3A3A3A.toInt(), activity.dp(12))
+        background = roundRect(Skins.shade(0x3A), activity.dp(12))
         setPadding(activity.dp(16), activity.dp(12), activity.dp(16), activity.dp(12))
         alpha = 0f
         translationY = activity.dp(16).toFloat()
@@ -53,20 +53,20 @@ fun Activity.ask(title: String, message: String = "", content: View? = null, ok:
     dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
     val card = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        background = roundRect(0xFF282828.toInt(), dp(16))
+        background = roundRect(Skins.shade(0x28), dp(16))
         setPadding(dp(24), dp(24), dp(24), dp(16))
     }
-    card.addView(label(20f, Color.WHITE, bold = true, lines = 3).apply { text = title })
+    card.addView(label(20f, Ui.TEXT, bold = true, lines = 3).apply { text = title })
     if (message.isNotEmpty()) card.addView(label(15f, Ui.MUTED, lines = 8).apply { text = message; setPadding(0, dp(10), 0, 0) })
     if (content != null) card.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(16) })
     val buttons = LinearLayout(this).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL }
-    buttons.addView(label(15f, Color.WHITE, bold = true).apply {
+    buttons.addView(label(15f, Ui.TEXT, bold = true).apply {
         text = cancel
         background = pressable()
         setPadding(dp(18), dp(12), dp(18), dp(12))
         setOnClickListener { dialog.dismiss() }
     })
-    buttons.addView(label(15f, Color.BLACK, bold = true).apply {
+    buttons.addView(label(15f, Ui.CHROME, bold = true).apply {
         text = ok
         background = roundRect(if (danger) 0xFFFF6B6B.toInt() else Ui.GREEN, dp(22))
         setPadding(dp(22), dp(11), dp(22), dp(11))
@@ -90,10 +90,10 @@ fun Activity.field(hint: String, text: String = ""): android.widget.EditText = a
     setText(text)
     setSelection(text.length)
     setSingleLine()
-    setTextColor(Color.WHITE)
+    setTextColor(Ui.TEXT)
     setHintTextColor(Ui.MUTED)
     textSize = 16f
-    background = roundRect(0xFF161616.toInt(), dp(8))
+    background = roundRect(Skins.shade(0x16), dp(8))
     setPadding(dp(14), dp(12), dp(14), dp(12))
     setBackgroundTintList(null)
 }

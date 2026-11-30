@@ -26,8 +26,8 @@ class Scrubber(context: Context) : View(context) {
     var dragging = false
         private set
 
-    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x4DFFFFFF }
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Skins.overlay(0x4D) }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.TEXT }
     private val rect = RectF()
     private val d = context.resources.displayMetrics.density
 

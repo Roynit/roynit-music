@@ -1,5 +1,5 @@
 //! The Import tab: pick a service, paste a link, choose where the songs go.
-use super::{App, MUTED, Weight, roy_account_ui};
+use super::{App, Weight, roy_account_ui};
 use eframe::egui::{self, Color32, RichText};
 use serde_json::json;
 
@@ -127,7 +127,7 @@ impl App {
     /// Settings → Import music: paste any link at the top (the service is found from the link), or pick a service.
     pub(super) fn settings_import(&mut self, ui: &mut egui::Ui, q: &str) {
         if q.is_empty() {
-            ui.label(RichText::new("Paste a playlist link from any service: it is recognised and imported at once.").color(MUTED));
+            ui.label(RichText::new("Paste a playlist link from any service: it is recognised and imported at once.").color(crate::skins::muted()));
             ui.add_space(6.);
             let field = ui.add(
                 egui::TextEdit::singleline(&mut self.import_url)
@@ -159,8 +159,8 @@ impl App {
                 "import playlist link favorites",
                 |ui| {
                     let open = ui.add(
-                        egui::Button::new(RichText::new("Import").bold().color(Color32::BLACK))
-                            .fill(Color32::from_gray(0xE6))
+                        egui::Button::new(RichText::new("Import").bold().color(crate::skins::shade(0)))
+                            .fill(crate::skins::shade(0xE6))
                             .corner_radius(18)
                             .min_size(egui::vec2(96., 34.)),
                     );
@@ -262,8 +262,8 @@ impl App {
                 if ui
                     .add_enabled(
                         ready,
-                        egui::Button::new(RichText::new("Import").bold().color(Color32::BLACK))
-                            .fill(Color32::from_gray(0xE6))
+                        egui::Button::new(RichText::new("Import").bold().color(crate::skins::shade(0)))
+                            .fill(crate::skins::shade(0xE6))
                             .corner_radius(18)
                             .min_size(egui::vec2(104., 36.)),
                     )
@@ -305,7 +305,7 @@ impl App {
             None => {
                 ui.add(
                     egui::Label::new(
-                        RichText::new("Link your Google account once to import your liked videos and playlists.").color(MUTED),
+                        RichText::new("Link your Google account once to import your liked videos and playlists.").color(crate::skins::muted()),
                     )
                     .wrap(),
                 );
@@ -313,9 +313,9 @@ impl App {
                 if ui
                     .add(
                         egui::Button::new(
-                            RichText::new("Link Google").bold().color(Color32::BLACK),
+                            RichText::new("Link Google").bold().color(crate::skins::shade(0)),
                         )
-                        .fill(Color32::WHITE)
+                        .fill(crate::skins::text())
                         .corner_radius(18)
                         .min_size(egui::vec2(120., 36.)),
                     )
@@ -325,7 +325,7 @@ impl App {
                 }
             }
             Some(label) => {
-                ui.label(RichText::new(format!("Linked as {label}")).color(MUTED));
+                ui.label(RichText::new(format!("Linked as {label}")).color(crate::skins::muted()));
                 ui.add_space(8.);
                 ui.horizontal(|ui| {
                     if ui.button("Import liked videos").clicked() {

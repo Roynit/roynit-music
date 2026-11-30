@@ -35,8 +35,8 @@ class DrawerView(private val activity: Activity, private val go: (Int) -> Unit, 
         gravity = Gravity.CENTER_VERTICAL
         setPadding(activity.dp(8), activity.dp(16), activity.dp(8), activity.dp(16))
         background = pressable()
-        addView(ImageView(activity).apply { setImageResource(icon); setColorFilter(Color.WHITE) }, LinearLayout.LayoutParams(activity.dp(26), activity.dp(26)))
-        addView(activity.label(17f, Color.WHITE).apply { this.text = text; setPadding(activity.dp(18), 0, 0, 0) })
+        addView(ImageView(activity).apply { setImageResource(icon); setColorFilter(Ui.TEXT) }, LinearLayout.LayoutParams(activity.dp(26), activity.dp(26)))
+        addView(activity.label(17f, Ui.TEXT).apply { this.text = text; setPadding(activity.dp(18), 0, 0, 0) })
         setOnClickListener { close(); run() }
     }
 
@@ -58,7 +58,7 @@ class DrawerView(private val activity: Activity, private val go: (Int) -> Unit, 
             addView(avatar, LinearLayout.LayoutParams(activity.dp(56), activity.dp(56)))
             addView(LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(activity.label(19f, Color.WHITE, bold = true).apply { text = name })
+                addView(activity.label(19f, Ui.TEXT, bold = true).apply { text = name })
                 addView(activity.label(14f, Ui.MUTED).apply { text = if (signed) "View profile" else "Sign in" })
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = activity.dp(14) })
             setOnClickListener { close(); go(3) }
@@ -67,6 +67,7 @@ class DrawerView(private val activity: Activity, private val go: (Int) -> Unit, 
         panel.addView(row(R.drawable.ic_grid, "Orbs shop and quests") { shop() })
         panel.addView(row(R.drawable.ic_stats, "Listening stats") { stats() })
         panel.addView(row(R.drawable.ic_recent, "Recents") { recents() })
+        panel.addView(row(R.drawable.ic_palette, "Custom") { CustomScreen.show(activity) })
         panel.addView(row(R.drawable.ic_megaphone, "What's new") { updates() })
         panel.addView(row(R.drawable.ic_settings, "Settings and privacy") { go(3) })
     }

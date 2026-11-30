@@ -1,5 +1,5 @@
 //! Desktop notifications: a Windows toast under the Roy Music name, one short "ting", good-morning and birthday wishes.
-use super::{App, MUTED};
+use super::{App};
 use chrono::{Datelike, Local, Timelike};
 use eframe::egui::{self, RichText};
 use serde_json::json;
@@ -110,9 +110,9 @@ impl App {
             ui.vertical_centered(|ui| {
                 ui.label(RichText::new("🎂").size(54.));
                 ui.label(RichText::new(format!("Happy birthday{}!", if name.is_empty() { String::new() } else { format!(", {name}") })).size(26.).strong());
-                ui.label(RichText::new(format!("Wishing you a day full of great songs as you turn {age}.")).color(MUTED));
+                ui.label(RichText::new(format!("Wishing you a day full of great songs as you turn {age}.")).color(crate::skins::muted()));
                 ui.add_space(16.);
-                thanks = ui.add(egui::Button::new(RichText::new("Thank you!").strong().color(egui::Color32::BLACK)).fill(egui::Color32::WHITE).corner_radius(18).min_size(egui::vec2(140., 36.))).clicked();
+                thanks = ui.add(egui::Button::new(RichText::new("Thank you!").strong().color(crate::skins::shade(0))).fill(crate::skins::text()).corner_radius(18).min_size(egui::vec2(140., 36.))).clicked();
             });
         });
         if asked || thanks {

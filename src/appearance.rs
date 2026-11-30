@@ -9,6 +9,10 @@ pub struct Appearance {
     pub font_size: f32,
     pub reduced_motion: bool,
     pub visualizer: String,
+    /// The skin from Settings → Custom ("original" is Roy Music's own look).
+    pub skin: String,
+    /// Whether skins with a moving background show it.
+    pub effects: bool,
 }
 /// Spotify-style green; the accent every fresh profile starts with.
 pub const DEFAULT_ACCENT: [u8; 3] = [30, 215, 96];
@@ -22,6 +26,8 @@ impl Default for Appearance {
             font_size: 15.,
             reduced_motion: false,
             visualizer: "waveform".into(),
+            skin: "original".into(),
+            effects: true,
         }
     }
 }
@@ -38,6 +44,10 @@ impl Appearance {
         ensure!(
             ["waveform", "hidden"].contains(&self.visualizer.as_str()),
             "Unknown visualizer"
+        );
+        ensure!(
+            !self.skin.is_empty() && self.skin.len() <= 24 && self.skin.bytes().all(|c| c.is_ascii_lowercase() || c == b'-'),
+            "Unknown skin"
         );
         Ok(())
     }

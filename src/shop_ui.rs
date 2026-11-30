@@ -1,6 +1,6 @@
 //! The Orbs shop and the daily quests, and the drawing of what people wear: avatar decorations, nameplates,
 //! profile frames and profile effects. The pictures are embedded (assets/shop, drawn by scripts/shop_assets.py).
-use super::{App, MUTED, Weight, shop_assets};
+use super::{App, Weight, shop_assets};
 use eframe::egui::{self, Color32, RichText};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -119,7 +119,7 @@ pub fn paint_decoration(ui: &egui::Ui, avatar: egui::Rect, equipped: &HashMap<St
             egui::Image::new(uri.clone()).uv(uv).maintain_aspect_ratio(false).fit_to_exact_size(sub.size()).rotate(turn, pivot).paint_at(ui, sub.translate(egui::vec2(0., lift)));
         }
     } else {
-        egui::Image::new(uri).fit_to_exact_size(rect.size()).rotate(angle, egui::Vec2::splat(0.5)).tint(Color32::WHITE.gamma_multiply(alpha)).paint_at(ui, rect);
+        egui::Image::new(uri).fit_to_exact_size(rect.size()).rotate(angle, egui::Vec2::splat(0.5)).tint(crate::skins::text().gamma_multiply(alpha)).paint_at(ui, rect);
     }
     if item.particles.is_object() {
         paint_ring_sparkles(ui, rect, item, variant);
@@ -140,7 +140,7 @@ fn paint_ring_sparkles(ui: &egui::Ui, rect: egui::Rect, item: &Item, variant: &V
         let hi = a.and_then(|a| a.get(1)).and_then(Value::as_f64).unwrap_or(lo);
         lo + (hi - lo) * t
     };
-    let tint = if e["tint"].as_bool().unwrap_or(false) { hex(&variant.color) } else { Color32::WHITE };
+    let tint = if e["tint"].as_bool().unwrap_or(false) { hex(&variant.color) } else { crate::skins::text() };
     let time = ui.input(|i| i.time);
     let width = rect.width() as f64;
     let rise = e["rise"].as_f64().unwrap_or(0.);
@@ -222,7 +222,7 @@ fn paint_effect_item(ui: &egui::Ui, rect: egui::Rect, item: &Item, variant: &Var
     if sprites.is_empty() {
         return;
     }
-    let tint = if e["tint"].as_bool().unwrap_or(false) { hex(&variant.color) } else { Color32::WHITE };
+    let tint = if e["tint"].as_bool().unwrap_or(false) { hex(&variant.color) } else { crate::skins::text() };
     let fade = e["fade"].as_f64().unwrap_or(0.15);
     let time = ui.input(|i| i.time);
     let width = rect.width() as f64;
@@ -271,7 +271,7 @@ fn tier_color(tier: &str) -> Color32 {
     match tier {
         "rare" => Color32::from_rgb(0x6E, 0xB6, 0xFF),
         "epic" => Color32::from_rgb(0xC0, 0x8B, 0xFF),
-        _ => MUTED,
+        _ => crate::skins::muted(),
     }
 }
 
@@ -300,7 +300,7 @@ impl App {
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Shop").size(26.).bold());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    egui::Frame::new().fill(Color32::from_white_alpha(14)).corner_radius(14).inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {
+                    egui::Frame::new().fill(crate::skins::overlay(14)).corner_radius(14).inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {
                         ui.label(RichText::new(format!("{orbs} Orbs")).bold());
                     });
                 });
@@ -336,12 +336,12 @@ impl App {
 
     fn quests_view(&mut self, ui: &mut egui::Ui) {
         let Some(quests) = self.social.quests.clone() else {
-            ui.label(RichText::new("Loading your quests…").color(MUTED));
+            ui.label(RichText::new("Loading your quests…").color(crate::skins::muted()));
             return;
         };
         let left = quests["resets_in"].as_i64().unwrap_or(0);
         ui.label(RichText::new("Daily quests").size(20.).bold());
-        ui.label(RichText::new(format!("Listen with Roy Music to make progress. New quests in {}h {}m.", left / 3600, left / 60 % 60)).color(MUTED));
+        ui.label(RichText::new(format!("Listen with Roy Music to make progress. New quests in {}h {}m.", left / 3600, left / 60 % 60)).color(crate::skins::muted()));
         ui.add_space(8.);
         for quest in quests["quests"].as_array().cloned().unwrap_or_default() {
             let tier = quest["tier"].as_str().unwrap_or("easy");
@@ -353,7 +353,7 @@ impl App {
             let progress = quest["progress"].as_u64().unwrap_or(0);
             let target = quest["target"].as_u64().unwrap_or(1).max(1);
             let (done, claimed) = (quest["done"].as_bool().unwrap_or(false), quest["claimed"].as_bool().unwrap_or(false));
-            egui::Frame::new().fill(Color32::from_white_alpha(10)).corner_radius(14).inner_margin(egui::Margin::same(14)).show(ui, |ui| {
+            egui::Frame::new().fill(crate::skins::overlay(10)).corner_radius(14).inner_margin(egui::Margin::same(14)).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(tier.to_uppercase()).small().bold().color(accent));
@@ -364,16 +364,16 @@ impl App {
                 ui.label(RichText::new(quest["title"].as_str().unwrap_or("")).size(16.).bold());
                 ui.add_space(6.);
                 let (bar, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 8.), egui::Sense::hover());
-                ui.painter().rect_filled(bar, 4, Color32::from_white_alpha(20));
+                ui.painter().rect_filled(bar, 4, crate::skins::overlay(20));
                 ui.painter().rect_filled(egui::Rect::from_min_size(bar.min, egui::vec2(bar.width() * (progress as f32 / target as f32).min(1.), 8.)), 4, accent);
                 ui.add_space(6.);
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(format!("{progress} / {target}")).color(MUTED));
+                    ui.label(RichText::new(format!("{progress} / {target}")).color(crate::skins::muted()));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if claimed {
                             ui.add_enabled(false, egui::Button::new("Claimed").corner_radius(16));
                         } else if done {
-                            let button = egui::Button::new(RichText::new(format!("Claim {} Orbs", quest["orbs"].as_u64().unwrap_or(0))).bold().color(Color32::BLACK)).fill(Color32::WHITE).corner_radius(16);
+                            let button = egui::Button::new(RichText::new(format!("Claim {} Orbs", quest["orbs"].as_u64().unwrap_or(0))).bold().color(crate::skins::shade(0))).fill(crate::skins::text()).corner_radius(16);
                             if ui.add(button).clicked() {
                                 self.social.shop_act("/quests/claim", json!({"id": quest["id"]}));
                             }
@@ -386,12 +386,12 @@ impl App {
             ui.add_space(8.);
         }
         ui.add_space(6.);
-        ui.add(egui::Label::new(RichText::new("Each quest pays once a day, and days start at midnight in Vietnam. Orbs are earned only by listening, and they cannot be turned into money.").small().color(MUTED)).wrap());
+        ui.add(egui::Label::new(RichText::new("Each quest pays once a day, and days start at midnight in Vietnam. Orbs are earned only by listening, and they cannot be turned into money.").small().color(crate::skins::muted())).wrap());
     }
 
     fn items_view(&mut self, ui: &mut egui::Ui, width: f32) {
         let Some(shop) = self.social.shop.clone() else {
-            ui.label(RichText::new("Loading the shop…").color(MUTED));
+            ui.label(RichText::new("Loading the shop…").color(crate::skins::muted()));
             return;
         };
         let orbs = shop["orbs"].as_u64().unwrap_or(0);
@@ -410,7 +410,7 @@ impl App {
                     let key = format!("{}:{}", item.id, variant.id);
                     let price = prices.get(item.id.as_str()).copied().unwrap_or(item.price);
                     // A card lays its parts out top to bottom, even though the row of cards runs left to right.
-                    ui.allocate_ui_with_layout(egui::vec2(card_width, 0.), egui::Layout::top_down(egui::Align::Min), |ui| egui::Frame::new().fill(Color32::from_white_alpha(10)).corner_radius(14).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
+                    ui.allocate_ui_with_layout(egui::vec2(card_width, 0.), egui::Layout::top_down(egui::Align::Min), |ui| egui::Frame::new().fill(crate::skins::overlay(10)).corner_radius(14).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
                         ui.set_width(card_width - 20.);
                         self.preview(ui, item, variant, card_width - 20.);
                         ui.add_space(6.);
@@ -422,7 +422,7 @@ impl App {
                                 let (rect, response) = ui.allocate_exact_size(egui::vec2(20., 20.), egui::Sense::click());
                                 ui.painter().circle_filled(rect.center(), 8.5, hex(&v.color));
                                 if i == choice {
-                                    ui.painter().circle_stroke(rect.center(), 10., egui::Stroke::new(2., Color32::WHITE));
+                                    ui.painter().circle_stroke(rect.center(), 10., egui::Stroke::new(2., crate::skins::text()));
                                 }
                                 if response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                                     self.shop_choice.insert(item.id.clone(), i);
@@ -436,14 +436,14 @@ impl App {
                                 self.social.shop_act("/me/equip", json!({"kind": item.kind, "item": null}));
                             }
                         } else if owned.contains(&key) {
-                            let button = egui::Button::new(RichText::new("Wear").bold().color(Color32::BLACK)).fill(Color32::WHITE).corner_radius(16);
+                            let button = egui::Button::new(RichText::new("Wear").bold().color(crate::skins::shade(0))).fill(crate::skins::text()).corner_radius(16);
                             if ui.add_sized(wide, button).clicked() {
                                 self.social.shop_act("/me/equip", json!({"kind": item.kind, "item": item.id, "variant": variant.id}));
                             }
                         } else if orbs < price {
                             ui.add_enabled_ui(false, |ui| ui.add_sized(wide, egui::Button::new(format!("{price} Orbs")).corner_radius(16)));
                         } else {
-                            let button = egui::Button::new(RichText::new(format!("Buy for {price} Orbs")).bold().color(Color32::BLACK)).fill(Color32::WHITE).corner_radius(16);
+                            let button = egui::Button::new(RichText::new(format!("Buy for {price} Orbs")).bold().color(crate::skins::shade(0))).fill(crate::skins::text()).corner_radius(16);
                             if ui.add_sized(wide, button).clicked() {
                                 let sure = rfd::MessageDialog::new()
                                     .set_title(format!("Buy {}?", item.name))
@@ -473,13 +473,13 @@ impl App {
             "decoration" => {
                 let avatar = egui::Rect::from_center_size(stage.center(), egui::Vec2::splat(56.));
                 ui.painter().circle_filled(avatar.center(), 28., Color32::from_rgb(0x5C, 0x6E, 0xAA));
-                ui.painter().text(avatar.center(), egui::Align2::CENTER_CENTER, "R", egui::FontId::proportional(22.), Color32::WHITE);
+                ui.painter().text(avatar.center(), egui::Align2::CENTER_CENTER, "R", egui::FontId::proportional(22.), crate::skins::text());
                 paint_decoration(ui, avatar, &me);
             }
             "nameplate" => {
                 let plate = stage.shrink2(egui::vec2(8., 8.));
                 if paint_plate(ui, plate, &me) {
-                    ui.painter().text(plate.left_center() + egui::vec2(14., 0.), egui::Align2::LEFT_CENTER, "Your name", egui::FontId::proportional(15.), Color32::WHITE);
+                    ui.painter().text(plate.left_center() + egui::vec2(14., 0.), egui::Align2::LEFT_CENTER, "Your name", egui::FontId::proportional(15.), crate::skins::text());
                 }
             }
             "frame" => {

@@ -18,7 +18,7 @@ import android.widget.ScrollView
  * large rows below. It replaces the small pop-up menus, which are hard to hit with a thumb.
  */
 object Sheet {
-    class Option(val label: String, val icon: Int? = null, val color: Int = Color.WHITE, val run: () -> Unit)
+    class Option(val label: String, val icon: Int? = null, val color: Int = Ui.TEXT, val run: () -> Unit)
 
     fun show(activity: Activity, title: String, subtitle: String = "", cover: String? = null, options: List<Option>, header: View? = null) {
         val dialog = Dialog(activity)
@@ -27,13 +27,13 @@ object Sheet {
         val column = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
-                setColor(0xFF282828.toInt())
+                setColor(Skins.shade(0x28))
                 cornerRadii = floatArrayOf(c.dp(16).toFloat(), c.dp(16).toFloat(), c.dp(16).toFloat(), c.dp(16).toFloat(), 0f, 0f, 0f, 0f)
             }
             setPadding(0, c.dp(8), 0, c.dp(20))
         }
         // A short bar at the top says this can be dragged away or tapped outside of.
-        column.addView(View(c).apply { background = roundRect(0x55FFFFFF, c.dp(2)) }, LinearLayout.LayoutParams(c.dp(36), c.dp(4)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = c.dp(10) })
+        column.addView(View(c).apply { background = roundRect(Skins.overlay(0x55), c.dp(2)) }, LinearLayout.LayoutParams(c.dp(36), c.dp(4)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = c.dp(10) })
         val head = LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(c.dp(20), c.dp(6), c.dp(20), c.dp(14))
@@ -49,7 +49,7 @@ object Sheet {
             addView(
                 LinearLayout(c).apply {
                     orientation = LinearLayout.VERTICAL
-                    addView(c.label(17f, Color.WHITE, bold = true).apply { text = title })
+                    addView(c.label(17f, Ui.TEXT, bold = true).apply { text = title })
                     if (subtitle.isNotEmpty()) addView(c.label(14f, Ui.MUTED).apply { text = subtitle; setPadding(0, c.dp(2), 0, 0) })
                 },
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
@@ -57,7 +57,7 @@ object Sheet {
         }
         if (title.isNotEmpty()) {
             column.addView(head)
-            column.addView(View(c).apply { setBackgroundColor(0x22FFFFFF) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1).apply { bottomMargin = c.dp(4) })
+            column.addView(View(c).apply { setBackgroundColor(Skins.overlay(0x22)) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1).apply { bottomMargin = c.dp(4) })
         }
         if (header != null) column.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(c.dp(16), c.dp(4), c.dp(16), c.dp(8)) })
         val rows = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
@@ -109,7 +109,7 @@ class SheetMenu(private val context: android.content.Context, private val anchor
         val activity = base as? Activity ?: return
         Sheet.show(activity, "", "", null, menu.list.map { item ->
             val danger = item.title.startsWith("Delete") || item.title.startsWith("Remove")
-            Sheet.Option(item.title, iconFor(item.title), if (danger) 0xFFFF6B6B.toInt() else Color.WHITE) { listener?.invoke(item) }
+            Sheet.Option(item.title, iconFor(item.title), if (danger) 0xFFFF6B6B.toInt() else Ui.TEXT) { listener?.invoke(item) }
         })
     }
 

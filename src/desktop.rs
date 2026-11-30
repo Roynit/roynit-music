@@ -7,6 +7,8 @@ mod import_ui;
 mod notify;
 mod voice;
 mod chat_media_ui;
+mod skins;
+mod custom_ui;
 mod shop_assets;
 mod shop_ui;
 mod reorder_ui;
@@ -2056,11 +2058,11 @@ impl App {
                 );
                 reorder_ui::paint_lift(ui, rect, 10, lift);
                 let fill = if lift > 0. {
-                    Color32::from_gray(0x2A)
+                    crate::skins::shade(0x2A)
                 } else if current {
-                    Color32::from_white_alpha(14)
+                    crate::skins::overlay(14)
                 } else {
-                    Color32::from_white_alpha((hover * 20.) as u8)
+                    crate::skins::overlay((hover * 20.) as u8)
                 };
                 ui.painter().rect_filled(rect, 10., fill.gamma_multiply(alpha));
                 if response.has_focus() {
@@ -2125,7 +2127,7 @@ impl App {
                                         RichText::new(format!("{}", index + 1))
                                             .monospace()
                                             .size(12.)
-                                            .color(MUTED),
+                                            .color(crate::skins::muted()),
                                     );
                                 }
                             },
@@ -2174,7 +2176,7 @@ impl App {
                                     }
                                     ui.add(
                                         egui::Label::new(
-                                            RichText::new(artist).small().color(MUTED),
+                                            RichText::new(artist).small().color(crate::skins::muted()),
                                         )
                                         .truncate()
                                         .selectable(false),
@@ -2189,7 +2191,7 @@ impl App {
                                 |ui| {
                                     ui.set_width(album_width);
                                     ui.add(
-                                        egui::Label::new(RichText::new(album).small().color(MUTED))
+                                        egui::Label::new(RichText::new(album).small().color(crate::skins::muted()))
                                             .truncate()
                                             .selectable(false),
                                     );
@@ -2200,7 +2202,7 @@ impl App {
                             RichText::new(time(track.duration))
                                 .monospace()
                                 .size(12.)
-                                .color(MUTED),
+                                .color(crate::skins::muted()),
                         );
                         self.like_button(ui, track);
                         if ghost.is_none() {
@@ -2303,7 +2305,7 @@ impl App {
     /// Shared bulk actions once tracks are selected.
     fn selection_bar(&mut self, ui: &mut egui::Ui) {
         egui::Frame::new()
-            .fill(SURFACE)
+            .fill(crate::skins::shade(0x1F))
             .corner_radius(10)
             .inner_margin(egui::Margin::symmetric(12, 6))
             .show(ui, |ui| {
@@ -2410,7 +2412,7 @@ impl App {
                     .as_ref()
                     .and_then(|c| c["kind"].as_str())
                 {
-                    ui.label(RichText::new(kind).small().color(MUTED));
+                    ui.label(RichText::new(kind).small().color(crate::skins::muted()));
                 }
                 ui.add(
                     egui::Label::new(RichText::new(&self.browse_title).size(26.).bold()).truncate(),
@@ -2419,7 +2421,7 @@ impl App {
                     ui.label(
                         RichText::new(format!("{} songs", self.tracks.len()))
                             .small()
-                            .color(MUTED),
+                            .color(crate::skins::muted()),
                     );
                 }
                 ui.horizontal(|ui| {
@@ -2463,7 +2465,7 @@ impl App {
         reorder: bool,
     ) {
         ui.visuals_mut().widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
-        let menu = ui.menu_button(RichText::new("•••").size(14.).color(MUTED), |ui| {
+        let menu = ui.menu_button(RichText::new("•••").size(14.).color(crate::skins::muted()), |ui| {
             menu_style(ui);
             if reorder {
                 if index > 0 && ui.button("Move up").clicked() {
@@ -2671,7 +2673,7 @@ impl App {
             center,
             r,
             accent
-                .lerp_to_gamma(GREEN_HOVER, grow)
+                .lerp_to_gamma(crate::skins::accent(), grow)
                 .gamma_multiply(shown),
         );
         let k = size / 44.;
@@ -2682,7 +2684,7 @@ impl App {
         ];
         painter.add(egui::Shape::convex_polygon(
             tri,
-            Color32::BLACK.gamma_multiply(shown),
+            crate::skins::on_accent().gamma_multiply(shown),
             egui::Stroke::NONE,
         ));
         response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
@@ -2721,7 +2723,7 @@ impl App {
         painter.rect_filled(
             rect,
             8.,
-            ELEVATED.lerp_to_gamma(Color32::from_gray(0x28), hover),
+            crate::skins::shade(0x18).lerp_to_gamma(crate::skins::shade(0x28), hover),
         );
         painter.rect_filled(
             art.translate(egui::vec2(0., 6.)).shrink(2.),
@@ -2731,7 +2733,7 @@ impl App {
         match cover {
             Some(cover) => Self::paint_cover(ui, art, cover, 6.),
             None => {
-                ui.painter().rect_filled(art, 6., SURFACE);
+                ui.painter().rect_filled(art, 6., crate::skins::shade(0x1F));
             }
         }
         {
@@ -2752,7 +2754,7 @@ impl App {
                     .selectable(false),
             );
             ui.add(
-                egui::Label::new(RichText::new(subtitle).size(13.).color(MUTED))
+                egui::Label::new(RichText::new(subtitle).size(13.).color(crate::skins::muted()))
                     .truncate()
                     .selectable(false),
             );
@@ -2868,7 +2870,7 @@ impl App {
                 egui::Image::new(thumb(cover))
                     .fit_to_exact_size(egui::vec2(size, size))
                     .corner_radius((size / 7.) as u8)
-                    .tint(Color32::WHITE.gamma_multiply(opacity)),
+                    .tint(crate::skins::text().gamma_multiply(opacity)),
             );
         } else {
             let (rect, _) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::hover());
@@ -2882,7 +2884,7 @@ impl App {
                 egui::Align2::CENTER_CENTER,
                 "R",
                 egui::FontId::proportional(size * 0.45),
-                TEXT.gamma_multiply(opacity),
+                crate::skins::text().gamma_multiply(opacity),
             );
         }
     }
@@ -2913,7 +2915,7 @@ impl App {
         let background = if self.appearance.mode == "light" {
             ctx.style().visuals.window_fill
         } else {
-            Color32::BLACK
+            crate::skins::shade(0)
         };
         let accent = ctx.style().visuals.selection.bg_fill;
         let on_accent = ctx.style().visuals.selection.stroke.color;
@@ -2933,9 +2935,9 @@ impl App {
                     .fill(background)
                     .inner_margin(egui::Margin::symmetric(14, 8))
                     .show(ui, |ui| {
-                        ui.visuals_mut().widgets.inactive.bg_fill = Color32::from_white_alpha(34);
+                        ui.visuals_mut().widgets.inactive.bg_fill = crate::skins::overlay(34);
                         ui.visuals_mut().widgets.noninteractive.bg_fill =
-                            Color32::from_white_alpha(22);
+                            crate::skins::overlay(22);
                         if self.appearance.visualizer == "waveform" {
                             let full = ui.max_rect().expand2(egui::vec2(28., 18.));
                             self.wave(ui, full);
@@ -3095,9 +3097,9 @@ impl App {
         let accent = ui.visuals().selection.bg_fill;
         let response = ui.add(
             egui::Label::new(RichText::new(label).size(size).bold().color(if active {
-                TEXT
+                crate::skins::text()
             } else {
-                MUTED
+                crate::skins::muted()
             }))
             .sense(egui::Sense::click())
             .selectable(false),
@@ -3137,7 +3139,7 @@ impl App {
             painter.circle_stroke(rect.center(), 16., egui::Stroke::new(1.5_f32, accent));
         }
         let color = if !ui.is_enabled() {
-            MUTED.gamma_multiply(0.5)
+            crate::skins::muted().gamma_multiply(0.5)
         } else if active {
             accent
         } else if response.hovered() {
@@ -3164,12 +3166,12 @@ impl App {
         let t = ui.ctx().animate_bool_with_time(response.id, *on, 0.14);
         let painter = ui.painter();
         let track = target.shrink2(egui::vec2(0., 2.));
-        let off = Color32::from_white_alpha(if response.hovered() { 40 } else { 28 });
-        painter.rect_filled(track, 14, off.lerp_to_gamma(Color32::WHITE, t));
+        let off = crate::skins::overlay(if response.hovered() { 40 } else { 28 });
+        painter.rect_filled(track, 14, off.lerp_to_gamma(crate::skins::text(), t));
         painter.rect_stroke(
             track,
             14,
-            egui::Stroke::new(1.5_f32, Color32::from_white_alpha(90).gamma_multiply(1. - t)),
+            egui::Stroke::new(1.5_f32, crate::skins::overlay(90).gamma_multiply(1. - t)),
             egui::StrokeKind::Inside,
         );
         if response.has_focus() {
@@ -3184,7 +3186,7 @@ impl App {
         painter.circle_filled(
             egui::pos2(x, track.center().y),
             egui::lerp(6.0..=9.5, t),
-            Color32::from_gray(0x9A).lerp_to_gamma(Color32::from_gray(0x14), t),
+            crate::skins::shade(0x9A).lerp_to_gamma(crate::skins::shade(0x14), t),
         );
         response
     }
@@ -3249,7 +3251,7 @@ impl App {
     fn switch(ui: &mut egui::Ui, on: &mut bool, label: &str, hint: &str) -> egui::Response {
         ui.horizontal(|ui| {
             let response = Self::toggle(ui, on, label);
-            ui.label(RichText::new(label).color(TEXT));
+            ui.label(RichText::new(label).color(crate::skins::text()));
             response
         })
         .inner
@@ -3264,9 +3266,9 @@ impl App {
         let accent = ui.visuals().selection.bg_fill;
         let painter = ui.painter();
         let fill = if response.hovered() || response.has_focus() {
-            Color32::from_white_alpha(14)
+            crate::skins::overlay(14)
         } else if checked {
-            Color32::from_white_alpha(8)
+            crate::skins::overlay(8)
         } else {
             Color32::TRANSPARENT
         };
@@ -3293,7 +3295,7 @@ impl App {
             egui::Align2::LEFT_CENTER,
             label,
             egui::FontId::proportional(14.),
-            TEXT,
+            crate::skins::text(),
         );
         response
     }
@@ -3370,8 +3372,8 @@ impl App {
             let play = ui.add(
                 Self::primary_button(
                     RichText::new(if paused { "▶" } else { "⏸" }).size(16.),
-                    Color32::WHITE,
-                    Color32::BLACK,
+                    crate::skins::text(),
+                    crate::skins::shade(0),
                 )
                 .min_size(egui::vec2(40., 40.)),
             );
@@ -3411,20 +3413,20 @@ impl App {
         let accent = ui.visuals().selection.bg_fill;
         let rail = egui::Rect::from_center_size(rect.center(), egui::vec2(rect.width(), 4.));
         let painter = ui.painter();
-        painter.rect_filled(rail, 2., Color32::from_gray(0x4D));
+        painter.rect_filled(rail, 2., crate::skins::shade(0x4D));
         let mut fill = rail;
         fill.set_right(rail.left() + rail.width() * frac.clamp(0., 1.));
         let color = if enabled {
-            Color32::WHITE.lerp_to_gamma(accent, t)
+            crate::skins::text().lerp_to_gamma(accent, t)
         } else {
-            Color32::from_gray(0x6A)
+            crate::skins::shade(0x6A)
         };
         painter.rect_filled(fill, 2., color);
         if t > 0.01 {
             painter.circle_filled(
                 egui::pos2(fill.right(), rail.center().y),
                 6. * t,
-                Color32::WHITE,
+                crate::skins::text(),
             );
         }
         if response.has_focus() {
@@ -3466,7 +3468,7 @@ impl App {
                 RichText::new(time(value))
                     .monospace()
                     .size(12.)
-                    .color(MUTED)
+                    .color(crate::skins::muted())
             };
             ui.label(clock(position));
             let slider = (width - 104.).max(120.);
@@ -3599,9 +3601,9 @@ impl App {
         let color = if disliked {
             Color32::from_rgb(0xED, 0x42, 0x45)
         } else if response.hovered() {
-            Color32::WHITE
+            crate::skins::text()
         } else {
-            MUTED
+            crate::skins::muted()
         };
         // A thumb pointing down, drawn from points so it needs no emoji font: the hand, then the cuff.
         let at = |x: f32, y: f32| rect.center() + egui::vec2((x - 12.) * 0.62, (y - 12.) * 0.62);
@@ -3641,7 +3643,7 @@ impl App {
             egui::Button::new(
                 RichText::new(if liked { "♥" } else { "♡" })
                     .size(size)
-                    .color(if liked { accent } else { MUTED }),
+                    .color(if liked { accent } else { crate::skins::muted() }),
             )
             .frame(false)
             .min_size(egui::vec2(28., 28.)),
@@ -3742,7 +3744,7 @@ impl App {
                     };
                     if let Some(heading) = heading {
                         ui.add_space(4.);
-                        ui.label(RichText::new(heading).small().bold().color(MUTED));
+                        ui.label(RichText::new(heading).small().bold().color(crate::skins::muted()));
                     }
                     let row = egui::Frame::new()
                         .fill(if current {
@@ -3768,7 +3770,7 @@ impl App {
                                                 RichText::new(&track.title).color(if current {
                                                     accent
                                                 } else {
-                                                    TEXT
+                                                    crate::skins::text()
                                                 }),
                                             )
                                             .truncate()
@@ -3776,7 +3778,7 @@ impl App {
                                         );
                                         ui.add(
                                             egui::Label::new(
-                                                RichText::new(&track.artist).small().color(MUTED),
+                                                RichText::new(&track.artist).small().color(crate::skins::muted()),
                                             )
                                             .truncate()
                                             .selectable(false),
@@ -3787,7 +3789,7 @@ impl App {
                                     RichText::new(time(track.duration))
                                         .monospace()
                                         .size(12.)
-                                        .color(MUTED),
+                                        .color(crate::skins::muted()),
                                 );
                             });
                         });
@@ -3801,7 +3803,7 @@ impl App {
                     });
                     if response.hovered() && !current {
                         ui.painter()
-                            .rect_filled(response.rect, 10., Color32::from_white_alpha(6));
+                            .rect_filled(response.rect, 10., crate::skins::overlay(6));
                     }
                     if response.clicked() && !current {
                         self.play(track);
@@ -3891,7 +3893,7 @@ impl App {
                             egui::Label::new(RichText::new(&track.title).size(20.).bold())
                                 .truncate(),
                         );
-                        self.artist_link(ui, &track.artist, RichText::new(&track.artist).color(MUTED));
+                        self.artist_link(ui, &track.artist, RichText::new(&track.artist).color(crate::skins::muted()));
                     });
                     self.like_button(ui, &track);
                     self.dislike_button(ui, &track);
@@ -3928,16 +3930,16 @@ impl App {
             .as_ref()
             .and_then(|track| track.cover.as_deref())
             .and_then(|cover| self.cover_glow(ctx, cover))
-            .unwrap_or(SURFACE);
+            .unwrap_or(crate::skins::shade(0x1F));
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
-                    .fill(Color32::from_gray(15).lerp_to_gamma(tint, 0.18))
+                    .fill(crate::skins::shade(15).lerp_to_gamma(tint, 0.18))
                     .inner_margin(28),
             )
             .show(ctx, |ui| {
-                ui.visuals_mut().override_text_color = Some(Color32::WHITE);
-                ui.visuals_mut().weak_text_color = Some(Color32::from_gray(182));
+                ui.visuals_mut().override_text_color = Some(crate::skins::text());
+                ui.visuals_mut().weak_text_color = Some(crate::skins::shade(182));
                 ui.allocate_ui_with_layout(
                     egui::vec2(ui.available_width(), 36.),
                     egui::Layout::right_to_left(egui::Align::Center),
@@ -3966,7 +3968,7 @@ impl App {
                                 egui::Label::new(RichText::new(&track.title).size(30.).bold())
                                     .truncate(),
                             );
-                            self.artist_link(ui, &track.artist, RichText::new(&track.artist).size(17.).color(MUTED));
+                            self.artist_link(ui, &track.artist, RichText::new(&track.artist).size(17.).color(crate::skins::muted()));
                             let accent = ui.visuals().selection;
                             self.transport(ui, left, accent.bg_fill, accent.stroke.color);
                             self.timeline(ui, left);
@@ -4189,7 +4191,7 @@ impl App {
     /// Window chrome stays pure black in dark mode so the panels read as cards floating on it.
     fn chrome(ctx: &egui::Context) -> Color32 {
         if ctx.style().visuals.dark_mode {
-            Color32::BLACK
+            crate::skins::shade(0)
         } else {
             ctx.style().visuals.panel_fill
         }
@@ -4381,7 +4383,7 @@ impl App {
             .ctx()
             .animate_bool_with_time(id.with("hover"), response.hovered() || lift > 0., self.motion());
         let fill = if lift > 0. {
-            Color32::from_gray(0x2A)
+            crate::skins::shade(0x2A)
         } else if active {
             accent.gamma_multiply(0.18)
         } else {
@@ -4436,7 +4438,7 @@ impl App {
                 ui.label(
                     RichText::new(format!("{count} {unit}"))
                         .small()
-                        .color(MUTED),
+                        .color(crate::skins::muted()),
                 );
             });
         }
@@ -4534,7 +4536,7 @@ impl App {
             let hot = response.hovered() && !list.is_held(i);
             let dots_response = ui.interact(dots, id.with("dots"), egui::Sense::click());
             if hot || dots_response.hovered() {
-                let color = if dots_response.hovered() { Color32::WHITE } else { MUTED };
+                let color = if dots_response.hovered() { crate::skins::text() } else { crate::skins::muted() };
                 ui.painter().text(dots.center(), egui::Align2::CENTER_CENTER, "•••", egui::FontId::proportional(14.), color);
             }
             let menu = |ui: &mut egui::Ui| {
@@ -4656,7 +4658,7 @@ impl App {
         let fill = if selected {
             accent.gamma_multiply(0.2)
         } else if response.hovered() {
-            Color32::from_white_alpha(8)
+            crate::skins::overlay(8)
         } else {
             Color32::TRANSPARENT
         };
@@ -4676,7 +4678,7 @@ impl App {
             egui::Align2::LEFT_CENTER,
             icon,
             egui::FontId::proportional(16.),
-            if selected { accent } else { MUTED },
+            if selected { accent } else { crate::skins::muted() },
         );
         painter.text(
             rect.left_center() + egui::vec2(44., 0.),
@@ -4782,7 +4784,7 @@ impl App {
             let painter = buttons.painter();
             let center = rect.center();
             let color = if response.hovered() && index == 2 {
-                Color32::WHITE
+                crate::skins::text()
             } else {
                 buttons.visuals().text_color()
             };
@@ -4971,7 +4973,7 @@ impl App {
                         );
                         egui::Frame::new()
                             .fill(ui.visuals().extreme_bg_color)
-                            .stroke(egui::Stroke::new(1.0_f32, Color32::from_white_alpha(16)))
+                            .stroke(egui::Stroke::new(1.0_f32, crate::skins::overlay(16)))
                             .corner_radius(22)
                             .inner_margin(egui::Margin::symmetric(6, 2))
                             .show(&mut pill_ui, |ui| {
@@ -5024,7 +5026,7 @@ impl App {
                                             if self.search_pending > 0
                                                 || self.live_search_at.is_some()
                                             {
-                                                ui.add(egui::Spinner::new().size(14.).color(MUTED));
+                                                ui.add(egui::Spinner::new().size(14.).color(crate::skins::muted()));
                                             }
                                         },
                                     );
@@ -5090,7 +5092,7 @@ impl App {
                                 } else {
                                     "No results"
                                 })
-                                .color(MUTED),
+                                .color(crate::skins::muted()),
                             );
                             return;
                         }
@@ -5226,7 +5228,7 @@ impl App {
             ui.horizontal(|ui| {
                 Self::search_badge(ui, source);
                 ui.add(
-                    egui::Label::new(RichText::new(subtitle).small().color(MUTED))
+                    egui::Label::new(RichText::new(subtitle).small().color(crate::skins::muted()))
                         .truncate()
                         .selectable(false),
                 );
@@ -5442,9 +5444,9 @@ impl App {
         let content = width - side - 16. - 64.;
         // Translucent glass: the app shows through, dimmed. (No real blur: the renderer has no backdrop filter.)
         let frame = egui::Frame::new()
-            .fill(Color32::from_rgba_unmultiplied(20, 20, 23, 222))
+            .fill(crate::skins::solid(0x14).gamma_multiply(0.94))
             .corner_radius(26)
-            .stroke(egui::Stroke::new(1.0_f32, Color32::from_white_alpha(20)))
+            .stroke(egui::Stroke::new(1.0_f32, crate::skins::overlay(20)))
             .shadow(egui::Shadow { offset: [0, 14], blur: 48, spread: 0, color: Color32::from_black_alpha(150) })
             .inner_margin(20);
         let mut closed = false;
@@ -5459,12 +5461,12 @@ impl App {
                         ui.set_width(side);
                         ui.set_height(height);
                         egui::Frame::new()
-                            .fill(Color32::from_white_alpha(16))
+                            .fill(crate::skins::overlay(16))
                             .corner_radius(22)
                             .inner_margin(egui::Margin::symmetric(16, 9))
                             .show(ui, |ui| {
                                 ui.horizontal(|ui| {
-                                    ui.label(RichText::new("🔍").color(MUTED));
+                                    ui.label(RichText::new("🔍").color(crate::skins::muted()));
                                     ui.add(
                                         egui::TextEdit::singleline(&mut self.settings_query)
                                             .hint_text("Search settings…")
@@ -5493,7 +5495,7 @@ impl App {
                                 egui::Sense::click(),
                             );
                             if response.hovered() {
-                                ui.painter().rect_filled(rect, 24, Color32::from_white_alpha(14));
+                                ui.painter().rect_filled(rect, 24, crate::skins::overlay(14));
                             }
                             let badge = egui::Rect::from_center_size(
                                 rect.left_center() + egui::vec2(26., 0.),
@@ -5505,14 +5507,14 @@ impl App {
                                 egui::Align2::LEFT_CENTER,
                                 if signed_out { "Sign in" } else { self.roy_account.name() },
                                 egui::FontId::new(14., egui::FontFamily::Name("bold".into())),
-                                Color32::WHITE,
+                                crate::skins::text(),
                             );
                             ui.painter().text(
                                 rect.left_center() + egui::vec2(52., 10.),
                                 egui::Align2::LEFT_CENTER,
                                 "Account",
                                 egui::FontId::proportional(12.),
-                                MUTED,
+                                crate::skins::muted(),
                             );
                             if response.clicked() {
                                 to_profile = true;
@@ -5537,7 +5539,7 @@ impl App {
                     let (rect, response) =
                         ui.allocate_exact_size(egui::vec2(44., 44.), egui::Sense::click());
                     let alpha = if response.hovered() { 255 } else { 190 };
-                    let ink = Color32::from_white_alpha(alpha);
+                    let ink = crate::skins::overlay(alpha);
                     ui.painter().circle_stroke(rect.center(), 21., egui::Stroke::new(1.5_f32, ink));
                     for (a, b) in [((-6., -6.), (6., 6.)), ((6., -6.), (-6., 6.))] {
                         ui.painter().line_segment(
@@ -5545,7 +5547,7 @@ impl App {
                             egui::Stroke::new(1.8_f32, ink),
                         );
                     }
-                    ui.label(RichText::new("ESC").size(11.).color(MUTED));
+                    ui.label(RichText::new("ESC").size(11.).color(crate::skins::muted()));
                     if response.on_hover_text("Close (Esc)").clicked() {
                         closed = true;
                     }
@@ -5591,15 +5593,15 @@ impl App {
             return;
         }
         egui::Frame::new()
-            .fill(Color32::from_white_alpha(11))
+            .fill(crate::skins::overlay(11))
             .corner_radius(14)
             .inner_margin(egui::Margin::symmetric(18, 14))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 if ui.available_width() < 480. {
-                    ui.label(RichText::new(label).color(TEXT));
+                    ui.label(RichText::new(label).color(crate::skins::text()));
                     if !hint.is_empty() {
-                        ui.label(RichText::new(hint).small().color(MUTED));
+                        ui.label(RichText::new(hint).small().color(crate::skins::muted()));
                     }
                     ui.horizontal_wrapped(|ui| {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), control);
@@ -5612,10 +5614,10 @@ impl App {
                             egui::Layout::top_down(egui::Align::Min),
                             |ui| {
                                 ui.set_width(left);
-                                ui.label(RichText::new(label).color(TEXT));
+                                ui.label(RichText::new(label).color(crate::skins::text()));
                                 if !hint.is_empty() {
                                     ui.add(
-                                        egui::Label::new(RichText::new(hint).small().color(MUTED))
+                                        egui::Label::new(RichText::new(hint).small().color(crate::skins::muted()))
                                             .wrap(),
                                     );
                                 }
@@ -5632,7 +5634,7 @@ impl App {
         ui.label(RichText::new(title).size(20.).bold());
         ui.add_space(2.);
     }
-    const SETTINGS_GROUPS: [(&'static str, &'static str, &'static str); 8] = [
+    const SETTINGS_GROUPS: [(&'static str, &'static str, &'static str); 9] = [
         (
             "▶",
             "Playback",
@@ -5672,6 +5674,10 @@ impl App {
             "💾",
             "Data & updates",
             "backup restore import export data folder diagnostics report install update version release rollback",
+        ),        (
+            "✨",
+            "Custom",
+            "custom skin theme colours colors dark light green ocean latte coffee snow sakura meteor starry aurora smoke album pop paper lilac lemon bubblegum sky mint night grape background effect",
         ),
     ];
     /// The settings rows for the chosen group, or for every group that matches the search.
@@ -5702,7 +5708,8 @@ impl App {
                 4 => self.settings_import(ui, q),
                 5 => self.settings_network(ui, q),
                 6 => self.settings_extensions(ui, q),
-                _ => self.settings_data(ui, q),
+                7 => self.settings_data(ui, q),
+                _ => self.settings_custom(ui, q),
             });
         }
         if shown == 0 {
@@ -5716,8 +5723,8 @@ impl App {
             ui.allocate_exact_size(egui::vec2(ui.available_width(), 44.), egui::Sense::click());
         response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, active, label));
         let t = ui.ctx().animate_bool_with_time(response.id.with("hover"), response.hovered(), 0.12);
-        let fill = if active { Color32::WHITE } else { Color32::from_white_alpha((16. * t) as u8) };
-        let ink = if active { Color32::BLACK } else { Color32::WHITE };
+        let fill = if active { crate::skins::text() } else { crate::skins::overlay((16. * t) as u8) };
+        let ink = if active { crate::skins::shade(0) } else { crate::skins::text() };
         let painter = ui.painter();
         painter.rect_filled(rect, 22, fill);
         painter.text(
@@ -5784,7 +5791,7 @@ impl App {
                 ui.label(
                     RichText::new(format!("Stops in {}", time(seconds as f64)))
                         .monospace()
-                        .color(MUTED),
+                        .color(crate::skins::muted()),
                 );
             } else {
                 if ui.button("Start").clicked() {
@@ -5821,7 +5828,7 @@ impl App {
                 self.effects.crossfade_seconds = f64::from((fraction * 24.).round()) / 2.;
                 self.effects_pending = Some(Instant::now());
             }
-            ui.label(RichText::new(format!("{seconds:.1} s")).color(MUTED));
+            ui.label(RichText::new(format!("{seconds:.1} s")).color(crate::skins::muted()));
         });
         Self::row(
             ui,
@@ -6007,7 +6014,7 @@ impl App {
                 ui.label(
                     RichText::new(format!("{used:.1} MB"))
                         .monospace()
-                        .color(MUTED),
+                        .color(crate::skins::muted()),
                 );
             },
         );
@@ -6037,7 +6044,7 @@ impl App {
             ui.label(
                 RichText::new(format!("#{r:02X}{g:02X}{b:02X}"))
                     .monospace()
-                    .color(MUTED),
+                    .color(crate::skins::muted()),
             );
         });
         Self::row(ui, q, "Text size", "", "font scale", |ui| {
@@ -6084,7 +6091,7 @@ impl App {
         if saved != self.appearance && Self::matches(q, &["appearance save revert"]) {
             ui.add_space(8.);
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Unsaved changes").color(MUTED));
+                ui.label(RichText::new("Unsaved changes").color(crate::skins::muted()));
                 if ui.button("Save").clicked() {
                     self.send("appearance", "appearance.set", json!(self.appearance));
                 }
@@ -6194,7 +6201,7 @@ impl App {
             ui.label(
                 RichText::new(status)
                     .small()
-                    .color(if status == "Connected" { AQUA } else { MUTED }),
+                    .color(if status == "Connected" { AQUA } else { crate::skins::muted() }),
             );
         });
     }
@@ -6291,7 +6298,7 @@ impl App {
                         ui.close();
                     }
                 });
-                ui.label(RichText::new(&lastfm).small().color(MUTED));
+                ui.label(RichText::new(&lastfm).small().color(crate::skins::muted()));
             },
         );
         Self::row(
@@ -6318,11 +6325,11 @@ impl App {
             &["advanced oauth client id secret callback api key application"],
         ) {
             ui.add_space(6.);
-            egui::CollapsingHeader::new(RichText::new("Advanced").color(MUTED)).show(ui, |ui| {
+            egui::CollapsingHeader::new(RichText::new("Advanced").color(crate::skins::muted())).show(ui, |ui| {
                 ui.label(
                     RichText::new("Use your own app credentials. OAuth callback: http://127.0.0.1:8751/callback")
                         .small()
-                        .color(MUTED),
+                        .color(crate::skins::muted()),
                 );
                 egui::Grid::new("account-advanced").num_columns(2).spacing([12., 8.]).show(ui, |ui| {
                     ui.label("Sign-in provider");
@@ -6365,7 +6372,7 @@ impl App {
                 ui.label(
                     RichText::new(configured.as_deref().unwrap_or("System network"))
                         .small()
-                        .color(if configured.is_some() { AQUA } else { MUTED }),
+                        .color(if configured.is_some() { AQUA } else { crate::skins::muted() }),
                 );
             },
         );
@@ -6695,29 +6702,39 @@ impl App {
     }
     fn apply_appearance(&mut self, ctx: &egui::Context) {
         self.analysis.store(self.appearance.visualizer != "hidden", Ordering::Relaxed);
-        let signature = serde_json::to_string(&self.appearance).unwrap_or_default();
+        let skin = crate::skins::find(&self.appearance.skin);
+        // "Album colors" follows the cover playing now.
+        let tint = (skin.id == crate::skins::COVER)
+            .then(|| self.current_track().and_then(|t| t.cover).and_then(|c| self.cover_glow(ctx, &c)))
+            .flatten();
+        let signature = format!("{}{tint:?}", serde_json::to_string(&self.appearance).unwrap_or_default());
         if signature == self.appearance_signature {
             return;
         }
         self.appearance_signature = signature;
-        let accent = Color32::from_rgb(
-            self.appearance.accent[0],
-            self.appearance.accent[1],
-            self.appearance.accent[2],
-        );
+        let [r, g, b] = self.appearance.accent;
+        let mut palette = skin.palette;
+        if skin.id == crate::skins::ORIGINAL {
+            // Roy Music's own look keeps the accent picked in Appearance.
+            palette.accent = Color32::from_rgb(r, g, b);
+            palette.on_accent = if 299 * r as u32 + 587 * g as u32 + 114 * b as u32 > 160_000 { Color32::BLACK } else { Color32::WHITE };
+        }
+        if let Some(tint) = tint {
+            palette = crate::skins::from_cover(tint);
+        }
+        crate::skins::set(palette);
+        // A moving background shows through the panels, so their colours are made see-through before they are built.
+        crate::skins::set_see_through(self.appearance.effects && !self.appearance.reduced_motion && skin.effect != crate::skins::Effect::None);
+        let accent = palette.accent;
+        let contrast = palette.on_accent;
         let mut style = (*ctx.style()).clone();
-        style.visuals = if self.appearance.mode == "light" {
+        style.visuals = if self.appearance.mode == "light" && skin.id == crate::skins::ORIGINAL {
             egui::Visuals::light()
         } else {
             graphite_visuals()
         };
+        style.visuals.dark_mode = !palette.light;
         style.visuals.selection.bg_fill = accent;
-        let [r, g, b] = self.appearance.accent;
-        let contrast = if 299 * r as u32 + 587 * g as u32 + 114 * b as u32 > 160_000 {
-            Color32::BLACK
-        } else {
-            Color32::WHITE
-        };
         style.visuals.selection.stroke.color = contrast;
         style.visuals.widgets.active.bg_fill = accent;
         style.spacing.menu_margin = egui::Margin::same(6);
@@ -6983,7 +7000,7 @@ impl App {
                     ui.painter().rect_filled(
                         rect,
                         6.,
-                        Color32::from_white_alpha((20. + 22. * hover) as u8),
+                        crate::skins::overlay((20. + 22. * hover) as u8),
                     );
                     let art = egui::Rect::from_min_size(rect.min, egui::vec2(56., 56.));
                     let left_round = egui::CornerRadius {
@@ -7005,7 +7022,7 @@ impl App {
                                 egui::Align2::CENTER_CENTER,
                                 "♥",
                                 egui::FontId::proportional(22.),
-                                Color32::WHITE,
+                                crate::skins::text(),
                             );
                         }
                     }
@@ -7056,7 +7073,7 @@ impl App {
         self.home_tint = hovered
             .or(resting)
             .map_or(Color32::from_rgb(34, 74, 54), |c| {
-                c.lerp_to_gamma(Color32::BLACK, 0.5)
+                c.lerp_to_gamma(crate::skins::shade(0), 0.5)
             });
         match chosen {
             Some(Go::Page(page)) => self.navigate(page),
@@ -7134,7 +7151,7 @@ impl App {
                         let button = ui.add_enabled(
                             !saved,
                             egui::Button::new(
-                                RichText::new(if saved { "✓" } else { "+" }).size(18.).color(Color32::WHITE),
+                                RichText::new(if saved { "✓" } else { "+" }).size(18.).color(crate::skins::text()),
                             )
                             .fill(Color32::from_black_alpha(190))
                             .corner_radius(8)
@@ -7147,7 +7164,7 @@ impl App {
                     {
                         let ui = &mut ui.new_child(egui::UiBuilder::new().max_rect(corner));
                         let menu =
-                            ui.menu_button(RichText::new("•••").color(Color32::WHITE), |ui| {
+                            ui.menu_button(RichText::new("•••").color(crate::skins::text()), |ui| {
                                 menu_style(ui);
                                 if ui.button("View songs").clicked() {
                                     view = true;
@@ -7280,7 +7297,7 @@ impl App {
                 ui.add(egui::Label::new(RichText::new(&top.title).size(23.).bold()).truncate());
                 ui.horizontal(|ui| {
                     Self::search_badge(ui, &top.platform);
-                    ui.add(egui::Label::new(RichText::new(&top.artist).color(MUTED)).truncate());
+                    ui.add(egui::Label::new(RichText::new(&top.artist).color(crate::skins::muted())).truncate());
                 });
                 if Self::icon_button(ui, "▶", &format!("Play {}", top.title), true).clicked() {
                     self.play(top);
@@ -7321,7 +7338,7 @@ impl App {
                             "—".into()
                         })
                         .small()
-                        .color(MUTED),
+                        .color(crate::skins::muted()),
                     );
                 },
             );
@@ -7351,7 +7368,7 @@ impl App {
                                 {
                                     ui.add(
                                         egui::Label::new(
-                                            RichText::new(subtitle).small().color(MUTED),
+                                            RichText::new(subtitle).small().color(crate::skins::muted()),
                                         )
                                         .truncate(),
                                     );
@@ -7388,7 +7405,7 @@ impl App {
             } else {
                 "No results"
             };
-            ui.label(RichText::new(text).color(MUTED));
+            ui.label(RichText::new(text).color(crate::skins::muted()));
         }
         let mut tracks = self.search_matches.clone();
         let query = self.query.trim().to_lowercase();
@@ -7498,7 +7515,7 @@ impl App {
                 ui.label(
                     RichText::new(format!("Unavailable · {}", names.join(", ")))
                         .small()
-                        .color(MUTED),
+                        .color(crate::skins::muted()),
                 );
                 if ui.small_button("Retry").clicked() {
                     self.search_current();
@@ -7715,7 +7732,7 @@ impl App {
                         ui.label(
                             RichText::new(format!("{} songs", playlist.tracks.len()))
                                 .small()
-                                .color(MUTED),
+                                .color(crate::skins::muted()),
                         );
                         let accent = ui.visuals().selection.bg_fill;
                         let on_accent = ui.visuals().selection.stroke.color;
@@ -7823,7 +7840,7 @@ impl App {
                             .desired_width(50.),
                     )
                     .on_hover_text("Source language, or auto");
-                    ui.label(RichText::new("→").color(MUTED));
+                    ui.label(RichText::new("→").color(crate::skins::muted()));
                     ui.add_sized(
                         [60., 25.],
                         egui::TextEdit::singleline(&mut self.translation_target),
@@ -7966,7 +7983,7 @@ impl App {
                                     RichText::new(time(ms as f64 / 1000.))
                                         .monospace()
                                         .size(12.)
-                                        .color(MUTED),
+                                        .color(crate::skins::muted()),
                                 );
                             }
                             if (state == "running" || state == "queued")
@@ -7978,7 +7995,7 @@ impl App {
                         if let Some(error) = job["error"].as_str() {
                             ui.push_id(job["id"].as_str().unwrap_or(""), |ui| {
                                 egui::CollapsingHeader::new(
-                                    RichText::new("Why it failed").small().color(MUTED),
+                                    RichText::new("Why it failed").small().color(crate::skins::muted()),
                                 )
                                 .show(ui, |ui| {
                                     ui.label(
@@ -8093,6 +8110,7 @@ impl eframe::App for App {
             self.login();
         }
         self.apply_appearance(ctx);
+        self.skin_background(ctx);
         if self.page != Page::Settings
             && let Some(previous) = self.settings_panel_stash.take()
             && self.side_panel.is_none()
@@ -8199,7 +8217,7 @@ impl eframe::App for App {
                 let card = ui.max_rect().expand2(egui::vec2(16., 0.));
                 self.card_rect = card;
                 // The Friends space is pure black, like the window chrome around it.
-                let fill = if self.page == Page::Friends { Color32::BLACK } else { ui.visuals().panel_fill };
+                let fill = if self.page == Page::Friends { crate::skins::shade(0) } else { ui.visuals().panel_fill };
                 ui.painter().rect_filled(card, PANEL_RADIUS, fill);
                 // Pages ease in: a short fade and rise tells the eye the content changed.
                 if self.page_seen != self.page as u8 {
@@ -8344,13 +8362,7 @@ fn playback_status(state: &Value) -> &'static str {
 }
 // Spotify's dark system: pure black chrome, #121212 panels floating on it, #181818 cards,
 // #1F1F1F controls, white text with #B3B3B3 secondary and one green accent.
-const GRAPHITE: Color32 = Color32::from_gray(0x12);
-const ELEVATED: Color32 = Color32::from_gray(0x18);
-const SURFACE: Color32 = Color32::from_gray(0x1F);
-const TEXT: Color32 = Color32::WHITE;
-const MUTED: Color32 = Color32::from_gray(0xB3);
 const DEFAULT_ACCENT: Color32 = Color32::from_rgb(30, 215, 96);
-const GREEN_HOVER: Color32 = Color32::from_rgb(59, 228, 119);
 const PANEL_RADIUS: u8 = 8;
 /// Real weights: egui's own `strong()` only changes colour, and Spotify's hierarchy is built on bold.
 trait Weight {
@@ -8374,32 +8386,32 @@ pub(crate) fn menu_style(ui: &mut egui::Ui) {
 }
 fn graphite_visuals() -> egui::Visuals {
     let mut v = egui::Visuals::dark();
-    v.panel_fill = GRAPHITE;
-    v.window_fill = SURFACE;
-    v.faint_bg_color = Color32::from_gray(0x17);
-    v.extreme_bg_color = Color32::from_gray(0x2A);
-    v.code_bg_color = SURFACE;
-    v.weak_text_color = Some(MUTED);
-    v.window_stroke = egui::Stroke::new(1.0_f32, Color32::from_white_alpha(18));
+    v.panel_fill = crate::skins::shade(0x12);
+    v.window_fill = crate::skins::solid(0x1F);
+    v.faint_bg_color = crate::skins::shade(0x17);
+    v.extreme_bg_color = crate::skins::shade(0x2A);
+    v.code_bg_color = crate::skins::shade(0x1F);
+    v.weak_text_color = Some(crate::skins::muted());
+    v.window_stroke = egui::Stroke::new(1.0_f32, crate::skins::overlay(18));
     v.window_corner_radius = 14.into();
     v.menu_corner_radius = 10.into();
     // Menus and pop-ups float: a soft shadow and a faint edge lift them off the page.
     v.popup_shadow = egui::epaint::Shadow { offset: [0, 8], blur: 24, spread: 0, color: Color32::from_black_alpha(150) };
     v.window_shadow = egui::epaint::Shadow { offset: [0, 10], blur: 30, spread: 0, color: Color32::from_black_alpha(160) };
-    let line = egui::Stroke::new(1.0_f32, Color32::from_white_alpha(14));
+    let line = egui::Stroke::new(1.0_f32, crate::skins::overlay(14));
     for (w, fill) in [
-        (&mut v.widgets.noninteractive, GRAPHITE),
-        (&mut v.widgets.inactive, SURFACE),
-        (&mut v.widgets.hovered, Color32::from_gray(0x2A)),
-        (&mut v.widgets.active, Color32::from_gray(0x33)),
-        (&mut v.widgets.open, SURFACE),
+        (&mut v.widgets.noninteractive, crate::skins::shade(0x12)),
+        (&mut v.widgets.inactive, crate::skins::shade(0x1F)),
+        (&mut v.widgets.hovered, crate::skins::shade(0x2A)),
+        (&mut v.widgets.active, crate::skins::shade(0x33)),
+        (&mut v.widgets.open, crate::skins::shade(0x1F)),
     ] {
         w.bg_fill = fill;
         w.weak_bg_fill = fill;
-        w.fg_stroke.color = TEXT;
+        w.fg_stroke.color = crate::skins::text();
         w.corner_radius = 6.into();
     }
-    v.widgets.noninteractive.fg_stroke.color = TEXT;
+    v.widgets.noninteractive.fg_stroke.color = crate::skins::text();
     v.widgets.noninteractive.bg_stroke = line;
     v.widgets.inactive.bg_stroke = egui::Stroke::NONE;
     v.widgets.hovered.bg_stroke = egui::Stroke::NONE;

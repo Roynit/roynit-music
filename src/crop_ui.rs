@@ -1,6 +1,7 @@
 //! Choose which part of a picture to keep for a profile picture or a cover: drag to move, scroll or use the slider to
 //! zoom, and what shows inside the window (a circle, or a wide strip) is exactly what is saved.
-use super::{MUTED, Weight};
+use super::Weight;
+
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Stroke, Vec2};
 use image::{DynamicImage, RgbImage};
 use std::{f32::consts::PI, path::Path};
@@ -77,7 +78,7 @@ impl Cropper {
             .show(ctx, |ui| {
                 ui.set_width(REGION.x);
                 ui.label(RichText::new(self.title).size(22.).bold());
-                ui.label(RichText::new("Drag to move. Scroll or use the slider to zoom.").color(MUTED));
+                ui.label(RichText::new("Drag to move. Scroll or use the slider to zoom.").color(crate::skins::muted()));
                 ui.add_space(12.);
                 let (region, response) = ui.allocate_exact_size(REGION, egui::Sense::drag());
                 let window = self.window().translate(region.min.to_vec2());
@@ -132,13 +133,13 @@ impl Cropper {
                     // A visible rail: the theme's own is the same colour as the dialog.
                     ui.visuals_mut().widgets.inactive.bg_fill = Color32::from_gray(95);
                     ui.spacing_mut().slider_width = 300.;
-                    ui.label(RichText::new("-").color(MUTED));
+                    ui.label(RichText::new("-").color(crate::skins::muted()));
                     ui.add(
                         egui::Slider::new(&mut self.zoom, 1.0..=5.0)
                             .show_value(false)
                             .clamping(egui::SliderClamping::Always),
                     );
-                    ui.label(RichText::new("+").color(MUTED));
+                    ui.label(RichText::new("+").color(crate::skins::muted()));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
                             .add(

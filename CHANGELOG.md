@@ -1,3 +1,9 @@
+# Roy Music 0.4.2
+
+- New Settings → Custom: 21 skins that recolour the whole app without moving anything. Classic skins (Dark, Light, Green, Ocean, Latte coffee, Snow, Sakura, Meteor shower, Starry night, Aurora, Color smoke, Album colors) and bright Pop skins (Paper, Lilac, Lemon, Bubblegum, Sky, Mint, Night, Grape).
+- Many skins come with a moving background: falling leaves, snow and petals, fish, shooting stars, aurora and smoke. It can be switched off.
+- The skin you pick follows your account to your other devices.
+
 # Roy Music 0.4.1
 
 - Importing a YouTube link now takes the playlist itself, even from a link opened on one of its songs. A Mix or radio imports only its first 50 songs instead of hundreds.

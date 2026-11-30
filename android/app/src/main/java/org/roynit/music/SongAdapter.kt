@@ -86,7 +86,7 @@ class SongAdapter(private val context: Context, private val host: SongHost) : Ba
         val same = row.shownId == song.id
         if (!same || row.current != isCurrent) {
             row.title.text = song.title
-            row.title.setTextColor(if (isCurrent) Ui.GREEN else Color.WHITE)
+            row.title.setTextColor(if (isCurrent) Ui.GREEN else Ui.TEXT)
         }
         if (!same || row.saved != saved) {
             row.artist.text = if (showSource) {

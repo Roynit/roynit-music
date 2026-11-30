@@ -112,8 +112,14 @@ class DetailView(context: Context, private val host: SongHost) : FrameLayout(con
     private fun deep(color: Int): Int {
         val hsv = FloatArray(3)
         Color.colorToHSV(color, hsv)
-        hsv[1] = (hsv[1] * 1.1f).coerceAtMost(1f)
-        hsv[2] = (hsv[2] * 0.55f).coerceIn(0.18f, 0.5f)
+        if (Ui.LIGHT) {
+            // Light skins keep dark text, so the cover's colour becomes a pale tint instead of a deep one.
+            hsv[1] = (hsv[1] * 0.35f).coerceAtMost(0.35f)
+            hsv[2] = 0.93f
+        } else {
+            hsv[1] = (hsv[1] * 1.1f).coerceAtMost(1f)
+            hsv[2] = (hsv[2] * 0.55f).coerceIn(0.18f, 0.5f)
+        }
         return Color.HSVToColor(hsv)
     }
 
@@ -130,14 +136,14 @@ class DetailView(context: Context, private val host: SongHost) : FrameLayout(con
         fun paint(tint: Int) {
             box.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(tint, Ui.BG))
         }
-        paint(0xFF2A2A2A.toInt())
+        paint(Ui.RAISED)
         Images.load(picture, item.cover, c.dp(380)) { bitmap -> paint(deep(Images.average(bitmap))) }
         val top = FrameLayout(c).apply {
             addView(picture, LayoutParams(c.dp(190), c.dp(190), Gravity.CENTER_HORIZONTAL or Gravity.TOP).apply { topMargin = c.dp(56) })
-            addView(c.icon(R.drawable.ic_arrow_back, Color.WHITE, 44, 10).apply { setOnClickListener { host.back() } }, LayoutParams(c.dp(44), c.dp(44), Gravity.TOP or Gravity.START).apply { setMargins(c.dp(8), c.dp(8), 0, 0) })
+            addView(c.icon(R.drawable.ic_arrow_back, Ui.TEXT, 44, 10).apply { setOnClickListener { host.back() } }, LayoutParams(c.dp(44), c.dp(44), Gravity.TOP or Gravity.START).apply { setMargins(c.dp(8), c.dp(8), 0, 0) })
         }
         box.addView(top, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, c.dp(262)))
-        box.addView(c.label(if (round) 30f else 24f, Color.WHITE, bold = true, lines = 2).apply {
+        box.addView(c.label(if (round) 30f else 24f, Ui.TEXT, bold = true, lines = 2).apply {
             text = item.title
             if (round) gravity = Gravity.CENTER_HORIZONTAL
             setPadding(c.dp(16), c.dp(10), c.dp(16), 0)
@@ -150,7 +156,7 @@ class DetailView(context: Context, private val host: SongHost) : FrameLayout(con
         if (note.isNotEmpty()) box.addView(c.label(14f, Ui.MUTED, lines = 3).apply { text = note; setPadding(c.dp(16), c.dp(8), c.dp(16), c.dp(8)) })
         val play = ImageView(c).apply {
             setImageResource(R.drawable.ic_play)
-            setColorFilter(Color.BLACK)
+            setColorFilter(Ui.CHROME)
             setPadding(c.dp(14), c.dp(14), c.dp(14), c.dp(14))
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Ui.GREEN) }
             isClickable = true
@@ -159,14 +165,14 @@ class DetailView(context: Context, private val host: SongHost) : FrameLayout(con
         val actions = LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(c.dp(8), c.dp(8), c.dp(16), c.dp(8))
-            addView(c.icon(R.drawable.ic_download, 0xCCFFFFFF.toInt(), 44, 10).apply { setOnClickListener { downloadAll(item) } })
-            addView(c.icon(R.drawable.ic_add, 0xCCFFFFFF.toInt(), 44, 10).apply { setOnClickListener { saveAsPlaylist(item) } })
+            addView(c.icon(R.drawable.ic_download, Skins.overlay(0xCC), 44, 10).apply { setOnClickListener { downloadAll(item) } })
+            addView(c.icon(R.drawable.ic_add, Skins.overlay(0xCC), 44, 10).apply { setOnClickListener { saveAsPlaylist(item) } })
             addView(View(c), LinearLayout.LayoutParams(0, 1, 1f))
-            addView(c.icon(R.drawable.ic_shuffle, Color.WHITE, 44, 10).apply { setOnClickListener { playAll(item, shuffle = true) } })
+            addView(c.icon(R.drawable.ic_shuffle, Ui.TEXT, 44, 10).apply { setOnClickListener { playAll(item, shuffle = true) } })
             addView(play, LinearLayout.LayoutParams(c.dp(56), c.dp(56)))
         }
         box.addView(actions)
-        if (item.kind == "artist" && songs.isNotEmpty()) box.addView(c.label(20f, Color.WHITE, bold = true).apply { text = "Popular"; setPadding(c.dp(16), c.dp(8), c.dp(16), c.dp(4)) })
+        if (item.kind == "artist" && songs.isNotEmpty()) box.addView(c.label(20f, Ui.TEXT, bold = true).apply { text = "Popular"; setPadding(c.dp(16), c.dp(8), c.dp(16), c.dp(4)) })
         header = box
         list.addHeaderView(box, null, false)
         list.adapter = adapter
@@ -198,7 +204,7 @@ class DetailView(context: Context, private val host: SongHost) : FrameLayout(con
         for ((kind, title) in groups) {
             val ofKind = others.filter { it.kind == kind && it.id != item.id }
             if (ofKind.isEmpty()) continue
-            footer.addView(c.label(20f, Color.WHITE, bold = true).apply { text = title; setPadding(c.dp(16), c.dp(22), c.dp(16), c.dp(10)) })
+            footer.addView(c.label(20f, Ui.TEXT, bold = true).apply { text = title; setPadding(c.dp(16), c.dp(22), c.dp(16), c.dp(10)) })
             val row = LinearLayout(c).apply { setPadding(c.dp(16), 0, c.dp(4), 0) }
             ofKind.take(20).forEach { other ->
                 val art = ImageView(c).apply {
@@ -211,7 +217,7 @@ class DetailView(context: Context, private val host: SongHost) : FrameLayout(con
                     LinearLayout(c).apply {
                         orientation = LinearLayout.VERTICAL
                         addView(art, LinearLayout.LayoutParams(c.dp(132), c.dp(132)))
-                        addView(c.label(13f, Color.WHITE, bold = true, lines = 2).apply { text = other.title; setPadding(0, c.dp(6), 0, 0); if (kind == "artist") gravity = Gravity.CENTER_HORIZONTAL })
+                        addView(c.label(13f, Ui.TEXT, bold = true, lines = 2).apply { text = other.title; setPadding(0, c.dp(6), 0, 0); if (kind == "artist") gravity = Gravity.CENTER_HORIZONTAL })
                         addView(c.label(12f, Ui.MUTED).apply { text = other.subtitle; if (kind == "artist") gravity = Gravity.CENTER_HORIZONTAL })
                         setOnClickListener { host.open(other) }
                     },

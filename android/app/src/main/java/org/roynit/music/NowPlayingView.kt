@@ -36,26 +36,26 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
         clipRounded(c.dp(8))
         elevation = c.dp(12).toFloat()
     }
-    private val title = c.label(22f, Color.WHITE, bold = true)
-    private val artist = c.label(16f, 0xCCFFFFFF.toInt())
-    private val heart = c.icon(R.drawable.ic_heart_outline, Color.WHITE, 48, 11)
-    private val dislike = c.icon(R.drawable.ic_dislike, Color.WHITE, 48, 11)
+    private val title = c.label(22f, Ui.TEXT, bold = true)
+    private val artist = c.label(16f, Skins.overlay(0xCC))
+    private val heart = c.icon(R.drawable.ic_heart_outline, Ui.TEXT, 48, 11)
+    private val dislike = c.icon(R.drawable.ic_dislike, Ui.TEXT, 48, 11)
     private val seek = Scrubber(c)
-    private val elapsed = c.label(12f, 0xB3FFFFFF.toInt())
-    private val remaining = c.label(12f, 0xB3FFFFFF.toInt())
-    private val shuffle = c.icon(R.drawable.ic_shuffle, Color.WHITE, 48, 11)
-    private val prev = c.icon(R.drawable.ic_prev, Color.WHITE, 56, 12)
+    private val elapsed = c.label(12f, Skins.overlay(0xB3))
+    private val remaining = c.label(12f, Skins.overlay(0xB3))
+    private val shuffle = c.icon(R.drawable.ic_shuffle, Ui.TEXT, 48, 11)
+    private val prev = c.icon(R.drawable.ic_prev, Ui.TEXT, 56, 12)
     private val play = ImageView(c).apply {
         setImageResource(R.drawable.ic_play)
-        setColorFilter(Color.BLACK)
+        setColorFilter(Ui.CHROME)
         setPadding(c.dp(16), c.dp(16), c.dp(16), c.dp(16))
-        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) }
+        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Ui.TEXT) }
         isClickable = true
     }
-    private val next = c.icon(R.drawable.ic_next, Color.WHITE, 56, 12)
-    private val repeat = c.icon(R.drawable.ic_repeat, Color.WHITE, 48, 11)
-    private val playingFrom = c.label(12f, Color.WHITE, bold = true).apply { gravity = Gravity.CENTER }
-    private val playingKind = c.label(10f, 0xCCFFFFFF.toInt(), bold = true)
+    private val next = c.icon(R.drawable.ic_next, Ui.TEXT, 56, 12)
+    private val repeat = c.icon(R.drawable.ic_repeat, Ui.TEXT, 48, 11)
+    private val playingFrom = c.label(12f, Ui.TEXT, bold = true).apply { gravity = Gravity.CENTER }
+    private val playingKind = c.label(10f, Skins.overlay(0xCC), bold = true)
     private val content = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
     private val scroll = ScrollView(c).apply { isVerticalScrollBarEnabled = false; addView(content) }
     private val lyricCard = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
@@ -67,20 +67,20 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
     private val lyricsList = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(c.dp(24), c.dp(8), c.dp(24), c.dp(200)) }
     private val lyricsScroll = ScrollView(c).apply { isVerticalScrollBarEnabled = false; addView(lyricsList) }
     private val queueAdapter = QueueAdapter()
-    private val lyricsTitle = c.label(14f, Color.WHITE, bold = true)
+    private val lyricsTitle = c.label(14f, Ui.TEXT, bold = true)
     private val lyricSeek = Scrubber(c)
     private val lyricPlay = ImageView(c).apply {
         setImageResource(R.drawable.ic_play)
-        setColorFilter(Color.BLACK)
+        setColorFilter(Ui.CHROME)
         setPadding(c.dp(12), c.dp(12), c.dp(12), c.dp(12))
-        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) }
+        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Ui.TEXT) }
         isClickable = true
     }
-    private val lyricsArtist = c.label(12f, 0xCCFFFFFF.toInt())
+    private val lyricsArtist = c.label(12f, Skins.overlay(0xCC))
     private var dragging = false
     private var startY = 0f
     private var shown = false
-    private var tone = 0xFF3A3A3A.toInt()
+    private var tone = Skins.shade(0x3A)
     private val slop = ViewConfiguration.get(c).scaledTouchSlop
 
     // lyrics state
@@ -92,7 +92,7 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
     private var plainLyrics = ""
 
     /** Spotify shows the line being sung right under the cover, above the title. */
-    private val lyricTeaser = c.label(17f, Color.WHITE, bold = true, lines = 2).apply { visibility = View.GONE }
+    private val lyricTeaser = c.label(17f, Ui.TEXT, bold = true, lines = 2).apply { visibility = View.GONE }
     private var teaserLine = -2
 
     // Word mode: when a provider has word timings, the words of the line being sung light up one by one.
@@ -101,7 +101,7 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
     private val prefs = c.getSharedPreferences("roy", android.content.Context.MODE_PRIVATE)
     private var wordMode = prefs.getBoolean("lyric_words", true)
     private var sungWords = -1
-    private val wordChip = c.label(12f, Color.WHITE, bold = true).apply {
+    private val wordChip = c.label(12f, Ui.TEXT, bold = true).apply {
         text = "Words"
         gravity = Gravity.CENTER
         setPadding(c.dp(8), c.dp(6), c.dp(8), c.dp(6))
@@ -121,7 +121,7 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
 
         val top = LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
-            addView(c.icon(R.drawable.ic_chevron_down, Color.WHITE, 48, 11).apply { setOnClickListener { close() } })
+            addView(c.icon(R.drawable.ic_chevron_down, Ui.TEXT, 48, 11).apply { setOnClickListener { close() } })
             addView(
                 LinearLayout(c).apply {
                     orientation = LinearLayout.VERTICAL
@@ -131,7 +131,7 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
                 },
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
             )
-            addView(c.icon(R.drawable.ic_more, Color.WHITE, 48, 11).apply { setOnClickListener { moreMenu(it) } })
+            addView(c.icon(R.drawable.ic_more, Ui.TEXT, 48, 11).apply { setOnClickListener { moreMenu(it) } })
         }
         val info = LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -171,10 +171,10 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
         // Spotify's bottom row: devices on the left, share and the queue on the right.
         val tools = LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
-            addView(c.icon(R.drawable.ic_devices, 0xCCFFFFFF.toInt(), 44, 11).apply { setOnClickListener { openConnect() } })
+            addView(c.icon(R.drawable.ic_devices, Skins.overlay(0xCC), 44, 11).apply { setOnClickListener { openConnect() } })
             addView(View(c), LinearLayout.LayoutParams(0, 1, 1f))
-            addView(c.icon(R.drawable.ic_share, 0xCCFFFFFF.toInt(), 44, 11).apply { setOnClickListener { share() } })
-            addView(c.icon(R.drawable.ic_queue, 0xCCFFFFFF.toInt(), 44, 11).apply { setOnClickListener { openQueue() } })
+            addView(c.icon(R.drawable.ic_share, Skins.overlay(0xCC), 44, 11).apply { setOnClickListener { share() } })
+            addView(c.icon(R.drawable.ic_queue, Skins.overlay(0xCC), 44, 11).apply { setOnClickListener { openQueue() } })
         }
 
         val player = LinearLayout(c).apply {
@@ -196,19 +196,19 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
             setPadding(c.dp(18), c.dp(16), c.dp(18), c.dp(18))
             addView(LinearLayout(c).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                addView(c.label(16f, Color.WHITE, bold = true).apply { text = "Lyrics preview" }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(c.label(16f, Ui.TEXT, bold = true).apply { text = "Lyrics preview" }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             })
             addView(lyricPreview, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = c.dp(14) })
-            addView(c.label(13f, Color.BLACK, bold = true).apply {
+            addView(c.label(13f, Ui.CHROME, bold = true).apply {
                 text = "Show lyrics"
-                background = roundRect(Color.WHITE, c.dp(16))
+                background = roundRect(Ui.TEXT, c.dp(16))
                 setPadding(c.dp(16), c.dp(8), c.dp(16), c.dp(8))
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = c.dp(16) })
             setOnClickListener { openLyrics() }
         }
         content.addView(lyricCard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(c.dp(16), c.dp(8), c.dp(16), 0) })
         nextCard.apply {
-            background = roundRect(0xFF1E1E1E.toInt(), c.dp(10))
+            background = roundRect(Ui.SURFACE, c.dp(10))
             setPadding(c.dp(18), c.dp(16), c.dp(18), c.dp(16))
         }
         content.addView(nextCard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(c.dp(16), c.dp(14), c.dp(16), c.dp(32)) })
@@ -226,8 +226,8 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
         val bar = LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(c.dp(4), c.dp(8), c.dp(16), c.dp(8))
-            addView(c.icon(R.drawable.ic_chevron_down, Color.WHITE, 48, 11).apply { setOnClickListener { closeQueue() } })
-            addView(c.label(18f, Color.WHITE, bold = true).apply { text = "Queue"; gravity = Gravity.CENTER }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(c.icon(R.drawable.ic_chevron_down, Ui.TEXT, 48, 11).apply { setOnClickListener { closeQueue() } })
+            addView(c.label(18f, Ui.TEXT, bold = true).apply { text = "Queue"; gravity = Gravity.CENTER }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(View(c), LinearLayout.LayoutParams(c.dp(48), 1))
         }
         queuePage.addView(bar)
@@ -253,7 +253,7 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
         val bar = LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(c.dp(4), c.dp(8), c.dp(16), c.dp(8))
-            addView(c.icon(R.drawable.ic_chevron_down, Color.WHITE, 48, 11).apply { setOnClickListener { closeLyrics() } })
+            addView(c.icon(R.drawable.ic_chevron_down, Ui.TEXT, 48, 11).apply { setOnClickListener { closeLyrics() } })
             addView(
                 LinearLayout(c).apply {
                     orientation = LinearLayout.VERTICAL
@@ -265,7 +265,7 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
             )
             addView(wordChip.apply {
                 alpha = if (wordMode) 1f else 0.5f
-                background = roundRect(0x33FFFFFF, c.dp(14))
+                background = roundRect(Skins.overlay(0x33), c.dp(14))
                 setOnClickListener {
                     wordMode = !wordMode
                     prefs.edit().putBoolean("lyric_words", wordMode).apply()
@@ -286,9 +286,9 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
                 LinearLayout(c).apply {
                     gravity = Gravity.CENTER
                     setPadding(0, 0, 0, c.dp(12))
-                    addView(c.icon(R.drawable.ic_prev, Color.WHITE, 52, 12).apply { setOnClickListener { Playback.controller?.seekToPreviousMediaItem() } })
+                    addView(c.icon(R.drawable.ic_prev, Ui.TEXT, 52, 12).apply { setOnClickListener { Playback.controller?.seekToPreviousMediaItem() } })
                     addView(lyricPlay.apply { setOnClickListener { Playback.toggle() } }, LinearLayout.LayoutParams(c.dp(56), c.dp(56)).apply { setMargins(c.dp(14), 0, c.dp(14), 0) })
-                    addView(c.icon(R.drawable.ic_next, Color.WHITE, 52, 12).apply { setOnClickListener { Playback.controller?.seekToNextMediaItem() } })
+                    addView(c.icon(R.drawable.ic_next, Ui.TEXT, 52, 12).apply { setOnClickListener { Playback.controller?.seekToNextMediaItem() } })
                 },
             )
         }
@@ -323,7 +323,7 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
         followLyrics(Playback.controller?.currentPosition ?: 0)
     }
 
-    private fun lyricLine(text: String, size: Float, bold: Boolean) = c.label(size, 0x80FFFFFF.toInt(), bold = bold).apply {
+    private fun lyricLine(text: String, size: Float, bold: Boolean) = c.label(size, Skins.overlay(0x80), bold = bold).apply {
         this.text = text
         maxLines = Int.MAX_VALUE
         ellipsize = null
@@ -403,7 +403,7 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
     }
     private var glyphs = emptyArray<Glyph>()
     private var wordSpans = emptyList<Triple<Int, Int, Double>>() // start, end (in the line), time the word starts
-    private val dimInk = 0x66FFFFFF
+    private val dimInk = Skins.overlay(0x66)
 
     private fun mix(from: Int, to: Int, t: Float): Int {
         fun ch(shift: Int) = (((from shr shift) and 0xFF) + ((((to shr shift) and 0xFF) - ((from shr shift) and 0xFF)) * t)).toInt() shl shift
@@ -439,7 +439,7 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
             val sweep = progress * (count + 0.7f)
             for (k in 0 until count) {
                 val a = if (progress >= 1f) 1f else ((sweep - k) / 1.7f).coerceIn(0f, 1f)
-                glyphs[start + k].color = mix(dimInk, Color.WHITE, a * a * (3f - 2f * a))
+                glyphs[start + k].color = mix(dimInk, Ui.TEXT, a * a * (3f - 2f * a))
             }
         }
         view.invalidate()
@@ -449,7 +449,7 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
     private fun drawLyricPreview() {
         lyricPreview.removeAllViews()
         // The line being sung is big and white; the ones after it fade away, like Spotify's preview.
-        fun add(text: String, rank: Int) = lyricPreview.addView(c.label(if (rank == 0) 22f else 19f, intArrayOf(Color.WHITE, 0xA0FFFFFF.toInt(), 0x70FFFFFF)[rank.coerceAtMost(2)], bold = true, lines = 3).apply {
+        fun add(text: String, rank: Int) = lyricPreview.addView(c.label(if (rank == 0) 22f else 19f, intArrayOf(Ui.TEXT, Skins.overlay(0xA0), Skins.overlay(0x70))[rank.coerceAtMost(2)], bold = true, lines = 3).apply {
             this.text = text
             setPadding(0, c.dp(6), 0, c.dp(6))
         })
@@ -493,7 +493,7 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
         val now = lyricTimes.indexOfLast { it * 1000 <= position }
         if (now == activeLine) return
         if (activeLine in 0 until lyricsList.childCount) {
-            (lyricsList.getChildAt(activeLine) as TextView).apply { setTextColor(0x80FFFFFF.toInt()); animate().scaleX(1f).scaleY(1f).setDuration(220).start() }
+            (lyricsList.getChildAt(activeLine) as TextView).apply { setTextColor(Skins.overlay(0x80)); animate().scaleX(1f).scaleY(1f).setDuration(220).start() }
             showPlainActive()
         }
         activeLine = now
@@ -501,7 +501,7 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
         updateTeaser()
         if (now >= 0 && now < lyricsList.childCount) {
             (lyricsList.getChildAt(now) as TextView).apply {
-                setTextColor(Color.WHITE)
+                setTextColor(Ui.TEXT)
                 pivotX = 0f
                 pivotY = height / 2f
                 animate().scaleX(1.06f).scaleY(1.06f).setDuration(220).start()
@@ -527,11 +527,11 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
         val song = Playback.song
         val card = LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
-            background = roundRect(0xFF333333.toInt(), c.dp(12))
+            background = roundRect(Skins.shade(0x33), c.dp(12))
             setPadding(c.dp(16), c.dp(14), c.dp(16), c.dp(14))
             addView(LinearLayout(c).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(c.label(19f, Color.WHITE, bold = true).apply { text = "This phone" })
+                addView(c.label(19f, Ui.TEXT, bold = true).apply { text = "This phone" })
                 if (song != null) addView(c.label(14f, Ui.GREEN, lines = 1).apply { text = song.title + " – " + song.artist; setPadding(0, c.dp(4), 0, 0) })
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(c.icon(R.drawable.ic_devices, Ui.GREEN, 40, 6).apply { isClickable = false; background = null })
@@ -685,14 +685,14 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
         drawNext(controller)
         val liked = song != null && Library.isFavorite(song.id)
         heart.setImageResource(if (liked) R.drawable.ic_heart else R.drawable.ic_heart_outline)
-        heart.setColorFilter(if (liked) Ui.GREEN else Color.WHITE)
-        dislike.setColorFilter(if (song != null && Library.isDisliked(song.id)) 0xFFFF6B6B.toInt() else Color.WHITE)
+        heart.setColorFilter(if (liked) Ui.GREEN else Ui.TEXT)
+        dislike.setColorFilter(if (song != null && Library.isDisliked(song.id)) 0xFFFF6B6B.toInt() else Ui.TEXT)
         val playing = controller.isPlaying || controller.playbackState == Player.STATE_BUFFERING && controller.playWhenReady
         play.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
         lyricPlay.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
-        shuffle.setColorFilter(if (controller.shuffleModeEnabled) Ui.GREEN else Color.WHITE)
+        shuffle.setColorFilter(if (controller.shuffleModeEnabled) Ui.GREEN else Ui.TEXT)
         prev.alpha = if (controller.hasPreviousMediaItem()) 1f else 0.4f
-        repeat.setColorFilter(if (controller.repeatMode != Player.REPEAT_MODE_OFF) Ui.GREEN else Color.WHITE)
+        repeat.setColorFilter(if (controller.repeatMode != Player.REPEAT_MODE_OFF) Ui.GREEN else Ui.TEXT)
         repeat.alpha = if (controller.repeatMode == Player.REPEAT_MODE_ONE) 0.6f else 1f
         progress()
     }
@@ -704,10 +704,10 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
         val upcoming = (index + 1 until controller.mediaItemCount).take(2).map { controller.getMediaItemAt(it) }
         nextCard.addView(LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
-            addView(c.label(16f, Color.WHITE, bold = true).apply { text = "Next in queue" }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(c.label(12f, Color.WHITE, bold = true).apply {
+            addView(c.label(16f, Ui.TEXT, bold = true).apply { text = "Next in queue" }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(c.label(12f, Ui.TEXT, bold = true).apply {
                 text = "Open queue"
-                background = roundRect(0x33FFFFFF, c.dp(14))
+                background = roundRect(Skins.overlay(0x33), c.dp(14))
                 setPadding(c.dp(12), c.dp(6), c.dp(12), c.dp(6))
             })
             setOnClickListener { openQueue() }
@@ -730,7 +730,7 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
             row.addView(
                 LinearLayout(c).apply {
                     orientation = LinearLayout.VERTICAL
-                    addView(c.label(15f, Color.WHITE, bold = true).apply { text = item.mediaMetadata.title?.toString().orEmpty() })
+                    addView(c.label(15f, Ui.TEXT, bold = true).apply { text = item.mediaMetadata.title?.toString().orEmpty() })
                     addView(c.label(13f, Ui.MUTED).apply { text = item.mediaMetadata.artist?.toString().orEmpty() })
                 },
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = c.dp(12) },
@@ -783,7 +783,7 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
             Images.load(parts[0] as ImageView, item?.mediaMetadata?.artworkUri?.toString(), c.dp(48))
             (parts[1] as TextView).apply {
                 text = item?.mediaMetadata?.title?.toString().orEmpty()
-                setTextColor(if (current) Ui.GREEN else Color.WHITE)
+                setTextColor(if (current) Ui.GREEN else Ui.TEXT)
             }
             (parts[2] as TextView).text = item?.mediaMetadata?.artist?.toString().orEmpty()
             return row
@@ -795,7 +795,7 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
                 background = roundRect(Ui.RAISED, c.dp(4))
                 clipRounded(c.dp(4))
             }
-            val name = c.label(15f, Color.WHITE, bold = true)
+            val name = c.label(15f, Ui.TEXT, bold = true)
             val by = c.label(13f, Ui.MUTED)
             return LinearLayout(c).apply {
                 gravity = Gravity.CENTER_VERTICAL

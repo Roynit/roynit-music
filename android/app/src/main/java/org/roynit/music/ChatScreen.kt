@@ -64,16 +64,16 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
     private val field = EditText(c).apply {
         hint = "Message"
         setHintTextColor(Ui.MUTED)
-        setTextColor(Color.WHITE)
+        setTextColor(Ui.TEXT)
         background = null
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE
         maxLines = 4
         setPadding(c.dp(18), c.dp(11), c.dp(4), c.dp(11))
     }
-    private val thumb = c.label(26f, Color.WHITE).apply { text = "👍"; gravity = Gravity.CENTER; includeFontPadding = true }
-    private val sendIcon = c.icon(R.drawable.ic_send, Color.BLACK, 40, 10).apply { background = roundRect(Color.WHITE, c.dp(20)); visibility = GONE }
+    private val thumb = c.label(26f, Ui.TEXT).apply { text = "👍"; gravity = Gravity.CENTER; includeFontPadding = true }
+    private val sendIcon = c.icon(R.drawable.ic_send, Ui.CHROME, 40, 10).apply { background = roundRect(Ui.TEXT, c.dp(20)); visibility = GONE }
     private val composer = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(c.dp(10), c.dp(6), c.dp(10), c.dp(8)) }
-    private val actions = LinearLayout(c).apply { gravity = Gravity.CENTER; visibility = GONE; setBackgroundColor(0xFF1B1B1B.toInt()); setPadding(c.dp(8), c.dp(12), c.dp(8), c.dp(14)) }
+    private val actions = LinearLayout(c).apply { gravity = Gravity.CENTER; visibility = GONE; setBackgroundColor(Skins.shade(0x1B)); setPadding(c.dp(8), c.dp(12), c.dp(8), c.dp(14)) }
     private val bottom = FrameLayout(c)
     private val panel = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; visibility = GONE; setBackgroundColor(Ui.SURFACE) }
     private val tools = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -82,15 +82,15 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
     private val recorder = VoiceRecorder(c)
     private var recording = false
     private val recordBar = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL; visibility = GONE; setPadding(c.dp(8), c.dp(8), c.dp(10), c.dp(10)) }
-    private val recordWave = WaveView(c, 36).apply { played = Color.WHITE; rest = Color.WHITE }
-    private val recordTimer = c.label(15f, Color.BLACK, bold = true).apply { text = "0:00" }
-    private val recordPause = c.icon(R.drawable.ic_pause, Color.BLACK, 36, 8)
+    private val recordWave = WaveView(c, 36).apply { played = Ui.TEXT; rest = Ui.TEXT }
+    private val recordTimer = c.label(15f, Ui.CHROME, bold = true).apply { text = "0:00" }
+    private val recordPause = c.icon(R.drawable.ic_pause, Ui.CHROME, 36, 8)
     private var live = FloatArray(36) { 0.15f }
-    private val viewer = FrameLayout(c).apply { visibility = GONE; setBackgroundColor(Color.BLACK); isClickable = true }
+    private val viewer = FrameLayout(c).apply { visibility = GONE; setBackgroundColor(Ui.CHROME); isClickable = true }
     private val viewerImage = ImageView(c).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
-    private val viewerCount = c.label(14f, Color.WHITE, bold = true)
+    private val viewerCount = c.label(14f, Ui.TEXT, bold = true)
     private val album = FrameLayout(c).apply { visibility = GONE; setBackgroundColor(Ui.BG); isClickable = true }
-    private val albumTitle = c.label(18f, Color.WHITE, bold = true)
+    private val albumTitle = c.label(18f, Ui.TEXT, bold = true)
     private val albumGrid = android.widget.GridLayout(c).apply { columnCount = 2 }
     private var shots: List<String> = emptyList()
     private var pinUntil = 0L
@@ -103,7 +103,7 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
         isClickable = true
         val column = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
         column.addView(header)
-        column.addView(View(c).apply { setBackgroundColor(0x22FFFFFF) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1))
+        column.addView(View(c).apply { setBackgroundColor(Skins.overlay(0x22)) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1))
         column.addView(stage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         column.addView(replyBar)
 
@@ -206,7 +206,7 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
     }
 
     private fun avatarFor(name: String, url: String?, size: Int, equipped: JSONObject? = null): View {
-        val letter = c.label(size / 2.6f, Color.WHITE, bold = true).apply { text = name.take(1).uppercase(); gravity = Gravity.CENTER }
+        val letter = c.label(size / 2.6f, Ui.TEXT, bold = true).apply { text = name.take(1).uppercase(); gravity = Gravity.CENTER }
         val image = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         val box = FrameLayout(c).apply {
             background = roundRect(Ui.RAISED, c.dp(size))
@@ -222,12 +222,12 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
     private fun drawHeader() {
         val who = person ?: return
         header.removeAllViews()
-        header.addView(c.icon(R.drawable.ic_down, Color.WHITE, 44, 10).apply { rotation = 90f; setOnClickListener { close() } })
+        header.addView(c.icon(R.drawable.ic_down, Ui.TEXT, 44, 10).apply { rotation = 90f; setOnClickListener { close() } })
         header.addView(avatarFor(who.optString("display_name"), Account.avatarUrl(who.optString("id"), who.optInt("avatar_version")), 38, who.optJSONObject("equipped")), LinearLayout.LayoutParams(c.dp(38), c.dp(38)).apply { marginStart = c.dp(2) })
         header.addView(LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
             setOnClickListener { onProfile(who) }
-            addView(c.label(17f, Color.WHITE, bold = true).apply { text = who.optString("display_name") })
+            addView(c.label(17f, Ui.TEXT, bold = true).apply { text = who.optString("display_name") })
             addView(c.label(12f, Ui.MUTED).apply { text = "@" + who.optString("username") })
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = c.dp(12) })
     }
@@ -358,14 +358,14 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
                 addView(c.icon(R.drawable.ic_reply, Ui.MUTED, 14, 1).apply { isClickable = false; background = null }, LinearLayout.LayoutParams(c.dp(14), c.dp(14)))
                 addView(c.label(12f, Ui.MUTED).apply { text = "$whoReplied replied to $target"; setPadding(c.dp(6), 0, 0, 0) })
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = if (mine) Gravity.END else Gravity.START; bottomMargin = c.dp(3) })
-            column.addView(c.label(14f, 0xFFB8B8B8.toInt(), lines = 2).apply {
+            column.addView(c.label(14f, Skins.shade(0xB8), lines = 2).apply {
                 text = r.optString("body")
-                background = roundRect(0xFF262626.toInt(), c.dp(16))
+                background = roundRect(Skins.shade(0x26), c.dp(16))
                 setPadding(c.dp(14), c.dp(9), c.dp(14), c.dp(14))
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = if (mine) Gravity.END else Gravity.START; bottomMargin = -c.dp(8) })
         }
         val media = m.optJSONObject("media")
-        val textBubble = c.label(16f, if (mine) Color.BLACK else Color.WHITE, lines = 100).apply {
+        val textBubble = c.label(16f, if (mine) Ui.CHROME else Ui.TEXT, lines = 100).apply {
             text = m.optString("body")
             ellipsize = null
             background = roundRect(if (mine) Ui.GREEN else Ui.RAISED, c.dp(18))
@@ -389,9 +389,9 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
         val marks = reactions[id].orEmpty()
         if (marks.isNotEmpty()) {
             val text = marks.map { it.first }.distinct().joinToString("") + if (marks.size > 1) " ${marks.size}" else ""
-            column.addView(c.label(13f, Color.WHITE).apply {
+            column.addView(c.label(13f, Ui.TEXT).apply {
                 this.text = text
-                background = roundRect(0xFF232323.toInt(), c.dp(12)).also { it.setStroke(c.dp(2), Ui.BG) }
+                background = roundRect(Skins.shade(0x23), c.dp(12)).also { it.setStroke(c.dp(2), Ui.BG) }
                 setPadding(c.dp(7), c.dp(2), c.dp(7), c.dp(2))
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = if (mine) Gravity.END else Gravity.START; topMargin = -c.dp(6); marginStart = c.dp(8); marginEnd = c.dp(8) })
         }
@@ -438,14 +438,14 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
         val mineNow = reactions[m.optLong("id")].orEmpty().firstOrNull { it.second }?.first
         val bar = LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
-            background = roundRect(0xFF2A2A2A.toInt(), c.dp(30))
+            background = roundRect(Ui.RAISED, c.dp(30))
             setPadding(c.dp(8), c.dp(6), c.dp(8), c.dp(6))
             elevation = c.dp(8).toFloat()
             quick.forEach { e ->
-                addView(c.label(28f, Color.WHITE).apply {
+                addView(c.label(28f, Ui.TEXT).apply {
                     text = e
                     gravity = Gravity.CENTER
-                    if (e == mineNow) background = roundRect(0x55FFFFFF, c.dp(22))
+                    if (e == mineNow) background = roundRect(Skins.overlay(0x55), c.dp(22))
                     setOnClickListener { react(m, if (e == mineNow) null else e); dismissSelection() }
                 }, LinearLayout.LayoutParams(c.dp(44), c.dp(44)))
             }
@@ -475,8 +475,8 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
             gravity = Gravity.CENTER
             background = pressable()
             setPadding(0, c.dp(4), 0, c.dp(4))
-            addView(ImageView(c).apply { setImageResource(icon); setColorFilter(Color.WHITE) }, LinearLayout.LayoutParams(c.dp(26), c.dp(26)))
-            addView(c.label(13f, Color.WHITE).apply { text = label; gravity = Gravity.CENTER; setPadding(0, c.dp(6), 0, 0) })
+            addView(ImageView(c).apply { setImageResource(icon); setColorFilter(Ui.TEXT) }, LinearLayout.LayoutParams(c.dp(26), c.dp(26)))
+            addView(c.label(13f, Ui.TEXT).apply { text = label; gravity = Gravity.CENTER; setPadding(0, c.dp(6), 0, 0) })
             setOnClickListener { run() }
         }
         val grow = { LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) }
@@ -508,7 +508,7 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
         val who = person
         replyBar.addView(LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
-            addView(c.label(13f, Color.WHITE, bold = true).apply { text = "Replying to " + if (m.optBoolean("mine")) "yourself" else who?.optString("display_name").orEmpty() })
+            addView(c.label(13f, Ui.TEXT, bold = true).apply { text = "Replying to " + if (m.optBoolean("mine")) "yourself" else who?.optString("display_name").orEmpty() })
             addView(c.label(13f, Ui.MUTED).apply { text = m.optString("body") })
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         replyBar.addView(c.icon(R.drawable.ic_close, Ui.MUTED, 36, 8).apply { setOnClickListener { replyingTo = null; updateReplyBar() } })
@@ -522,19 +522,19 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
         tools.addView(tool(R.drawable.ic_image) { toggleTray() })
         tools.addView(tool(R.drawable.ic_mic) { startRecording() })
         // The recording bar: bin, then a green pill with pause, the level, the time, and send.
-        recordBar.addView(c.icon(R.drawable.ic_trash, Color.WHITE, 44, 10).apply { setOnClickListener { stopRecording(false) } })
+        recordBar.addView(c.icon(R.drawable.ic_trash, Ui.TEXT, 44, 10).apply { setOnClickListener { stopRecording(false) } })
         val pill = LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
             background = roundRect(Ui.GREEN, c.dp(26))
             setPadding(c.dp(6), c.dp(4), c.dp(16), c.dp(4))
-            addView(recordPause.apply { background = roundRect(Color.WHITE, c.dp(18)); setOnClickListener { recorder.togglePause(); setImageResource(if (recorder.isPaused) R.drawable.ic_play else R.drawable.ic_pause) } }, LinearLayout.LayoutParams(c.dp(36), c.dp(36)))
+            addView(recordPause.apply { background = roundRect(Ui.TEXT, c.dp(18)); setOnClickListener { recorder.togglePause(); setImageResource(if (recorder.isPaused) R.drawable.ic_play else R.drawable.ic_pause) } }, LinearLayout.LayoutParams(c.dp(36), c.dp(36)))
             addView(recordWave, LinearLayout.LayoutParams(0, c.dp(28), 1f).apply { marginStart = c.dp(12); marginEnd = c.dp(12) })
             addView(recordTimer)
         }
         recordBar.addView(pill, LinearLayout.LayoutParams(0, c.dp(44), 1f).apply { marginStart = c.dp(4) })
         recordBar.addView(c.icon(R.drawable.ic_send, Ui.GREEN, 44, 10).apply { setOnClickListener { stopRecording(true) } })
         viewer.addView(viewerImage, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        viewer.addView(c.icon(R.drawable.ic_close, Color.WHITE, 44, 10).apply { setOnClickListener { viewer.visibility = GONE } }, FrameLayout.LayoutParams(c.dp(44), c.dp(44), Gravity.TOP or Gravity.END).apply { setMargins(0, c.dp(36), c.dp(12), 0) })
+        viewer.addView(c.icon(R.drawable.ic_close, Ui.TEXT, 44, 10).apply { setOnClickListener { viewer.visibility = GONE } }, FrameLayout.LayoutParams(c.dp(44), c.dp(44), Gravity.TOP or Gravity.END).apply { setMargins(0, c.dp(36), c.dp(12), 0) })
         // Swipe left or right to move through the photos that were sent together; a tap closes the photo.
         val swipe = android.view.GestureDetector(c, object : android.view.GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: android.view.MotionEvent) = true
@@ -550,7 +550,7 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
         val head = LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(c.dp(12), c.dp(36), c.dp(12), c.dp(8))
-            addView(c.icon(R.drawable.ic_close, Color.WHITE, 44, 10).apply { setOnClickListener { album.visibility = GONE } }, LinearLayout.LayoutParams(c.dp(44), c.dp(44)))
+            addView(c.icon(R.drawable.ic_close, Ui.TEXT, 44, 10).apply { setOnClickListener { album.visibility = GONE } }, LinearLayout.LayoutParams(c.dp(44), c.dp(44)))
             addView(albumTitle.apply { setPadding(c.dp(8), 0, 0, 0) })
         }
         val body = LinearLayout(c).apply {
@@ -602,7 +602,7 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
         val gap = c.dp(2)
         fun tile(url: String, w: Int, h: Int, more: Int = 0) = FrameLayout(c).apply {
             addView(ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setBackgroundColor(Ui.RAISED); showMedia(this, medias[urls.indexOf(url)], c.dp(360)) }, FrameLayout.LayoutParams(w, h))
-            if (more > 0) addView(c.label(22f, Color.WHITE, bold = true).apply { text = "+$more"; gravity = Gravity.CENTER; setBackgroundColor(0x99000000.toInt()) }, FrameLayout.LayoutParams(w, h))
+            if (more > 0) addView(c.label(22f, Ui.TEXT, bold = true).apply { text = "+$more"; gravity = Gravity.CENTER; setBackgroundColor(0x99000000.toInt()) }, FrameLayout.LayoutParams(w, h))
         }
         fun line(vararg tiles: View) = LinearLayout(c).apply { tiles.forEachIndexed { i, t -> addView(t, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { if (i > 0) marginStart = gap }) } }
         val half = (width - gap) / 2
@@ -776,7 +776,7 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
             return FrameLayout(c).apply {
                 background = roundRect(if (kind == "voice" && mine) Ui.GREEN else Ui.RAISED, c.dp(18))
                 alpha = 0.6f
-                addView(c.label(14f, if (kind == "voice" && mine) Color.BLACK else Ui.MUTED).apply { text = if (kind == "image") "Sending photo\u2026" else "Sending voice message\u2026"; setPadding(c.dp(16), c.dp(12), c.dp(16), c.dp(12)) })
+                addView(c.label(14f, if (kind == "voice" && mine) Ui.CHROME else Ui.MUTED).apply { text = if (kind == "image") "Sending photo\u2026" else "Sending voice message\u2026"; setPadding(c.dp(16), c.dp(12), c.dp(16), c.dp(12)) })
             }
         }
         val url = media.optString("url")
@@ -797,9 +797,9 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
             return image
         }
         val seconds = media.optInt("seconds")
-        val ink = if (mine) Color.BLACK else Color.WHITE
-        val play = c.icon(R.drawable.ic_play, if (mine) Color.WHITE else Color.BLACK, 36, 8).apply { background = roundRect(if (mine) Color.BLACK else Ui.GREEN, c.dp(18)); isClickable = false }
-        val wave = WaveView(c).apply { levels = WaveView.shape(id); played = ink; rest = if (mine) 0x66000000 else 0x55FFFFFF }
+        val ink = if (mine) Ui.CHROME else Ui.TEXT
+        val play = c.icon(R.drawable.ic_play, if (mine) Ui.TEXT else Ui.ON_ACCENT, 36, 8).apply { background = roundRect(if (mine) Ui.ON_ACCENT else Ui.GREEN, c.dp(18)); isClickable = false }
+        val wave = WaveView(c).apply { levels = WaveView.shape(id); played = ink; rest = if (mine) 0x66000000 else Skins.overlay(0x55) }
         val box = LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
             background = roundRect(if (mine) Ui.GREEN else Ui.RAISED, c.dp(24))
@@ -853,7 +853,7 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
             clusters(sets[index].second).chunked(8).forEach { chunk ->
                 grid.addView(LinearLayout(c).apply {
                     chunk.forEach { e ->
-                        addView(c.label(28f, Color.WHITE).apply {
+                        addView(c.label(28f, Ui.TEXT).apply {
                             text = e
                             gravity = Gravity.CENTER
                             background = pressable(circle = true)
@@ -866,7 +866,7 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
             for (i in 0 until tabs.childCount) tabs.getChildAt(i).alpha = if (i == index) 1f else 0.45f
         }
         sets.forEachIndexed { i, set ->
-            tabs.addView(c.label(22f, Color.WHITE).apply { text = set.first; gravity = Gravity.CENTER; setOnClickListener { show(i) } }, LinearLayout.LayoutParams(0, c.dp(40), 1f))
+            tabs.addView(c.label(22f, Ui.TEXT).apply { text = set.first; gravity = Gravity.CENTER; setOnClickListener { show(i) } }, LinearLayout.LayoutParams(0, c.dp(40), 1f))
         }
         panel.addView(tabs)
         panel.addView(scrollGrid, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))

@@ -19,19 +19,26 @@ import android.widget.TextView
 
 /** The few colours and building blocks every screen shares. Plain views: nothing here costs memory to keep. */
 object Ui {
-    const val BG = 0xFF121212.toInt()
-    const val SURFACE = 0xFF1E1E1E.toInt()
-    const val RAISED = 0xFF2A2A2A.toInt()
-    const val MUTED = 0xFFB3B3B3.toInt()
-    const val GREEN = 0xFF1ED760.toInt()
+    // The colours of the current skin (see Skins): these are the original Roy Music colours until a skin is applied.
+    @JvmField var BG = 0xFF121212.toInt()
+    @JvmField var SURFACE = 0xFF1E1E1E.toInt()
+    @JvmField var RAISED = 0xFF2A2A2A.toInt()
+    @JvmField var MUTED = 0xFFB3B3B3.toInt()
+    @JvmField var GREEN = 0xFF1ED760.toInt()
+    @JvmField var TEXT = 0xFFFFFFFF.toInt()
+    /** Text and icons on the accent colour. */
+    @JvmField var ON_ACCENT = 0xFF000000.toInt()
+    /** The darkest edge of the design; also the ink on light buttons. */
+    @JvmField var CHROME = 0xFF000000.toInt()
+    @JvmField var LIGHT = false
 }
 
 fun Context.dp(n: Int): Int = (n * resources.displayMetrics.density + 0.5f).toInt()
 
 /** A soft press highlight, drawn by the system on the render thread. */
 fun pressable(circle: Boolean = false): RippleDrawable {
-    val mask = if (circle) GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) } else ColorDrawable(Color.WHITE)
-    return RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), null, mask)
+    val mask = if (circle) GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Ui.TEXT) } else ColorDrawable(Ui.TEXT)
+    return RippleDrawable(ColorStateList.valueOf(Skins.overlay(0x33)), null, mask)
 }
 
 fun roundRect(color: Int, radiusPx: Int): GradientDrawable = GradientDrawable().apply {
@@ -84,7 +91,7 @@ class RoundDrawable(private val bitmap: android.graphics.Bitmap, private val rad
     override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
 }
 
-fun Context.label(sp: Float, color: Int = Color.WHITE, bold: Boolean = false, lines: Int = 1): TextView = TextView(this).apply {
+fun Context.label(sp: Float, color: Int = Ui.TEXT, bold: Boolean = false, lines: Int = 1): TextView = TextView(this).apply {
     setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
     setTextColor(color)
     if (bold) setTypeface(typeface, Typeface.BOLD)
@@ -93,7 +100,7 @@ fun Context.label(sp: Float, color: Int = Color.WHITE, bold: Boolean = false, li
     includeFontPadding = false
 }
 
-fun Context.icon(res: Int, tint: Int = Color.WHITE, sizeDp: Int = 44, padDp: Int = 10): ImageView = ImageView(this).apply {
+fun Context.icon(res: Int, tint: Int = Ui.TEXT, sizeDp: Int = 44, padDp: Int = 10): ImageView = ImageView(this).apply {
     setImageResource(res)
     setColorFilter(tint)
     setPadding(dp(padDp), dp(padDp), dp(padDp), dp(padDp))

@@ -48,17 +48,17 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
         }.start()
     }
 
-    private fun pill(text: String, color: Int = Color.WHITE, fill: Int = Ui.RAISED) = c.label(13f, color, bold = true).apply {
+    private fun pill(text: String, color: Int = Ui.TEXT, fill: Int = Ui.RAISED) = c.label(13f, color, bold = true).apply {
         this.text = text
         gravity = Gravity.CENTER
         background = roundRect(fill, c.dp(14))
         setPadding(c.dp(12), c.dp(6), c.dp(12), c.dp(6))
     }
 
-    private fun button(text: String, enabled: Boolean = true, primary: Boolean = true, run: () -> Unit) = c.label(14f, if (primary && enabled) Color.BLACK else if (enabled) Color.WHITE else Ui.MUTED, bold = true).apply {
+    private fun button(text: String, enabled: Boolean = true, primary: Boolean = true, run: () -> Unit) = c.label(14f, if (primary && enabled) Ui.CHROME else if (enabled) Ui.TEXT else Ui.MUTED, bold = true).apply {
         this.text = text
         gravity = Gravity.CENTER
-        background = roundRect(if (primary && enabled) Color.WHITE else Ui.RAISED, c.dp(20))
+        background = roundRect(if (primary && enabled) Ui.TEXT else Ui.RAISED, c.dp(20))
         setPadding(c.dp(14), c.dp(10), c.dp(14), c.dp(10))
         if (enabled) { foreground = pressable(); setOnClickListener { run() } }
     }
@@ -66,17 +66,17 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
     fun draw(body: LinearLayout) {
         val top = LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
-            addView(c.icon(R.drawable.ic_down, Color.WHITE, 44, 11).apply { rotation = 90f; setOnClickListener { back() } })
-            addView(c.label(26f, Color.WHITE, bold = true).apply { text = "Shop"; setPadding(c.dp(6), 0, 0, 0) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(pill("◆  ${Shop.orbs}", Color.WHITE, 0xFF2A2A2A.toInt()))
+            addView(c.icon(R.drawable.ic_down, Ui.TEXT, 44, 11).apply { rotation = 90f; setOnClickListener { back() } })
+            addView(c.label(26f, Ui.TEXT, bold = true).apply { text = "Shop"; setPadding(c.dp(6), 0, 0, 0) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(pill("◆  ${Shop.orbs}", Ui.TEXT, Ui.RAISED))
         }
         body.addView(top, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val chips = LinearLayout(c).apply {
             tabs.forEach { (key, label) ->
-                addView(c.label(14f, if (tab == key) Color.BLACK else Color.WHITE, bold = true).apply {
+                addView(c.label(14f, if (tab == key) Ui.CHROME else Ui.TEXT, bold = true).apply {
                     text = label
                     gravity = Gravity.CENTER
-                    background = roundRect(if (tab == key) Color.WHITE else Ui.RAISED, c.dp(18))
+                    background = roundRect(if (tab == key) Ui.TEXT else Ui.RAISED, c.dp(18))
                     setPadding(c.dp(16), c.dp(9), c.dp(16), c.dp(9))
                     setOnClickListener { tab = key; onChange() }
                 }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = c.dp(8) })
@@ -95,7 +95,7 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
             return
         }
         val left = q.optLong("resets_in")
-        body.addView(c.label(20f, Color.WHITE, bold = true).apply { text = "Daily quests"; setPadding(0, c.dp(12), 0, 0) })
+        body.addView(c.label(20f, Ui.TEXT, bold = true).apply { text = "Daily quests"; setPadding(0, c.dp(12), 0, 0) })
         body.addView(c.label(13f, Ui.MUTED, lines = 2).apply {
             text = "Listen with Roy Music to make progress. New quests in ${left / 3600}h ${left / 60 % 60}m."
             ellipsize = null
@@ -122,9 +122,9 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
                 addView(LinearLayout(c).apply {
                     gravity = Gravity.CENTER_VERTICAL
                     addView(c.label(11f, accent, bold = true).apply { text = tier.uppercase() }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                    addView(pill("◆  ${quest.optInt("orbs")}", Color.WHITE, Ui.RAISED))
+                    addView(pill("◆  ${quest.optInt("orbs")}", Ui.TEXT, Ui.RAISED))
                 })
-                addView(c.label(16f, Color.WHITE, bold = true, lines = 2).apply { text = quest.optString("title"); setPadding(0, c.dp(6), 0, c.dp(10)) })
+                addView(c.label(16f, Ui.TEXT, bold = true, lines = 2).apply { text = quest.optString("title"); setPadding(0, c.dp(6), 0, c.dp(10)) })
                 addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, c.dp(8)))
                 addView(LinearLayout(c).apply {
                     gravity = Gravity.CENTER_VERTICAL
@@ -179,7 +179,7 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
             "decoration" -> {
                 val avatar = FrameLayout(c).apply {
                     background = roundRect(0xFF5C6EAA.toInt(), c.dp(40))
-                    addView(c.label(28f, Color.WHITE, bold = true).apply { text = "R"; gravity = Gravity.CENTER }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                    addView(c.label(28f, Ui.TEXT, bold = true).apply { text = "R"; gravity = Gravity.CENTER }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
                 }
                 val box = JSONObject().put("decoration", key)
                 stage.addView(Shop.decorate(c, avatar, 64, box).also { it.layoutParams = FrameLayout.LayoutParams(c.dp(64), c.dp(64), Gravity.CENTER) })
@@ -187,7 +187,7 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
             "nameplate" -> {
                 Shop.plate(c, JSONObject().put("nameplate", key))?.let { d ->
                     stage.addView(View(c).apply { background = d }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, c.dp(64), Gravity.CENTER).apply { setMargins(c.dp(8), 0, c.dp(8), 0) })
-                    stage.addView(c.label(15f, Color.WHITE, bold = true).apply { text = Account.name.ifEmpty { "Your name" } }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL or Gravity.START).apply { marginStart = c.dp(24) })
+                    stage.addView(c.label(15f, Ui.TEXT, bold = true).apply { text = Account.name.ifEmpty { "Your name" } }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL or Gravity.START).apply { marginStart = c.dp(24) })
                 }
             }
             "frame" -> {
@@ -204,7 +204,7 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
             gravity = Gravity.CENTER_VERTICAL
             item.variants.forEachIndexed { i, v ->
                 addView(View(c).apply {
-                    background = roundRect(v.color, c.dp(11)).also { if (i == index) it.setStroke(c.dp(2), Color.WHITE) }
+                    background = roundRect(v.color, c.dp(11)).also { if (i == index) it.setStroke(c.dp(2), Ui.TEXT) }
                     setOnClickListener { chosen[item.id] = i; fill(holder, item) }
                 }, LinearLayout.LayoutParams(c.dp(22), c.dp(22)).apply { marginEnd = c.dp(8) })
             }
@@ -226,7 +226,7 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
             setPadding(c.dp(10), c.dp(10), c.dp(10), c.dp(12))
             clipChildren = false
             addView(stage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, c.dp(h)))
-            addView(c.label(15f, Color.WHITE, bold = true).apply { text = item.name; setPadding(c.dp(2), c.dp(10), 0, 0) })
+            addView(c.label(15f, Ui.TEXT, bold = true).apply { text = item.name; setPadding(c.dp(2), c.dp(10), 0, 0) })
             addView(c.label(12f, Ui.MUTED).apply { text = item.tier.replaceFirstChar { it.uppercase() } + " · " + variant.label; setPadding(c.dp(2), c.dp(2), 0, c.dp(8)) })
             addView(swatches, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(c.dp(2), 0, 0, c.dp(10)) })
             addView(action, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))

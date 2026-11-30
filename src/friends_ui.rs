@@ -37,7 +37,7 @@ fn paint_person(ui: &egui::Ui, rect: egui::Rect, name: &str, uri: Option<String>
         egui::Align2::CENTER_CENTER,
         initials(name),
         egui::FontId::proportional(rect.width() * 0.38),
-        Color32::from_white_alpha(230),
+        crate::skins::overlay(230),
     );
     if let Some(uri) = uri {
         App::paint_cover(ui, rect, &uri, (rect.width() / 2.) as u8);
@@ -177,7 +177,7 @@ impl App {
                 egui::Align2::CENTER_CENTER,
                 if count > 9 { "9+".to_owned() } else { count.to_string() },
                 egui::FontId::proportional(9.5),
-                Color32::WHITE,
+                crate::skins::text(),
             );
         }
         if response.on_hover_text("Friends").clicked() {
@@ -188,8 +188,8 @@ impl App {
     fn friend_line(&self, friend: &Friend) -> (String, Color32) {
         match (&friend.listening, friend.online) {
             (Some(l), true) => (format!("♫ {} · {}", l.title, l.artist), GREEN),
-            (None, true) => ("Online".into(), MUTED),
-            _ => (last_seen(friend.last_seen), MUTED.gamma_multiply(0.7)),
+            (None, true) => ("Online".into(), crate::skins::muted()),
+            _ => (last_seen(friend.last_seen), crate::skins::muted().gamma_multiply(0.7)),
         }
     }
 
@@ -209,15 +209,15 @@ impl App {
         let (rect, response) = ui.allocate_exact_size(egui::vec2(ui.available_width(), height), egui::Sense::click());
         let hover = ui.ctx().animate_bool_with_time(response.id.with(("row", key)), response.hovered(), self.motion());
         let fill = if active {
-            Color32::from_white_alpha(22)
+            crate::skins::overlay(22)
         } else {
-            Color32::from_white_alpha((hover * 16.) as u8)
+            crate::skins::overlay((hover * 16.) as u8)
         };
         ui.painter().rect_filled(rect, 8., fill);
         shop_ui::paint_plate(ui, rect, &person.equipped);
         let size = height - 16.;
         let art = egui::Rect::from_min_size(rect.left_top() + egui::vec2(8., 8.), egui::vec2(size, size));
-        paint_person(ui, art, &person.display_name, self.social.avatar_uri(person), online, Color32::from_gray(0x1D));
+        paint_person(ui, art, &person.display_name, self.social.avatar_uri(person), online, crate::skins::shade(0x1D));
         shop_ui::paint_decoration(ui, art, &person.equipped);
         let text_left = art.right() + 10.;
         let width = (rect.right() - text_left - if badge > 0 { 34. } else { 8. }).max(20.);
@@ -240,7 +240,7 @@ impl App {
                 egui::Align2::CENTER_CENTER,
                 if badge > 99 { "99+".to_owned() } else { badge.to_string() },
                 egui::FontId::proportional(10.5),
-                Color32::WHITE,
+                crate::skins::text(),
             );
         }
         (rect, response)
@@ -263,7 +263,7 @@ impl App {
                     .inner_margin(egui::Margin { left: 8, right: 4, top: 0, bottom: 4 }),
             )
             .show(ctx, |ui| {
-                ui.visuals_mut().panel_fill = Color32::BLACK;
+                ui.visuals_mut().panel_fill = crate::skins::shade(0);
                 Self::panel_card(ui, 10, |ui| {
                     ui.spacing_mut().item_spacing.y = 2.;
                     let requests = self.social.requests() as u32;
@@ -274,7 +274,7 @@ impl App {
                     ui.painter().rect_filled(
                         rect,
                         8.,
-                        Color32::from_white_alpha(if selected { 22 } else { (hover * 16.) as u8 }),
+                        crate::skins::overlay(if selected { 22 } else { (hover * 16.) as u8 }),
                     );
                     ui.painter().text(
                         rect.left_center() + egui::vec2(14., 0.),
@@ -286,13 +286,13 @@ impl App {
                     if requests > 0 {
                         let at = egui::pos2(rect.right() - 18., rect.center().y);
                         ui.painter().circle_filled(at, 9., RED);
-                        ui.painter().text(at, egui::Align2::CENTER_CENTER, requests.to_string(), egui::FontId::proportional(10.5), Color32::WHITE);
+                        ui.painter().text(at, egui::Align2::CENTER_CENTER, requests.to_string(), egui::FontId::proportional(10.5), crate::skins::text());
                     }
                     if response.clicked() {
                         self.open_chat = None;
                     }
                     ui.add_space(8.);
-                    ui.label(RichText::new("DIRECT MESSAGES").small().bold().color(MUTED));
+                    ui.label(RichText::new("DIRECT MESSAGES").small().bold().color(crate::skins::muted()));
                     ui.add_space(2.);
                     let mut friends = self.social.friends.clone();
                     friends.sort_by_key(|f| (!f.online, f.listening.is_none(), f.person.display_name.to_lowercase()));
@@ -300,7 +300,7 @@ impl App {
                     egui::ScrollArea::vertical().id_salt("dm-list").max_height(room).auto_shrink([false, false]).show(ui, |ui| {
                         if friends.is_empty() {
                             ui.add_space(6.);
-                            ui.label(RichText::new("Add friends to chat and see what they are listening to.").small().color(MUTED));
+                            ui.label(RichText::new("Add friends to chat and see what they are listening to.").small().color(crate::skins::muted()));
                         }
                         for friend in &friends {
                             let id = friend.person.id.clone();
@@ -322,13 +322,13 @@ impl App {
     /// Your own picture and status, pinned to the bottom of the Friends sidebar.
     fn own_status(&mut self, ui: &mut egui::Ui) {
         let (rect, response) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 54.), egui::Sense::click());
-        ui.painter().rect_filled(rect, 10., Color32::from_white_alpha(if response.hovered() { 24 } else { 14 }));
+        ui.painter().rect_filled(rect, 10., crate::skins::overlay(if response.hovered() { 24 } else { 14 }));
         let art = egui::Rect::from_min_size(rect.left_top() + egui::vec2(8., 9.), egui::vec2(36., 36.));
         roy_account_ui::paint_avatar(ui, &self.roy_account, art);
         shop_ui::paint_decoration(ui, art, &self.roy_account.equipped());
         let hidden = self.social.invisible;
         let at = art.right_bottom() - egui::vec2(5., 5.);
-        ui.painter().circle_filled(at, 7.5, Color32::from_gray(0x2A));
+        ui.painter().circle_filled(at, 7.5, crate::skins::shade(0x2A));
         ui.painter().circle_filled(at, 5., if hidden { OFFLINE } else { GREEN });
         let mut text = ui.new_child(
             egui::UiBuilder::new()
@@ -339,7 +339,7 @@ impl App {
         text.spacing_mut().item_spacing.y = 0.;
         text.add_space(9.);
         text.add(egui::Label::new(RichText::new(self.roy_account.name()).bold()).truncate().selectable(false));
-        text.add(egui::Label::new(RichText::new(if hidden { "Invisible" } else { "Online" }).small().color(MUTED)).selectable(false));
+        text.add(egui::Label::new(RichText::new(if hidden { "Invisible" } else { "Online" }).small().color(crate::skins::muted())).selectable(false));
         response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Your status"));
         egui::Popup::menu(&response)
             .align(egui::RectAlign::TOP_START)
@@ -379,7 +379,7 @@ impl App {
         egui::Frame::new().inner_margin(egui::Margin::symmetric(10, 0)).show(ui, |ui| {
             ui.set_width(170.);
             ui.add(egui::Label::new(RichText::new(self.roy_account.name()).size(18.).bold()).truncate());
-            ui.add(egui::Label::new(RichText::new(format!("@{}", self.roy_account.username())).color(MUTED)).truncate());
+            ui.add(egui::Label::new(RichText::new(format!("@{}", self.roy_account.username())).color(crate::skins::muted())).truncate());
             let bio = self.roy_account.bio().to_owned();
             if !bio.is_empty() {
                 ui.add_space(4.);
@@ -399,19 +399,19 @@ impl App {
                     at: 0,
                 };
                 egui::Frame::new()
-                    .fill(Color32::from_white_alpha(10))
+                    .fill(crate::skins::overlay(10))
                     .corner_radius(10)
                     .inner_margin(egui::Margin::same(10))
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        ui.label(RichText::new("LISTENING TO").small().bold().color(MUTED));
+                        ui.label(RichText::new("LISTENING TO").small().bold().color(crate::skins::muted()));
                         ui.add_space(6.);
                         self.listen_card(ui, &listening, position);
                     });
             }
             ui.add_space(8.);
             egui::Frame::new()
-                .fill(Color32::from_white_alpha(10))
+                .fill(crate::skins::overlay(10))
                 .corner_radius(10)
                 .inner_margin(egui::Margin::symmetric(4, 4))
                 .show(ui, |ui| {
@@ -420,7 +420,7 @@ impl App {
                     let row = |ui: &mut egui::Ui, text: &str| {
                         let (rect, response) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 34.), egui::Sense::click());
                         if response.hovered() {
-                            ui.painter().rect_filled(rect, 8., Color32::from_white_alpha(14));
+                            ui.painter().rect_filled(rect, 8., crate::skins::overlay(14));
                         }
                         ui.painter().text(
                             rect.left_center() + egui::vec2(10., 0.),
@@ -481,7 +481,7 @@ impl App {
                     .inner_margin(egui::Margin { left: 4, right: 8, top: 0, bottom: 4 }),
             )
             .show(ctx, |ui| {
-                ui.visuals_mut().panel_fill = Color32::BLACK;
+                ui.visuals_mut().panel_fill = crate::skins::shade(0);
                 Self::panel_card(ui, 0, |ui| {
                     let chosen = self.open_chat.as_deref().and_then(|id| self.social.friend(id)).cloned();
                     egui::ScrollArea::vertical().id_salt("friends-side").auto_shrink([false, false]).show(ui, |ui| {
@@ -502,7 +502,7 @@ impl App {
                                     ui.add(
                                         egui::Label::new(
                                             RichText::new("Nobody is listening right now. When a friend plays something, it shows up here.")
-                                                .color(MUTED),
+                                                .color(crate::skins::muted()),
                                         )
                                         .wrap(),
                                     );
@@ -510,7 +510,7 @@ impl App {
                             }
                             for friend in active {
                                 egui::Frame::new()
-                                    .fill(Color32::from_white_alpha(10))
+                                    .fill(crate::skins::overlay(10))
                                     .corner_radius(10)
                                     .inner_margin(egui::Margin::same(12))
                                     .outer_margin(egui::Margin::symmetric(12, 4))
@@ -518,7 +518,7 @@ impl App {
                                         ui.set_width(ui.available_width());
                                         ui.horizontal(|ui| {
                                             let (rect, _) = ui.allocate_exact_size(egui::vec2(28., 28.), egui::Sense::hover());
-                                            paint_person(ui, rect, &friend.person.display_name, self.social.avatar_uri(&friend.person), Some(true), Color32::from_gray(0x25));
+                                            paint_person(ui, rect, &friend.person.display_name, self.social.avatar_uri(&friend.person), Some(true), crate::skins::shade(0x25));
                                             ui.add(egui::Label::new(RichText::new(&friend.person.display_name).bold()).truncate().selectable(false));
                                         });
                                         ui.add_space(6.);
@@ -545,18 +545,18 @@ impl App {
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 1.;
                 ui.add(egui::Label::new(RichText::new(&listening.title).bold()).truncate().selectable(false));
-                ui.add(egui::Label::new(RichText::new(&listening.artist).small().color(MUTED)).truncate().selectable(false));
+                ui.add(egui::Label::new(RichText::new(&listening.artist).small().color(crate::skins::muted())).truncate().selectable(false));
                 ui.label(
                     RichText::new(if listening.playing { "Listening on Roy Music" } else { "Paused" })
                         .small()
-                        .color(if listening.playing { GREEN } else { MUTED }),
+                        .color(if listening.playing { GREEN } else { crate::skins::muted() }),
                 );
             });
         });
         if listening.duration > 0. {
             ui.add_space(6.);
             let (bar, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 4.), egui::Sense::hover());
-            ui.painter().rect_filled(bar, 2., Color32::from_white_alpha(28));
+            ui.painter().rect_filled(bar, 2., crate::skins::overlay(28));
             let done = (position / listening.duration).clamp(0., 1.) as f32;
             ui.painter().rect_filled(
                 egui::Rect::from_min_size(bar.min, egui::vec2(bar.width() * done, 4.)),
@@ -564,9 +564,9 @@ impl App {
                 ui.visuals().selection.bg_fill,
             );
             ui.horizontal(|ui| {
-                ui.label(RichText::new(time(position)).monospace().size(11.).color(MUTED));
+                ui.label(RichText::new(time(position)).monospace().size(11.).color(crate::skins::muted()));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(RichText::new(time(listening.duration)).monospace().size(11.).color(MUTED));
+                    ui.label(RichText::new(time(listening.duration)).monospace().size(11.).color(crate::skins::muted()));
                 });
             });
             if listening.playing {
@@ -602,7 +602,7 @@ impl App {
         egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 0)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(RichText::new(&person.display_name).size(20.).bold());
-            ui.label(RichText::new(format!("@{}", person.username)).color(MUTED));
+            ui.label(RichText::new(format!("@{}", person.username)).color(crate::skins::muted()));
             ui.add_space(2.);
             let (line, color) = self.friend_line(friend);
             if friend.listening.is_none() {
@@ -620,28 +620,28 @@ impl App {
                     let shown = mutual.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
                     let more = if mutual.len() > 3 { format!(" +{}", mutual.len() - 3) } else { String::new() };
                     ui.label(RichText::new(format!("{} mutual friend{}", mutual.len(), if mutual.len() == 1 { "" } else { "s" })).small().bold());
-                    ui.label(RichText::new(format!("{shown}{more}")).small().color(MUTED));
+                    ui.label(RichText::new(format!("{shown}{more}")).small().color(crate::skins::muted()));
                 }
                 let date = |key: &str| info[key].as_i64().and_then(|s| Local.timestamp_opt(s, 0).single()).map(|d| d.format("%d %B %Y").to_string());
                 ui.add_space(8.);
                 if let Some(since) = date("friends_since") {
-                    ui.label(RichText::new("FRIENDS SINCE").small().bold().color(MUTED));
+                    ui.label(RichText::new("FRIENDS SINCE").small().bold().color(crate::skins::muted()));
                     ui.label(RichText::new(since).small());
                 }
                 if let Some(joined) = date("joined") {
                     ui.add_space(4.);
-                    ui.label(RichText::new("MEMBER SINCE").small().bold().color(MUTED));
+                    ui.label(RichText::new("MEMBER SINCE").small().bold().color(crate::skins::muted()));
                     ui.label(RichText::new(joined).small());
                 }
             }
             ui.add_space(12.);
             egui::Frame::new()
-                .fill(Color32::from_white_alpha(10))
+                .fill(crate::skins::overlay(10))
                 .corner_radius(10)
                 .inner_margin(egui::Margin::same(12))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.label(RichText::new("LISTENING TO").small().bold().color(MUTED));
+                    ui.label(RichText::new("LISTENING TO").small().bold().color(crate::skins::muted()));
                     ui.add_space(6.);
                     match &friend.listening {
                         Some(listening) => {
@@ -654,7 +654,7 @@ impl App {
                             }
                         }
                         None => {
-                            ui.label(RichText::new("Not playing anything right now.").color(MUTED));
+                            ui.label(RichText::new("Not playing anything right now.").color(crate::skins::muted()));
                         }
                     }
                 });
@@ -689,10 +689,10 @@ impl App {
 
     /// The main area of the Friends space: the lists, or the open conversation.
     pub(super) fn friends_page(&mut self, ui: &mut egui::Ui) {
-        ui.visuals_mut().panel_fill = Color32::BLACK;
+        ui.visuals_mut().panel_fill = crate::skins::shade(0);
         if !self.social.signed_in() {
             ui.add_space(40.);
-            ui.label(RichText::new("Sign in with your Roynit ID to add friends and chat.").size(18.).color(MUTED));
+            ui.label(RichText::new("Sign in with your Roynit ID to add friends and chat.").size(18.).color(crate::skins::muted()));
             return;
         }
         if let Some(id) = self.open_chat.clone()
@@ -743,13 +743,13 @@ impl App {
     fn friend_list(&mut self, ui: &mut egui::Ui) {
         egui::Frame::new()
             .fill(ui.visuals().extreme_bg_color)
-            .stroke(egui::Stroke::new(1.0_f32, Color32::from_white_alpha(16)))
+            .stroke(egui::Stroke::new(1.0_f32, crate::skins::overlay(16)))
             .corner_radius(22)
             .inner_margin(egui::Margin::symmetric(14, 4))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width().min(420.));
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("🔍").color(MUTED));
+                    ui.label(RichText::new("🔍").color(crate::skins::muted()));
                     ui.add(
                         egui::TextEdit::singleline(&mut self.friend_filter)
                             .frame(false)
@@ -780,12 +780,12 @@ impl App {
             } else {
                 "No friends match your search."
             };
-            ui.label(RichText::new(message).size(16.).color(MUTED));
+            ui.label(RichText::new(message).size(16.).color(crate::skins::muted()));
             if self.social.loaded && self.social.friends.is_empty() {
                 ui.add_space(6.);
                 let outline = egui::Button::new(RichText::new("Add a friend").bold())
                     .fill(Color32::TRANSPARENT)
-                    .stroke(egui::Stroke::new(1.0_f32, Color32::from_gray(0x7C)))
+                    .stroke(egui::Stroke::new(1.0_f32, crate::skins::shade(0x7C)))
                     .corner_radius(18)
                     .min_size(egui::vec2(130., 36.));
                 if ui.add(outline).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
@@ -797,7 +797,7 @@ impl App {
             return;
         }
         let word = if only_online { "Online" } else { "All friends" };
-        ui.label(RichText::new(format!("{word} — {}", friends.len())).small().bold().color(MUTED));
+        ui.label(RichText::new(format!("{word} — {}", friends.len())).small().bold().color(crate::skins::muted()));
         ui.add_space(4.);
         egui::ScrollArea::vertical().id_salt("friend-rows").auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 2.;
@@ -811,7 +811,7 @@ impl App {
                         .max_rect(rect.shrink2(egui::vec2(10., 0.)))
                         .layout(egui::Layout::right_to_left(egui::Align::Center)),
                 );
-                actions.menu_button(RichText::new("•••").color(MUTED), |ui| {
+                actions.menu_button(RichText::new("•••").color(crate::skins::muted()), |ui| {
                     super::menu_style(ui);
                     if ui.button("Message").clicked() {
                         self.open_friend(&id);
@@ -848,7 +848,7 @@ impl App {
         let (incoming, outgoing) = (self.social.incoming.clone(), self.social.outgoing.clone());
         if incoming.is_empty() && outgoing.is_empty() {
             ui.add_space(30.);
-            ui.label(RichText::new("No pending requests.").size(16.).color(MUTED));
+            ui.label(RichText::new("No pending requests.").size(16.).color(crate::skins::muted()));
             return;
         }
         egui::ScrollArea::vertical().id_salt("pending-rows").auto_shrink([false, false]).show(ui, |ui| {
@@ -857,9 +857,9 @@ impl App {
                 if people.is_empty() {
                     continue;
                 }
-                ui.label(RichText::new(format!("{title} — {}", people.len())).small().bold().color(MUTED));
+                ui.label(RichText::new(format!("{title} — {}", people.len())).small().bold().color(crate::skins::muted()));
                 for person in people {
-                    let line = (format!("@{}", person.username), MUTED);
+                    let line = (format!("@{}", person.username), crate::skins::muted());
                     let (rect, _) = self.person_row(ui, &person.id, person, None, line, false, 60., 0);
                     let mut actions = ui.new_child(
                         egui::UiBuilder::new()
@@ -885,12 +885,12 @@ impl App {
         if people.is_empty() {
             return;
         }
-        ui.label(RichText::new(format!("People you may know — {}", people.len())).small().bold().color(MUTED));
+        ui.label(RichText::new(format!("People you may know — {}", people.len())).small().bold().color(crate::skins::muted()));
         ui.add_space(4.);
         ui.spacing_mut().item_spacing.y = 2.;
         for person in &people {
             let mutual = if person.mutual == 1 { "1 mutual friend".to_owned() } else { format!("{} mutual friends", person.mutual) };
-            let line = (format!("@{}  •  {mutual}", person.username), MUTED);
+            let line = (format!("@{}  •  {mutual}", person.username), crate::skins::muted());
             let (rect, _) = self.person_row(ui, &format!("suggest-{}", person.id), person, None, line, false, 60., 0);
             let mut actions = ui.new_child(
                 egui::UiBuilder::new()
@@ -911,12 +911,12 @@ impl App {
 
     fn add_friend(&mut self, ui: &mut egui::Ui) {
         ui.label(RichText::new("Add friend").size(20.).bold());
-        ui.label(RichText::new("Add a friend with their Roynit username.").color(MUTED));
+        ui.label(RichText::new("Add a friend with their Roynit username.").color(crate::skins::muted()));
         ui.add_space(10.);
         let mut submit = false;
         egui::Frame::new()
             .fill(ui.visuals().extreme_bg_color)
-            .stroke(egui::Stroke::new(1.0_f32, Color32::from_white_alpha(20)))
+            .stroke(egui::Stroke::new(1.0_f32, crate::skins::overlay(20)))
             .corner_radius(26)
             .inner_margin(egui::Margin { left: 18, right: 6, top: 6, bottom: 6 })
             .show(ui, |ui| {
@@ -939,7 +939,7 @@ impl App {
                         let (fill, ink) = if ready {
                             (accent, on_accent)
                         } else {
-                            (Color32::from_white_alpha(18), MUTED)
+                            (crate::skins::overlay(18), crate::skins::muted())
                         };
                         let button = egui::Button::new(RichText::new("Send request").bold().color(ink))
                             .fill(fill)
@@ -957,7 +957,7 @@ impl App {
         ui.add_space(14.);
         let me = self.roy_account.username();
         if !me.is_empty() {
-            ui.label(RichText::new(format!("Your username is @{me}. Share it so friends can find you.")).color(MUTED));
+            ui.label(RichText::new(format!("Your username is @{me}. Share it so friends can find you.")).color(crate::skins::muted()));
         }
         ui.add_space(18.);
         self.suggestions_block(ui);
@@ -1010,7 +1010,7 @@ impl App {
                 ui.spacing_mut().item_spacing.y = 3.;
                 if messages.is_empty() {
                     ui.add_space(24.);
-                    ui.label(RichText::new(format!("This is the start of your chat with {}.", friend.person.display_name)).color(MUTED));
+                    ui.label(RichText::new(format!("This is the start of your chat with {}.", friend.person.display_name)).color(crate::skins::muted()));
                 }
                 let mut day = String::new();
                 let is_photo = |m: &super::friends::Message| m.media.as_ref().is_some_and(|x| x.kind == "image" && !x.expired);
@@ -1028,7 +1028,7 @@ impl App {
                     let label = day_label(messages[group[0]].at);
                     if label != day {
                         ui.add_space(8.);
-                        ui.vertical_centered(|ui| ui.label(RichText::new(&label).small().bold().color(MUTED)));
+                        ui.vertical_centered(|ui| ui.label(RichText::new(&label).small().bold().color(crate::skins::muted())));
                         ui.add_space(4.);
                         day = label;
                     }
@@ -1060,10 +1060,10 @@ impl App {
                                     (false, true) => name.clone(),
                                     (false, false) => "themselves".to_owned(),
                                 };
-                                ui.label(RichText::new(format!("↩ {who} replied to {target}")).small().color(MUTED));
-                                egui::Frame::new().fill(Color32::from_white_alpha(10)).corner_radius(12).inner_margin(egui::Margin::symmetric(10, 5)).show(ui, |ui| {
+                                ui.label(RichText::new(format!("↩ {who} replied to {target}")).small().color(crate::skins::muted()));
+                                egui::Frame::new().fill(crate::skins::overlay(10)).corner_radius(12).inner_margin(egui::Margin::symmetric(10, 5)).show(ui, |ui| {
                                     ui.set_max_width((width * 0.6).max(140.));
-                                    ui.add(egui::Label::new(RichText::new(plain(&quote.body)).small().color(MUTED)).truncate());
+                                    ui.add(egui::Label::new(RichText::new(plain(&quote.body)).small().color(crate::skins::muted())).truncate());
                                 });
                             }
                             let photo = is_photo(message);
@@ -1071,7 +1071,7 @@ impl App {
                                 egui::Frame::new().inner_margin(egui::Margin::symmetric(2, 0))
                             } else {
                                 egui::Frame::new()
-                                    .fill(if message.mine { accent.gamma_multiply(0.38) } else { Color32::from_white_alpha(18) })
+                                    .fill(if message.mine { accent.gamma_multiply(0.38) } else { crate::skins::overlay(18) })
                                     .corner_radius(14)
                                     .inner_margin(egui::Margin::symmetric(12, 7))
                             };
@@ -1086,7 +1086,7 @@ impl App {
                                     match &message.media {
                                         Some(media) if media.expired => {
                                             let what = if media.kind == "image" { "Photo" } else { "Voice message" };
-                                            ui.label(RichText::new(format!("{what} expired")).color(MUTED));
+                                            ui.label(RichText::new(format!("{what} expired")).color(crate::skins::muted()));
                                         }
                                         Some(media) if media.kind == "image" => {
                                             media_ui::single(ui, media);
@@ -1147,12 +1147,12 @@ impl App {
                                 let mut shown: Vec<&str> = marks.iter().map(|(e, _)| e.as_str()).collect();
                                 shown.dedup();
                                 let text = format!("{}{}", shown.join(""), if marks.len() > 1 { format!(" {}", marks.len()) } else { String::new() });
-                                egui::Frame::new().fill(Color32::from_white_alpha(14)).corner_radius(10).inner_margin(egui::Margin::symmetric(6, 1)).show(ui, |ui| {
+                                egui::Frame::new().fill(crate::skins::overlay(14)).corner_radius(10).inner_margin(egui::Margin::symmetric(6, 1)).show(ui, |ui| {
                                     ui.label(RichText::new(text).size(13.));
                                 });
                             }
                             if last_of_run {
-                                ui.label(RichText::new(clock(message.at)).size(10.5).color(MUTED.gamma_multiply(0.8)));
+                                ui.label(RichText::new(clock(message.at)).size(10.5).color(crate::skins::muted().gamma_multiply(0.8)));
                                 ui.add_space(4.);
                             }
                         });
@@ -1161,14 +1161,14 @@ impl App {
             });
         if let Some(target) = &replying {
             ui.add_space(4.);
-            egui::Frame::new().fill(Color32::from_white_alpha(10)).corner_radius(10).inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {
+            egui::Frame::new().fill(crate::skins::overlay(10)).corner_radius(10).inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 0.;
                         let who = if target.mine { "yourself".to_owned() } else { friend.person.display_name.clone() };
                         ui.label(RichText::new(format!("Replying to {who}")).small().bold());
-                        ui.add(egui::Label::new(RichText::new(&target.body).small().color(MUTED)).truncate());
+                        ui.add(egui::Label::new(RichText::new(&target.body).small().color(crate::skins::muted())).truncate());
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.add(egui::Button::new("✕").frame(false)).clicked() {
@@ -1195,7 +1195,7 @@ impl App {
             start_record = media_ui::icon_button(ui, 38., "Record a voice message", media_ui::mic_glyph).clicked();
             egui::Frame::new()
                 .fill(ui.visuals().extreme_bg_color)
-                .stroke(egui::Stroke::new(1.0_f32, Color32::from_white_alpha(20)))
+                .stroke(egui::Stroke::new(1.0_f32, crate::skins::overlay(20)))
                 .corner_radius(22)
                 .inner_margin(egui::Margin::symmetric(16, 6))
                 .show(ui, |ui| {
@@ -1214,14 +1214,14 @@ impl App {
                             send = true;
                             field.request_focus();
                         }
-                        egui::containers::menu::MenuButton::new(RichText::new("☺").size(20.).color(MUTED))
+                        egui::containers::menu::MenuButton::new(RichText::new("☺").size(20.).color(crate::skins::muted()))
                             .config(egui::containers::menu::MenuConfig::default().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside))
                             .ui(ui, |ui| {
                                 super::menu_style(ui);
                                 ui.set_width(320.);
                                 egui::ScrollArea::vertical().max_height(340.).show(ui, |ui| {
                                 for (title, set) in EMOJI {
-                                    ui.label(RichText::new(*title).small().bold().color(MUTED));
+                                    ui.label(RichText::new(*title).small().bold().color(crate::skins::muted()));
                                     ui.horizontal_wrapped(|ui| {
                                         ui.spacing_mut().item_spacing = egui::vec2(2., 2.);
                                         for e in set.split_whitespace() {
@@ -1253,7 +1253,7 @@ impl App {
                     send = true;
                 }
                 button.context_menu(|ui| {
-                    ui.label(RichText::new("Quick icon for both of you").small().color(MUTED));
+                    ui.label(RichText::new("Quick icon for both of you").small().color(crate::skins::muted()));
                     ui.horizontal(|ui| {
                         for e in PICKS {
                             if ui.add(egui::Button::new(RichText::new(e).size(22.)).frame(false).min_size(egui::vec2(34., 34.))).clicked() {

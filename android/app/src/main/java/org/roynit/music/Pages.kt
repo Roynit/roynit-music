@@ -44,10 +44,11 @@ private fun Context.status(): TextView = label(14f, Ui.MUTED, lines = 3).apply {
  * lately, recommendations, and YouTube Music's own feed with Charts and radios.
  */
 class HomePage(context: Context, host: SongHost) : Page(context, host) {
-    private val list = ListView(context).apply { divider = null; setBackgroundColor(Ui.BG) }
+    // Over a moving background the page itself stays clear, so the background shows between the rows.
+    private val list = ListView(context).apply { divider = null; if (!Skins.seeThrough) setBackgroundColor(Ui.BG) }
     private val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val status = c.status()
-    private val feedTitle = c.label(20f, Color.WHITE, bold = true).apply { text = "From YouTube Music" }
+    private val feedTitle = c.label(20f, Ui.TEXT, bold = true).apply { text = "From YouTube Music" }
     private var mixes = emptyList<Pair<String, List<Song>>>()
     private var picks = emptyList<Song>()
     private var loaded = false
@@ -93,7 +94,7 @@ class HomePage(context: Context, host: SongHost) : Page(context, host) {
     private fun heading(text: String, extra: String? = null, action: (() -> Unit)? = null) = LinearLayout(c).apply {
         gravity = Gravity.CENTER_VERTICAL
         setPadding(c.dp(16), c.dp(22), c.dp(16), c.dp(10))
-        addView(c.label(20f, Color.WHITE, bold = true).apply { this.text = text }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        addView(c.label(20f, Ui.TEXT, bold = true).apply { this.text = text }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         if (extra != null) addView(c.label(13f, Ui.MUTED).apply { this.text = extra; setOnClickListener { action?.invoke() } })
     }
 
@@ -126,7 +127,7 @@ class HomePage(context: Context, host: SongHost) : Page(context, host) {
             addView(avatar, LinearLayout.LayoutParams(c.dp(32), c.dp(32)))
             val row = LinearLayout(c).apply { setPadding(c.dp(12), 0, c.dp(8), 0) }
             for (name in listOf("All", "Mixes", "Recent", "Friends")) {
-                row.addView(c.label(14f, if (chip == name) Color.BLACK else Color.WHITE, bold = true).apply {
+                row.addView(c.label(14f, if (chip == name) Ui.CHROME else Ui.TEXT, bold = true).apply {
                     text = name
                     background = roundRect(if (chip == name) Ui.GREEN else Ui.SURFACE, c.dp(18))
                     setPadding(c.dp(16), c.dp(8), c.dp(16), c.dp(8))
@@ -198,12 +199,12 @@ class HomePage(context: Context, host: SongHost) : Page(context, host) {
                 addView(
                     LinearLayout(c).apply {
                         orientation = LinearLayout.VERTICAL
-                        addView(c.label(15f, Color.WHITE, bold = true).apply { text = name })
+                        addView(c.label(15f, Ui.TEXT, bold = true).apply { text = name })
                         addView(c.label(13f, Ui.MUTED).apply { text = song.optString("title") + " \u2022 " + song.optString("artist") })
                     },
                     LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = c.dp(12) },
                 )
-                addView(c.label(12f, Color.BLACK, bold = true).apply {
+                addView(c.label(12f, Ui.CHROME, bold = true).apply {
                     text = "Listen along"
                     background = roundRect(Ui.GREEN, c.dp(14))
                     setPadding(c.dp(12), c.dp(6), c.dp(12), c.dp(6))
@@ -248,7 +249,7 @@ class HomePage(context: Context, host: SongHost) : Page(context, host) {
                     background = roundRect(Ui.SURFACE, c.dp(8))
                     foreground = pressable()
                     addView(cover(tile.song, 48, 8), LinearLayout.LayoutParams(c.dp(52), c.dp(52)))
-                    addView(c.label(13f, Color.WHITE, bold = true, lines = 2).apply { text = tile.title; setPadding(c.dp(10), 0, c.dp(8), 0) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    addView(c.label(13f, Ui.TEXT, bold = true, lines = 2).apply { text = tile.title; setPadding(c.dp(10), 0, c.dp(8), 0) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                     setOnClickListener { tile.go() }
                 }, LinearLayout.LayoutParams(0, c.dp(52), 1f).apply { marginStart = c.dp(4); marginEnd = c.dp(4) })
             }
@@ -268,12 +269,12 @@ class HomePage(context: Context, host: SongHost) : Page(context, host) {
                 addView(LinearLayout(c).apply {
                     orientation = LinearLayout.VERTICAL
                     addView(cover(songs.firstOrNull(), 150, 10), LinearLayout.LayoutParams(c.dp(150), c.dp(150)))
-                    addView(c.label(14f, Color.WHITE, bold = true).apply { text = name; setPadding(0, c.dp(8), 0, 0) })
+                    addView(c.label(14f, Ui.TEXT, bold = true).apply { text = name; setPadding(0, c.dp(8), 0, 0) })
                     addView(c.label(12f, Ui.MUTED, lines = 2).apply { text = "${songs.size} songs - $artists"; setPadding(0, c.dp(2), 0, 0) })
                     setOnClickListener { host.play(songs, 0) }
                 })
                 // A visible way to keep the mix as a playlist, like the + on the PC app's cards.
-                addView(c.label(18f, Color.WHITE, bold = true).apply {
+                addView(c.label(18f, Ui.TEXT, bold = true).apply {
                     text = if (saved) "✓" else "+"
                     gravity = Gravity.CENTER
                     background = roundRect(0xCC000000.toInt(), c.dp(8))
@@ -304,7 +305,7 @@ class HomePage(context: Context, host: SongHost) : Page(context, host) {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(c.dp(132), ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = c.dp(12) }
                 addView(cover(song, 120), LinearLayout.LayoutParams(c.dp(132), c.dp(132)))
-                addView(c.label(13f, Color.WHITE, lines = 2).apply { text = song.title; setPadding(0, c.dp(6), 0, 0) })
+                addView(c.label(13f, Ui.TEXT, lines = 2).apply { text = song.title; setPadding(0, c.dp(6), 0, 0) })
                 addView(c.label(12f, Ui.MUTED).apply { text = song.artist })
                 setOnClickListener { host.play(songs, index) }
             })
@@ -416,7 +417,7 @@ class SearchPage(context: Context, host: SongHost) : Page(context, host) {
     private val status = c.status()
     private val browse = ScrollView(context).apply { isVerticalScrollBarEnabled = false }
     private val results = ListView(context).apply { divider = null; visibility = GONE }
-    private val clear = c.icon(R.drawable.ic_close, Color.BLACK, 36, 9).apply { visibility = GONE }
+    private val clear = c.icon(R.drawable.ic_close, Ui.CHROME, 36, 9).apply { visibility = GONE }
     private val chips = LinearLayout(context)
     private val chipRow = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; visibility = GONE }
     private var kind = "All"
@@ -439,8 +440,8 @@ class SearchPage(context: Context, host: SongHost) : Page(context, host) {
     init {
         field.apply {
             hint = "What do you want to play?"
-            setHintTextColor(0xFF535353.toInt())
-            setTextColor(Color.BLACK)
+            setHintTextColor(Skins.shade(0x53))
+            setTextColor(Ui.CHROME)
             setSingleLine()
             background = null
             inputType = InputType.TYPE_CLASS_TEXT
@@ -466,19 +467,19 @@ class SearchPage(context: Context, host: SongHost) : Page(context, host) {
         clear.setOnClickListener { field.setText("") }
         val bar = LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
-            background = roundRect(Color.WHITE, c.dp(8))
+            background = roundRect(Ui.TEXT, c.dp(8))
             setPadding(c.dp(12), 0, c.dp(4), 0)
-            addView(c.icon(R.drawable.ic_search_thin, Color.BLACK, 28, 2).apply { background = null; isClickable = false })
+            addView(c.icon(R.drawable.ic_search_thin, Ui.CHROME, 28, 2).apply { background = null; isClickable = false })
             addView(field, LinearLayout.LayoutParams(0, c.dp(46), 1f).apply { marginStart = c.dp(10) })
             addView(clear)
         }
         val head = LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(c.dp(16), c.dp(18), c.dp(16), c.dp(12))
-            addView(c.label(26f, Color.WHITE, bold = true).apply { text = "Search" }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(c.label(26f, Ui.TEXT, bold = true).apply { text = "Search" }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
         val grid = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(c.dp(12), 0, c.dp(12), c.dp(24)) }
-        grid.addView(c.label(16f, Color.WHITE, bold = true).apply { text = "Browse all"; setPadding(c.dp(4), c.dp(18), 0, c.dp(12)) })
+        grid.addView(c.label(16f, Ui.TEXT, bold = true).apply { text = "Browse all"; setPadding(c.dp(4), c.dp(18), 0, c.dp(12)) })
         categories.chunked(2).forEach { pair ->
             val row = LinearLayout(c)
             pair.forEach { (name, color) ->
@@ -513,7 +514,7 @@ class SearchPage(context: Context, host: SongHost) : Page(context, host) {
             background = roundRect(0x33000000, c.dp(6))
             rotation = 25f
         }, LayoutParams(c.dp(64), c.dp(64), Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, -c.dp(10), -c.dp(6)) })
-        addView(c.label(17f, Color.WHITE, bold = true, lines = 2).apply { text = name; setPadding(c.dp(14), c.dp(12), c.dp(14), 0) })
+        addView(c.label(17f, Ui.TEXT, bold = true, lines = 2).apply { text = name; setPadding(c.dp(14), c.dp(12), c.dp(14), 0) })
         setOnClickListener {
             kind = if (name == "Podcasts") "Podcasts" else "All"
             search(if (name == "Podcasts") "podcast" else "$name music")
@@ -532,9 +533,9 @@ class SearchPage(context: Context, host: SongHost) : Page(context, host) {
     private fun drawChips() {
         chips.removeAllViews()
         // Where to look, as on the PC app: everything at once, or one place.
-        chips.addView(c.label(14f, Color.WHITE, bold = true).apply {
+        chips.addView(c.label(14f, Ui.TEXT, bold = true).apply {
             text = sources[source] + "  \u25BE"
-            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = c.dp(18).toFloat(); setStroke(c.dp(1), 0x99FFFFFF.toInt()); setColor(Color.TRANSPARENT) }
+            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = c.dp(18).toFloat(); setStroke(c.dp(1), Skins.overlay(0x99)); setColor(Color.TRANSPARENT) }
             setPadding(c.dp(16), c.dp(8), c.dp(16), c.dp(8))
             setOnClickListener {
                 val menu = SheetMenu(c, this)
@@ -544,7 +545,7 @@ class SearchPage(context: Context, host: SongHost) : Page(context, host) {
             }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = c.dp(8) })
         for (name in listOf("All", "Songs", "Artists", "Albums", "Playlists", "Podcasts")) {
-            chips.addView(c.label(14f, if (kind == name) Color.BLACK else Color.WHITE, bold = true).apply {
+            chips.addView(c.label(14f, if (kind == name) Ui.CHROME else Ui.TEXT, bold = true).apply {
                 text = name
                 background = roundRect(if (kind == name) Ui.GREEN else Ui.SURFACE, c.dp(18))
                 setPadding(c.dp(16), c.dp(8), c.dp(16), c.dp(8))
@@ -684,7 +685,7 @@ class SearchPage(context: Context, host: SongHost) : Page(context, host) {
         }
 
         override fun getView(position: Int, convert: View?, parent: ViewGroup): View = when (val entry = entries[position]) {
-            is Entry.Title -> ((convert as? TextView) ?: c.label(20f, Color.WHITE, bold = true).apply { setPadding(c.dp(16), c.dp(18), c.dp(16), c.dp(6)) }).also { it.text = entry.text }
+            is Entry.Title -> ((convert as? TextView) ?: c.label(20f, Ui.TEXT, bold = true).apply { setPadding(c.dp(16), c.dp(18), c.dp(16), c.dp(6)) }).also { it.text = entry.text }
             is Entry.Track -> this@SearchPage.adapter.getView(entry.index, convert, parent)
             is Entry.Thing -> bindThing(convert, entry.item)
         }
@@ -693,7 +694,7 @@ class SearchPage(context: Context, host: SongHost) : Page(context, host) {
         private fun bindThing(convert: View?, item: Item): View {
             val view = convert?.takeIf { it.tag is ThingRow } ?: run {
                 val art = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-                val name = c.label(16f, Color.WHITE, bold = true)
+                val name = c.label(16f, Ui.TEXT, bold = true)
                 val sub = c.label(13f, Ui.MUTED)
                 LinearLayout(c).apply {
                     gravity = Gravity.CENTER_VERTICAL
@@ -729,12 +730,12 @@ class LibraryPage(context: Context, host: SongHost, private val onContext: (Play
     private val list = ListView(c).apply { divider = null }
     private val grid = android.widget.GridView(c).apply { numColumns = 3; visibility = GONE; horizontalSpacing = c.dp(8); verticalSpacing = c.dp(14); setPadding(c.dp(12), c.dp(4), c.dp(12), c.dp(8)); selector = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT) }
     private var gridMode = false
-    private val sortLabel = c.label(13f, Color.WHITE, bold = true)
-    private val toggle = c.icon(R.drawable.ic_grid, Color.WHITE, 36, 8)
+    private val sortLabel = c.label(13f, Ui.TEXT, bold = true)
+    private val toggle = c.icon(R.drawable.ic_grid, Ui.TEXT, 36, 8)
     private val sortRow = LinearLayout(c).apply {
         gravity = Gravity.CENTER_VERTICAL
         setPadding(c.dp(16), 0, c.dp(8), c.dp(4))
-        addView(c.icon(R.drawable.ic_sort, Color.WHITE, 28, 5).apply { isClickable = false; background = null })
+        addView(c.icon(R.drawable.ic_sort, Ui.TEXT, 28, 5).apply { isClickable = false; background = null })
         addView(sortLabel.apply { setPadding(c.dp(6), 0, 0, 0) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         addView(toggle)
     }
@@ -757,20 +758,20 @@ class LibraryPage(context: Context, host: SongHost, private val onContext: (Play
             clipRounded(c.dp(16))
             setOnClickListener { host.drawer() }
         }
-        val search = c.icon(R.drawable.ic_search_thin, Color.WHITE, 40, 8).apply { setOnClickListener { toggleFilter() } }
-        val plus = c.icon(R.drawable.ic_add, Color.WHITE, 40, 8).apply { setOnClickListener { createMenu(it) } }
+        val search = c.icon(R.drawable.ic_search_thin, Ui.TEXT, 40, 8).apply { setOnClickListener { toggleFilter() } }
+        val plus = c.icon(R.drawable.ic_add, Ui.TEXT, 40, 8).apply { setOnClickListener { createMenu(it) } }
         val head = LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(c.dp(16), c.dp(16), c.dp(8), c.dp(8))
             addView(avatarView, LinearLayout.LayoutParams(c.dp(32), c.dp(32)))
-            addView(c.label(22f, Color.WHITE, bold = true).apply { text = "Your Library"; setPadding(c.dp(12), 0, 0, 0) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(c.label(22f, Ui.TEXT, bold = true).apply { text = "Your Library"; setPadding(c.dp(12), 0, 0, 0) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(search)
             addView(plus)
         }
         filter.apply {
             hint = "Find in Your Library"
             setHintTextColor(Ui.MUTED)
-            setTextColor(Color.WHITE)
+            setTextColor(Ui.TEXT)
             setSingleLine()
             visibility = GONE
             background = roundRect(Ui.RAISED, c.dp(6))
@@ -846,7 +847,7 @@ class LibraryPage(context: Context, host: SongHost, private val onContext: (Play
         show()
     }
 
-    private fun chip(label: String, selected: Boolean, action: () -> Unit) = c.label(14f, if (selected) Color.BLACK else Color.WHITE, bold = true).apply {
+    private fun chip(label: String, selected: Boolean, action: () -> Unit) = c.label(14f, if (selected) Ui.CHROME else Ui.TEXT, bold = true).apply {
         text = label
         background = roundRect(if (selected) Ui.GREEN else Ui.SURFACE, c.dp(18))
         setPadding(c.dp(16), c.dp(8), c.dp(16), c.dp(8))
@@ -944,22 +945,22 @@ class LibraryPage(context: Context, host: SongHost, private val onContext: (Play
         val cover = cover(if (openLiked) emptyList() else open?.coverUrls() ?: songs.take(4).map(Song::cover), openLiked, 190, 6)
         val top = FrameLayout(c).apply {
             addView(cover, LayoutParams(c.dp(190), c.dp(190), Gravity.CENTER_HORIZONTAL or Gravity.TOP).apply { topMargin = c.dp(56) })
-            addView(c.icon(R.drawable.ic_arrow_back, Color.WHITE, 44, 10).apply { setOnClickListener { back() } }, LayoutParams(c.dp(44), c.dp(44), Gravity.TOP or Gravity.START).apply { setMargins(c.dp(8), c.dp(8), 0, 0) })
+            addView(c.icon(R.drawable.ic_arrow_back, Ui.TEXT, 44, 10).apply { setOnClickListener { back() } }, LayoutParams(c.dp(44), c.dp(44), Gravity.TOP or Gravity.START).apply { setMargins(c.dp(8), c.dp(8), 0, 0) })
         }
         header.addView(top, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, c.dp(270)))
-        header.addView(c.label(24f, Color.WHITE, bold = true, lines = 2).apply { text = name; setPadding(c.dp(16), c.dp(8), c.dp(16), 0) })
+        header.addView(c.label(24f, Ui.TEXT, bold = true, lines = 2).apply { text = name; setPadding(c.dp(16), c.dp(8), c.dp(16), 0) })
         val owner = LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(c.dp(16), c.dp(8), c.dp(16), 0)
-            addView(c.label(13f, Color.WHITE, bold = true).apply { text = Account.name.ifEmpty { "You" } })
+            addView(c.label(13f, Ui.TEXT, bold = true).apply { text = Account.name.ifEmpty { "You" } })
         }
         header.addView(owner)
         val minutes = songs.sumOf { it.seconds } / 60
         header.addView(c.label(13f, Ui.MUTED).apply { text = "${songs.size} songs" + if (minutes > 0) " • ${minutes / 60}h ${minutes % 60}m".replace("0h ", "") else ""; setPadding(c.dp(16), c.dp(4), c.dp(16), c.dp(4)) })
-        val shuffleIcon = c.icon(R.drawable.ic_shuffle, Color.WHITE, 44, 10)
+        val shuffleIcon = c.icon(R.drawable.ic_shuffle, Ui.TEXT, 44, 10)
         val playButton = ImageView(c).apply {
             setImageResource(R.drawable.ic_play)
-            setColorFilter(Color.BLACK)
+            setColorFilter(Ui.CHROME)
             setPadding(c.dp(14), c.dp(14), c.dp(14), c.dp(14))
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Ui.GREEN) }
             isClickable = true
@@ -979,7 +980,7 @@ class LibraryPage(context: Context, host: SongHost, private val onContext: (Play
         val actions = LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(c.dp(8), c.dp(8), c.dp(16), c.dp(8))
-            addView(c.icon(R.drawable.ic_more, 0xCCFFFFFF.toInt(), 44, 10).apply { setOnClickListener { playlistMenu(it, name) } })
+            addView(c.icon(R.drawable.ic_more, Skins.overlay(0xCC), 44, 10).apply { setOnClickListener { playlistMenu(it, name) } })
             addView(View(c), LinearLayout.LayoutParams(0, 1, 1f))
             addView(shuffleIcon)
             addView(playButton, LinearLayout.LayoutParams(c.dp(56), c.dp(56)))
@@ -988,7 +989,7 @@ class LibraryPage(context: Context, host: SongHost, private val onContext: (Play
         fun paint(tint: Int) {
             header.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(tint, Ui.BG))
         }
-        paint(if (openLiked) 0xFF3B2E8A.toInt() else 0xFF2A2A2A.toInt())
+        paint(if (openLiked) 0xFF3B2E8A.toInt() else Ui.RAISED)
         // The page takes the cover's colour at the top and fades to the app's black.
         if (!openLiked && songs.isNotEmpty()) Images.load(ImageView(c), songs.first().cover, c.dp(40)) { bitmap -> paint(deepTone(Images.average(bitmap))) }
         val old = detailHeader
@@ -1132,7 +1133,7 @@ class LibraryPage(context: Context, host: SongHost, private val onContext: (Play
         when {
             liked -> {
                 box.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF450AF5.toInt(), 0xFF8E8EE5.toInt())).apply { cornerRadius = c.dp(radius).toFloat() }
-                box.addView(ImageView(c).apply { setImageResource(R.drawable.ic_heart); setColorFilter(Color.WHITE) }, FrameLayout.LayoutParams(c.dp(size / 2), c.dp(size / 2), Gravity.CENTER))
+                box.addView(ImageView(c).apply { setImageResource(R.drawable.ic_heart); setColorFilter(Ui.TEXT) }, FrameLayout.LayoutParams(c.dp(size / 2), c.dp(size / 2), Gravity.CENTER))
             }
             urls.size >= 4 -> {
                 val half = c.dp(size) / 2
@@ -1173,7 +1174,7 @@ class LibraryPage(context: Context, host: SongHost, private val onContext: (Play
                 addView(
                     LinearLayout(c).apply {
                         orientation = LinearLayout.VERTICAL
-                        addView(c.label(16f, if (row.liked) Color.WHITE else Color.WHITE, bold = false).apply { text = row.title })
+                        addView(c.label(16f, if (row.liked) Ui.TEXT else Ui.TEXT, bold = false).apply { text = row.title })
                         addView(LinearLayout(c).apply {
                             gravity = Gravity.CENTER_VERTICAL
                             setPadding(0, c.dp(2), 0, 0)
@@ -1206,7 +1207,7 @@ class LibraryPage(context: Context, host: SongHost, private val onContext: (Play
             return LinearLayout(c).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(art, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0).apply { }.also { it.height = ((c.resources.displayMetrics.widthPixels - c.dp(40)) / 3) })
-                addView(c.label(13f, Color.WHITE, bold = true, lines = 2).apply { text = row.title; setPadding(0, c.dp(6), 0, 0); if (row.round) gravity = Gravity.CENTER_HORIZONTAL })
+                addView(c.label(13f, Ui.TEXT, bold = true, lines = 2).apply { text = row.title; setPadding(0, c.dp(6), 0, 0); if (row.round) gravity = Gravity.CENTER_HORIZONTAL })
                 addView(c.label(12f, Ui.MUTED).apply { text = row.subtitle.substringBefore(" \u2022 "); if (row.round) gravity = Gravity.CENTER_HORIZONTAL })
                 setOnClickListener {
                     when {

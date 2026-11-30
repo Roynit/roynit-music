@@ -35,6 +35,29 @@ pub struct Snapshot {
     #[serde(default)]
     pub dislikes: Vec<String>,
     pub history: Vec<PlayEvent>,
+    /// The skin picked in Settings → Custom, so every device signed in to the account looks the same.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prefs: Option<Prefs>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Prefs {
+    pub skin: String,
+    pub effects: bool,
+    /// When the skin was picked (seconds); the newest choice wins on every device.
+    pub at: i64,
+}
+
+impl Prefs {
+    fn of(library: &Library) -> Option<Self> {
+        let at = library.settings.get("skin_at").and_then(|v| v.as_i64()).filter(|at| *at > 0)?;
+        let appearance = library.settings.get("appearance")?;
+        Some(Self {
+            skin: appearance["skin"].as_str().unwrap_or("original").to_owned(),
+            effects: appearance["effects"].as_bool().unwrap_or(true),
+            at,
+        })
+    }
 }
 
 impl Snapshot {
@@ -122,6 +145,7 @@ impl Snapshot {
             dislikes: library.dislikes.clone(),
             playlists: library.playlists.clone(),
             history: history.into_iter().rev().collect(),
+            prefs: Prefs::of(library),
             ..Self::default()
         };
         for id in snapshot
@@ -170,6 +194,14 @@ impl Snapshot {
             .retain(|id, track| id == &track.id && Self::online(track));
         self.retain_references();
         let synced = Base::of(&self);
+        // A skin picked later on another device replaces this one.
+        if let Some(prefs) = self.prefs.take().filter(|p| p.at > Prefs::of(library).map_or(0, |mine| mine.at) && !p.skin.is_empty()) {
+            let mut appearance = library.settings.get("appearance").cloned().unwrap_or_else(|| serde_json::json!({}));
+            appearance["skin"] = serde_json::json!(prefs.skin);
+            appearance["effects"] = serde_json::json!(prefs.effects);
+            library.settings.insert("appearance".into(), appearance);
+            library.settings.insert("skin_at".into(), serde_json::json!(prefs.at));
+        }
         let base: Option<Base> = library
             .settings
             .get(BASE_KEY)

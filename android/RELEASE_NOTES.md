@@ -1,4 +1,5 @@
 # Roy Music for Android
 
-- A notification tells you when a new version is out, and the app checks while it stays open instead of only at launch.
-- Photos you send show in the chat at once and the chat scrolls down to them. Uploads are smaller and faster.
+- New Custom page (tap your picture, then Custom): 21 skins that recolour the whole app without moving anything, from Dark and Light to Sakura, Aurora, Ocean and bright Pop colours.
+- Many skins come with a moving background: falling leaves, snow and petals, fish, shooting stars, aurora and smoke. It can be switched off.
+- The skin you pick follows your account to the PC app and back.

@@ -21,6 +21,7 @@ object Sync {
     private var again = false
     private val push = Runnable { run() }
     private var prefs: android.content.SharedPreferences? = null
+    private var context: android.content.Context? = null
 
     /** Whether the library keeps itself in step by itself; on unless the listener turned it off. */
     // shortcut: always on, there is no switch any more; add one back only if listeners ask to stop syncing.
@@ -48,6 +49,7 @@ object Sync {
         val f = File(context.applicationContext.filesDir, "cloud.json")
         store = f
         prefs = context.applicationContext.getSharedPreferences("roy_sync", Context.MODE_PRIVATE)
+        this.context = context.applicationContext
         runCatching {
             val saved = JSONObject(f.readText())
             revision = saved.optInt("revision")
@@ -131,7 +133,15 @@ object Sync {
         if (snapshot != null) {
             val base = cloud
             cloud = snapshot
-            main.post { Library.mergeCloud(snapshot, base) }
+            main.post {
+                Library.mergeCloud(snapshot, base)
+                val p = snapshot.optJSONObject("prefs")
+                val c = context
+                if (p != null && c != null && p.optLong("at") > Skins.savedAt(c) && p.optString("skin").isNotEmpty()) {
+                    Skins.adopt(c, p.optString("skin"), p.optBoolean("effects", true), p.optLong("at"))
+                    Skins.changed?.invoke()
+                }
+            }
             save()
         }
         return null
@@ -233,6 +243,9 @@ object Sync {
         }
         Library.events.filter { syncable(it.song) }.forEach { history.put(JSONObject().put("track_id", add(it.song)).put("started_at", it.at)) }
 
-        return JSONObject().put("tracks", tracks).put("playlists", playlists).put("favorites", favorites).put("dislikes", dislikes).put("history", history)
+        val snapshot = JSONObject().put("tracks", tracks).put("playlists", playlists).put("favorites", favorites).put("dislikes", dislikes).put("history", history)
+        // The skin picked in Custom travels with the library; the newest pick wins on every device.
+        context?.let { c -> Skins.savedAt(c).takeIf { it > 0 }?.let { at -> snapshot.put("prefs", JSONObject().put("skin", Skins.current.id).put("effects", Skins.effects).put("at", at)) } }
+        return snapshot
     }
 }

@@ -99,6 +99,14 @@ class MainActivity : Activity(), SongHost {
         Notifier.start(this)
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         setContentView(build())
+        Skins.changed = { recreate() }
+        // The system bars take the skin's colour, with dark icons on light skins.
+        window.statusBarColor = Skins.current.chrome
+        window.navigationBarColor = Skins.current.chrome
+        if (Build.VERSION.SDK_INT >= 30) {
+            val light = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            window.insetsController?.setSystemBarsAppearance(if (Ui.LIGHT) light else 0, light)
+        }
         openTabFromIntent()
         Library.onChange = {
             pages.forEach(Page::libraryChanged)
@@ -156,6 +164,13 @@ class MainActivity : Activity(), SongHost {
 
     private fun build(): View {
         val root = FrameLayout(this).apply { setBackgroundColor(Ui.BG) }
+        // A skin with a moving background draws it behind everything; the pages let a little of it through.
+        if (Skins.seeThrough) {
+            root.background = null
+            backdrop = SkinBackdrop(this)
+            root.addView(backdrop, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+
         home = HomePage(this, this)
         search = SearchPage(this, this)
         library = LibraryPage(this, this) { contextPlaylist = it }
@@ -235,7 +250,7 @@ class MainActivity : Activity(), SongHost {
 
     /** A slim bar that appears when a newer version is published; tapping it downloads, checks and installs. */
     private fun updateBanner(): View {
-        val bar = label(13f, Color.BLACK, bold = true).apply {
+        val bar = label(13f, Ui.CHROME, bold = true).apply {
             gravity = Gravity.CENTER
             background = roundRect(Ui.GREEN, 0)
             setPadding(dp(12), dp(9), dp(12), dp(9))
@@ -250,7 +265,7 @@ class MainActivity : Activity(), SongHost {
 
     private fun buildNav(): View {
         val bar = LinearLayout(this).apply {
-            setBackgroundColor(Ui.BG)
+            setBackgroundColor(if (Skins.seeThrough) (Ui.BG and 0xFFFFFF) or (0xD0 shl 24) else Ui.BG)
             setPadding(0, dp(8), 0, dp(6))
         }
         listOf(Triple("Home", R.drawable.ic_home_outline, 0), Triple("Search", R.drawable.ic_search_thin, 1), Triple("Your Library", R.drawable.ic_library_outline, 2), Triple("Friends", R.drawable.ic_people_outline, 3)).forEach { (name, res, index) ->
@@ -281,7 +296,7 @@ class MainActivity : Activity(), SongHost {
     private fun select(index: Int, animate: Boolean = true) {
         if (index == 1 && selected == 1) search.focusField()
         navItems.forEachIndexed { i, (image, text) ->
-            val color = if (i == index) Color.WHITE else Ui.MUTED
+            val color = if (i == index) Ui.TEXT else Ui.MUTED
             image.setImageResource(if (i == index) navActive[i] else navIdle[i])
             image.setColorFilter(color)
             text.setTextColor(color)
@@ -317,14 +332,15 @@ class MainActivity : Activity(), SongHost {
     }
 
     private lateinit var miniFill: View
+    private var backdrop: SkinBackdrop? = null
     private lateinit var miniTrack: FrameLayout
 
     /** The player bar above the tabs: a rounded card tinted with the cover's colour, as on Spotify. */
     private fun buildMini(): LinearLayout {
-        miniFill = View(this).apply { setBackgroundColor(Color.WHITE) }
+        miniFill = View(this).apply { setBackgroundColor(Ui.TEXT) }
         miniProgress = miniFill
         miniTrack = FrameLayout(this).apply {
-            background = roundRect(0x55FFFFFF, dp(2))
+            background = roundRect(Skins.overlay(0x55), dp(2))
             addView(miniFill, FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT))
             clipRounded(dp(2))
         }
@@ -333,10 +349,10 @@ class MainActivity : Activity(), SongHost {
             background = roundRect(Ui.RAISED, dp(4))
             clipRounded(dp(4))
         }
-        miniTitle = label(14f, Color.WHITE, bold = true)
-        miniArtist = label(13f, 0xCCFFFFFF.toInt()).apply { setPadding(0, dp(1), 0, 0) }
-        miniHeart = icon(R.drawable.ic_heart_outline, Color.WHITE, 40, 9).apply { setOnClickListener { Playback.song?.let(Library::toggleFavorite) } }
-        miniPlay = icon(R.drawable.ic_play, Color.WHITE, 44, 8).apply { setOnClickListener { Playback.toggle() } }
+        miniTitle = label(14f, Ui.TEXT, bold = true)
+        miniArtist = label(13f, Skins.overlay(0xCC)).apply { setPadding(0, dp(1), 0, 0) }
+        miniHeart = icon(R.drawable.ic_heart_outline, Ui.TEXT, 40, 9).apply { setOnClickListener { Playback.song?.let(Library::toggleFavorite) } }
+        miniPlay = icon(R.drawable.ic_play, Ui.TEXT, 44, 8).apply { setOnClickListener { Playback.toggle() } }
         val row = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8), dp(8), dp(4), dp(6))
@@ -357,7 +373,7 @@ class MainActivity : Activity(), SongHost {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
-            background = roundRect(0xFF3A3A3A.toInt(), dp(8))
+            background = roundRect(Skins.shade(0x3A), dp(8))
             addView(row)
             addView(miniTrack, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(2)).apply { setMargins(dp(8), 0, dp(8), dp(6)) })
         }
@@ -367,8 +383,14 @@ class MainActivity : Activity(), SongHost {
     private fun deep(color: Int): Int {
         val hsv = FloatArray(3)
         Color.colorToHSV(color, hsv)
-        hsv[1] = (hsv[1] * 1.15f).coerceAtMost(1f)
-        hsv[2] = (hsv[2] * 0.6f).coerceIn(0.18f, 0.5f)
+        if (Ui.LIGHT) {
+            // Light skins keep dark text, so the cover's colour becomes a pale tint instead of a deep one.
+            hsv[1] = (hsv[1] * 0.35f).coerceAtMost(0.35f)
+            hsv[2] = 0.93f
+        } else {
+            hsv[1] = (hsv[1] * 1.15f).coerceAtMost(1f)
+            hsv[2] = (hsv[2] * 0.6f).coerceIn(0.18f, 0.5f)
+        }
         return Color.HSVToColor(hsv)
     }
 
@@ -386,11 +408,19 @@ class MainActivity : Activity(), SongHost {
         if (mini.visibility != View.VISIBLE) mini.visibility = View.VISIBLE
         miniTitle.text = song.title
         miniArtist.text = song.artist
-        if (miniCover.tag != song.cover) Images.load(miniCover, song.cover, dp(44)) { bitmap -> mini.background = roundRect(deep(Images.average(bitmap)), dp(8)) }
+        if (miniCover.tag != song.cover) Images.load(miniCover, song.cover, dp(44)) { bitmap ->
+            val average = Images.average(bitmap)
+            mini.background = roundRect(deep(average), dp(8))
+            // "Album colors" paints the whole background in the cover's colour.
+            if (Skins.current.effect == Skins.Effect.COVER) {
+                SkinBackdrop.coverTint = deep(average)
+                backdrop?.invalidate()
+            }
+        }
         miniPlay.setImageResource(if (controller.isPlaying || controller.playbackState == Player.STATE_BUFFERING && controller.playWhenReady) R.drawable.ic_pause else R.drawable.ic_play)
         val liked = Library.isFavorite(song.id)
         miniHeart.setImageResource(if (liked) R.drawable.ic_heart else R.drawable.ic_heart_outline)
-        miniHeart.setColorFilter(if (liked) Ui.GREEN else Color.WHITE)
+        miniHeart.setColorFilter(if (liked) Ui.GREEN else Ui.TEXT)
         progress()
     }
 
@@ -468,9 +498,9 @@ class MainActivity : Activity(), SongHost {
     override fun menu(anchor: View, song: Song) {
         val liked = Library.isFavorite(song.id)
         val options = ArrayList<Sheet.Option>()
-        options += Sheet.Option(if (liked) "Remove from liked songs" else "Add to liked songs", if (liked) R.drawable.ic_heart else R.drawable.ic_heart_outline, if (liked) Ui.GREEN else Color.WHITE) { Library.toggleFavorite(song) }
+        options += Sheet.Option(if (liked) "Remove from liked songs" else "Add to liked songs", if (liked) R.drawable.ic_heart else R.drawable.ic_heart_outline, if (liked) Ui.GREEN else Ui.TEXT) { Library.toggleFavorite(song) }
         val rejected = Library.isDisliked(song.id)
-        options += Sheet.Option(if (rejected) "Remove dislike" else "Dislike (do not suggest)", R.drawable.ic_dislike, if (rejected) 0xFFFF6B6B.toInt() else Color.WHITE) {
+        options += Sheet.Option(if (rejected) "Remove dislike" else "Dislike (do not suggest)", R.drawable.ic_dislike, if (rejected) 0xFFFF6B6B.toInt() else Ui.TEXT) {
             say(if (Playback.dislike(song)) "Got it. We will not suggest this song again" else "Dislike removed")
         }
         options += Sheet.Option("Add to playlist", R.drawable.ic_add) { pickPlaylist(song) }

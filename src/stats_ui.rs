@@ -1,5 +1,5 @@
 //! "Listening stats": what the history says, the same numbers as the phone app's stats sheet.
-use super::{App, MUTED, Weight};
+use super::{App, Weight};
 use eframe::egui::{self, RichText};
 use std::collections::HashMap;
 
@@ -34,10 +34,10 @@ impl App {
         let close = Self::dialog(ctx, top, "stats", true, |ui| {
             ui.set_width(440.);
             ui.label(RichText::new("Listening stats").size(24.).bold());
-            ui.label(RichText::new("From what you have played").color(MUTED));
+            ui.label(RichText::new("From what you have played").color(crate::skins::muted()));
             ui.add_space(14.);
             for (label, value) in &rows {
-                ui.label(RichText::new(label).small().bold().color(MUTED));
+                ui.label(RichText::new(label).small().bold().color(crate::skins::muted()));
                 ui.label(RichText::new(value).size(17.));
                 ui.add_space(8.);
             }

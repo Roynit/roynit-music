@@ -276,3 +276,19 @@ fn youtube_import_reads_the_playlist_not_a_mix() {
     assert_eq!(collection_target("https://music.youtube.com/watch?v=a&list=RDAMPLPLx123", 1000).0, "https://music.youtube.com/playlist?list=PLx123");
     assert_eq!(collection_target("https://open.spotify.com/playlist/x", 1000).0, "https://open.spotify.com/playlist/x");
 }
+
+#[test]
+fn account_merge_takes_the_newest_skin() {
+    use riff_core::{account_music::{Prefs, Snapshot}, model::Library};
+    let mut library = Library::default();
+    library.settings.insert("appearance".into(), json!({"skin":"aurora","effects":true}));
+    library.settings.insert("skin_at".into(), json!(100));
+    assert_eq!(Snapshot::from_library(&library).prefs.unwrap().skin, "aurora");
+    let older = Snapshot { prefs: Some(Prefs { skin: "light".into(), effects: false, at: 50 }), ..Default::default() };
+    older.merge_into(&mut library);
+    assert_eq!(library.settings["appearance"]["skin"], "aurora");
+    let newer = Snapshot { prefs: Some(Prefs { skin: "sakura".into(), effects: false, at: 200 }), ..Default::default() };
+    newer.merge_into(&mut library);
+    assert_eq!(library.settings["appearance"]["skin"], "sakura");
+    assert_eq!(library.settings["appearance"]["effects"], false);
+}
