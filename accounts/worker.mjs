@@ -580,13 +580,19 @@ async function socialSnapshot(env, user) {
     + "LEFT JOIN presence p ON p.user_id=u.id WHERE f.low=?1 OR f.high=?1 ORDER BY f.created_at DESC"
   ).bind(user.id).all();
   const unread = Object.create(null);
-  const counts = await env.DB.prepare("SELECT sender,COUNT(*) AS n FROM messages WHERE (low=?1 OR high=?1) AND sender!=?1 AND read=0 GROUP BY sender").bind(user.id).all();
-  for (const row of counts.results) unread[row.sender] = row.n;
-  // The newest unread message of each sender, so a notification can show what was said.
+  // Unread messages to me, from both sides of each chat. Each half uses its own small unread-only index
+  // (migration 0018), so this reads only the unread rows; an OR across low/high would read the whole table.
+  // The newest one per sender comes along, so a notification can show what was said.
+  const pending = await env.DB.prepare(
+    "SELECT sender,COUNT(*) AS n,MAX(id) AS newest FROM (SELECT id,sender FROM messages WHERE low=?1 AND read=0 AND sender!=?1 "
+    + "UNION ALL SELECT id,sender FROM messages WHERE high=?1 AND read=0 AND sender!=?1) GROUP BY sender"
+  ).bind(user.id).all();
+  for (const row of pending.results) unread[row.sender] = row.n;
   const latest = Object.create(null);
-  if (counts.results.length) {
-    const fresh = await env.DB.prepare("SELECT sender,body FROM messages WHERE (low=?1 OR high=?1) AND sender!=?1 AND read=0 ORDER BY id DESC LIMIT 60").bind(user.id).all();
-    for (const row of fresh.results) if (!(row.sender in latest)) latest[row.sender] = row.body.slice(0, 140);
+  if (pending.results.length) {
+    const ids = pending.results.map((row) => row.newest);
+    const fresh = await env.DB.prepare(`SELECT sender,body FROM messages WHERE id IN (${ids.map(() => "?").join(",")})`).bind(...ids).all();
+    for (const row of fresh.results) latest[row.sender] = row.body.slice(0, 140);
   }
   const out = {now:stamp, friends:[], incoming:[], outgoing:[], unread, latest};
   for (const row of results) {
@@ -695,12 +701,15 @@ async function socialRoute(request, env, user, path, url) {
     // People you may know: friends of your friends you have no request with yet, most shared friends first.
     await rate(env, request, "suggest", 60, user.id);
     const {results} = await env.DB.prepare(
-      "WITH mine AS (SELECT CASE WHEN low=?1 THEN high ELSE low END AS id FROM friendships WHERE (low=?1 OR high=?1) AND status='accepted'), "
-      + "related AS (SELECT CASE WHEN low=?1 THEN high ELSE low END AS id FROM friendships WHERE low=?1 OR high=?1) "
+      // Friends of friends, walked through the friendship keys from each side (low is the primary key, high has its own
+      // index), so only the rows around you and your friends are read instead of every friendship.
+      "WITH mine AS (SELECT high AS id FROM friendships WHERE low=?1 AND status='accepted' UNION ALL SELECT low FROM friendships WHERE high=?1 AND status='accepted'), "
+      + "related AS (SELECT high AS id FROM friendships WHERE low=?1 UNION ALL SELECT low FROM friendships WHERE high=?1), "
+      + "fof AS (SELECT f.high AS id FROM mine JOIN friendships f ON f.low=mine.id AND f.status='accepted' "
+      + "UNION ALL SELECT f.low FROM mine JOIN friendships f ON f.high=mine.id AND f.status='accepted') "
       + "SELECT u.id,u.username,u.display_name,u.bio,u.equipped,u.avatar_set,u.avatar_version,u.banner_set,u.banner_version,COUNT(*) AS mutual "
-      + "FROM friendships f JOIN users u ON u.id=CASE WHEN f.low IN (SELECT id FROM mine) THEN f.high ELSE f.low END "
-      + "WHERE f.status='accepted' AND (f.low IN (SELECT id FROM mine) OR f.high IN (SELECT id FROM mine)) "
-      + "AND u.id!=?1 AND u.id NOT IN (SELECT id FROM related) GROUP BY u.id ORDER BY mutual DESC,u.display_name LIMIT 12"
+      + "FROM fof JOIN users u ON u.id=fof.id WHERE fof.id!=?1 AND fof.id NOT IN (SELECT id FROM related) "
+      + "GROUP BY u.id ORDER BY mutual DESC,u.display_name LIMIT 12"
     ).bind(user.id).all();
     return reply({suggestions:results.map((row) => ({...person(row), mutual:row.mutual}))});
   }
@@ -740,7 +749,11 @@ async function socialRoute(request, env, user, path, url) {
   // Long poll for the phone's background service: answers the moment a friend's message newer than `after` exists, or after ~16 s.
   if (path === "/inbox/wait" && request.method === "GET") {
     const after = Number(new URL(request.url).searchParams.get("after"));
-    const newest = async () => (await env.DB.prepare("SELECT COALESCE(MAX(id),0) AS id FROM messages WHERE (low=?1 OR high=?1) AND sender!=?1").bind(user.id).first()).id;
+    // The newest message to me from each side of my chats, each found from the end of its own index (migration 0018).
+    const newest = async () => (await env.DB.prepare(
+      "SELECT COALESCE(MAX(id),0) AS id FROM (SELECT id FROM (SELECT id FROM messages WHERE low=?1 AND sender!=?1 ORDER BY id DESC LIMIT 1) "
+      + "UNION ALL SELECT id FROM (SELECT id FROM messages WHERE high=?1 AND sender!=?1 ORDER BY id DESC LIMIT 1))"
+    ).bind(user.id).first()).id;
     let id = await newest();
     for (let waited = 0; after >= 0 && id <= after && waited < 16_000; waited += 2_000) {
       await new Promise((resolve) => setTimeout(resolve, 2_000));
@@ -763,8 +776,9 @@ async function socialRoute(request, env, user, path, url) {
       }
       // Reactions on the latest messages come with every poll, since a reaction changes without a new message.
       const found = await env.DB.prepare(
+        // Starts from the reactions table's own message_id order, so only recent reactions are read, not all of them.
         "SELECT x.message_id,x.user_id,x.emoji FROM message_reactions x JOIN messages m ON m.id=x.message_id "
-        + "WHERE m.low=?1 AND m.high=?2 AND m.id>(SELECT COALESCE(MAX(id),0)-60 FROM messages WHERE low=?1 AND high=?2)"
+        + "WHERE x.message_id>(SELECT COALESCE(MAX(id),0)-60 FROM messages WHERE low=?1 AND high=?2) AND m.low=?1 AND m.high=?2"
       ).bind(low, high).all();
       const reactions = Object.create(null);
       for (const x of found.results) (reactions[x.message_id] ||= []).push({emoji:x.emoji, mine:x.user_id === user.id});

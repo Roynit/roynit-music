@@ -57,7 +57,7 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
     private val poll = object : Runnable {
         override fun run() {
             if (shown && Account.signedIn) {
-                if (mode == Mode.Friends) loadFriends()
+                if (mode == Mode.Friends) loadFriends(fresh = false)
             }
             ui.postDelayed(this, 20_000)
         }
@@ -290,12 +290,18 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
 
     // ---- friends ----
 
-    private fun loadFriends() {
+    private var suggestedAt = 0L
+
+    /** [fresh]: the tab was just opened or something changed, so suggestions are asked for again too. */
+    private fun loadFriends(fresh: Boolean = true) {
         Rooms.load { if (mode == Mode.Friends && Account.signedIn) render() }
+        // Suggestions hardly change: the 20-second refresh asks for them only every 10 minutes.
+        val suggest = fresh || System.currentTimeMillis() - suggestedAt > 10 * 60_000
+        if (suggest) suggestedAt = System.currentTimeMillis()
         Thread {
             val reply = Account.call("GET", "/social")
-            val found = Account.call("GET", "/friends/suggestions").optJSONArray("suggestions")
-            val people = (0 until (found?.length() ?: 0)).map { found!!.getJSONObject(it) }
+            val found = if (suggest) Account.call("GET", "/friends/suggestions").optJSONArray("suggestions") else null
+            val people = if (suggest) (0 until (found?.length() ?: 0)).map { found!!.getJSONObject(it) } else suggestions
             ui.post {
                 suggestions = people
                 // Their pictures are ready before the list is drawn.
