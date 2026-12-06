@@ -216,6 +216,9 @@ fn karaoke_estimates_words_between_lines() {
             .all(|pair| pair[0].end == Some(pair[1].time))
     );
     assert!(words[2].end.unwrap() < 8.);
+    let long = lyrics::parse("[00:05.00]Go now, please
+[00:20.00]Next line");
+    assert!(lyrics::estimate_word_timings(&long[0], long.get(1), 30.)[2].end.unwrap() < 9.);
     let cjk = lyrics::parse("[00:01.00]日本語");
     assert_eq!(lyrics::estimate_word_timings(&cjk[0], None, 5.).len(), 3);
 }

@@ -253,6 +253,58 @@ test("friend suggestions: friends of friends, most shared first, never people yo
   assert.deepEqual((await request("/friends/suggestions", "GET", undefined, a.token)).suggestions, []);
 });
 
+test("lyric looks follow the account: newest change wins, bad ones are refused, the shop sells them", async () => {
+  const nonce = crypto.randomUUID().replaceAll("-", "").slice(0, 11);
+  const a = await request("/register", "POST", { email: "ly" + nonce + "@example.test", username: "ly_" + nonce, password: "local-" + crypto.randomUUID() });
+  assert.equal((await request("/me/lyrics", "GET", undefined, a.token)).styles, null);
+  const styles = { fx: "lfx_glitch:white", bg: "lbg_city:mono", songs: { "ytmusic:abc": { fx: "lfx_rise:gold", bg: "" } }, at: 100 };
+  assert.deepEqual((await request("/me/lyrics", "PUT", styles, a.token)).styles, styles);
+  // An older change from another device does not undo a newer one.
+  const old = (await request("/me/lyrics", "PUT", { ...styles, fx: "lfx_glow:pink", at: 50 }, a.token)).styles;
+  assert.equal(old.fx, "lfx_glitch:white");
+  assert.equal((await request("/me/lyrics", "PUT", { ...styles, fx: "", at: 101 }, a.token)).styles.fx, "");
+  await request("/me/lyrics", "PUT", { ...styles, fx: "<script>", at: 102 }, a.token, 400);
+  // The words' place on the listener's own picture: checked, kept when an older app sends none, cleared with null.
+  const spot = { x: 0.1, y: 0.6, width: 0.4, left: true, size: 1.2 };
+  assert.deepEqual((await request("/me/lyrics", "PUT", { ...styles, spot, at: 103 }, a.token)).styles.spot, spot);
+  assert.deepEqual((await request("/me/lyrics", "PUT", { ...styles, at: 104 }, a.token)).styles.spot, spot);
+  await request("/me/lyrics", "PUT", { ...styles, spot: { ...spot, size: 9 }, at: 105 }, a.token, 400);
+  assert.equal((await request("/me/lyrics", "PUT", { ...styles, spot: null, at: 106 }, a.token)).styles.spot, undefined);
+  // One song can have its own place; an older app that sends the song without one keeps it.
+  const songs = { "ytmusic:abc": { fx: "lfx_rise:gold", bg: "", spot } };
+  assert.deepEqual((await request("/me/lyrics", "PUT", { ...styles, songs, at: 107 }, a.token)).styles.songs["ytmusic:abc"].spot, spot);
+  assert.deepEqual((await request("/me/lyrics", "PUT", { ...styles, at: 108 }, a.token)).styles.songs["ytmusic:abc"].spot, spot);
+  assert.deepEqual((await request("/me/lyrics", "PUT", { ...styles, songs: { "ytmusic:x": { spot } }, at: 109 }, a.token)).styles.songs["ytmusic:x"], { fx: "", bg: "", spot });
+  await request("/me/lyrics", "PUT", { ...styles, at: "soon" }, a.token, 400);
+  const shop = await request("/shop", "GET", undefined, a.token);
+  assert.ok(shop.items.some((i) => i.id === "lfx_glitch" && i.kind === "lyric_fx" && i.price > 0));
+  assert.ok(shop.items.some((i) => i.id === "lbg_city" && i.kind === "lyric_bg"));
+  await request("/shop/buy", "POST", { item: "lfx_glitch", variant: "white" }, a.token, 409); // no Orbs yet
+});
+
+test("moving backgrounds come from the server; only an owner can download the clip", async () => {
+  const nonce = crypto.randomUUID().replaceAll("-", "").slice(0, 11);
+  const make = (tag) => request("/register", "POST", { email: tag + nonce + "@example.test", username: tag + "_" + nonce, password: "local-" + crypto.randomUUID() });
+  const [a, b] = [await make("sa"), await make("sb")];
+  const shop = await request("/shop", "GET", undefined, a.token);
+  const scene = shop.items.find((i) => i.id === "lbg_vid_evening");
+  assert.ok(scene && scene.kind === "lyric_bg" && scene.scene.width > 0 && scene.scene.spot && scene.scene.sha256.length === 64);
+  const get = (path, token) => fetch(base + path, { headers: token ? { authorization: "Bearer " + token } : {} });
+  assert.equal((await get("/scenes/lbg_vid_evening/video")).status, 401);
+  assert.equal((await get("/scenes/lbg_vid_evening/video", a.token)).status, 403);
+  assert.equal((await get("/scenes/lbg_vid_nothing/poster", a.token)).status, 404);
+  const poster = await get("/scenes/lbg_vid_evening/poster", a.token);
+  assert.equal(poster.status, 200);
+  assert.equal(poster.headers.get("content-type"), "image/jpeg");
+  await request("/shop/test-grant", "POST", { orbs: 5000 }, a.token);
+  await request("/shop/buy", "POST", { item: "lbg_vid_evening", variant: "default" }, a.token);
+  const clip = await get("/scenes/lbg_vid_evening/video", a.token);
+  assert.equal(clip.status, 200);
+  assert.equal((await clip.arrayBuffer()).byteLength, scene.scene.bytes);
+  // Buying is per account: another account on the same computer still cannot download it.
+  assert.equal((await get("/scenes/lbg_vid_evening/video", b.token)).status, 403);
+});
+
 test("dislikes sync with the library and stay out of a Blend", async () => {
   const nonce = crypto.randomUUID().replaceAll("-", "").slice(0, 11);
   const password = "local-" + crypto.randomUUID();

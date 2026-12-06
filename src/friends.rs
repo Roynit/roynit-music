@@ -159,6 +159,8 @@ enum Tag {
     Quests,
     ShopAct,
     React,
+    /// The lyric looks of the account (GET), or saving them (PUT).
+    Lyrics,
 }
 
 type Reply = Result<Value, String>;
@@ -180,6 +182,7 @@ pub struct Social {
     pub people: HashMap<String, Value>,
     /// The Orbs shop (balance, what you own and wear, prices) and today's quests, as the server last said.
     pub shop: Option<Value>,
+    shop_asked: Option<Instant>,
     pub quests: Option<Value>,
     pub shop_notice: Option<(String, bool)>,
     /// Set when a buy or equip answered, so the app can update what the account wears.
@@ -198,6 +201,9 @@ pub struct Social {
     pub invisible: bool,
     next_social: Instant,
     next_suggest: Instant,
+    next_lyrics: Instant,
+    /// The account's lyric looks as the server last sent them; the app takes them from here.
+    pub lyric_styles: Option<Value>,
     next_presence: Instant,
     next_chat: Instant,
     shared: Option<Playing>,
@@ -229,6 +235,7 @@ impl Social {
             unread: HashMap::new(),
             people: HashMap::new(),
             shop: None,
+            shop_asked: None,
             quests: None,
             shop_notice: None,
             equipped_changed: None,
@@ -243,6 +250,8 @@ impl Social {
             invisible: false,
             next_social: now,
             next_suggest: now,
+            next_lyrics: now,
+            lyric_styles: None,
             next_presence: now,
             next_chat: now,
             shared: None,
@@ -361,6 +370,19 @@ impl Social {
     /// Asks for what a friend loves most, so the app can blend it with your own music.
     pub fn fetch_taste(&mut self, id: &str, name: &str) {
         self.call(Tag::Taste(name.to_owned()), reqwest::Method::GET, format!("/friends/{id}/taste"), None);
+    }
+
+    /// Saves the lyric looks for the account, so the other devices pick them up.
+    pub fn put_lyrics(&mut self, styles: Value) {
+        self.call(Tag::Lyrics, reqwest::Method::PUT, "/me/lyrics".into(), Some(styles));
+    }
+
+    /// Asks for the shop once when nothing is known yet (again after a while if that failed).
+    pub fn want_shop(&mut self) {
+        if self.shop.is_none() && self.token.is_some() && self.shop_asked.is_none_or(|at| at.elapsed() > Duration::from_secs(30)) {
+            self.shop_asked = Some(Instant::now());
+            self.refresh_shop();
+        }
     }
 
     pub fn refresh_shop(&mut self) {
@@ -534,6 +556,10 @@ impl Social {
             self.next_social = now + Duration::from_secs(if watching { 4 } else { 20 });
             self.call(Tag::Social, reqwest::Method::GET, "/social".into(), None);
         }
+        if now >= self.next_lyrics && !busy(&self.calls, |t| matches!(t, Tag::Lyrics)) {
+            self.next_lyrics = now + Duration::from_secs(120);
+            self.call(Tag::Lyrics, reqwest::Method::GET, "/me/lyrics".into(), None);
+        }
         if now >= self.next_suggest && !busy(&self.calls, |t| matches!(t, Tag::Suggest)) {
             self.next_suggest = now + Duration::from_secs(90);
             self.call(Tag::Suggest, reqwest::Method::GET, "/friends/suggestions".into(), None);
@@ -611,6 +637,11 @@ impl Social {
                     self.server_now = snapshot.now;
                     self.snapshot_at = Instant::now();
                     self.loaded = true;
+                }
+            }
+            (Tag::Lyrics, Ok(data)) => {
+                if data["styles"].is_object() {
+                    self.lyric_styles = Some(data["styles"].clone());
                 }
             }
             (Tag::Suggest, Ok(data)) => {
@@ -725,6 +756,7 @@ impl Social {
             }
             (Tag::Taste(_), Err(error)) => self.notice = Some((error, true)),
             (Tag::Shop, Ok(data)) => {
+                super::video_bg::learn(&data["items"]);
                 self.equipped_changed = Some(data["equipped"].clone());
                 self.shop = Some(data);
             }
@@ -737,6 +769,7 @@ impl Social {
                     }
                     self.quests = Some(data);
                 } else {
+                    super::video_bg::learn(&data["items"]);
                     self.equipped_changed = Some(data["equipped"].clone());
                     self.shop = Some(data);
                 }
@@ -751,7 +784,7 @@ impl Social {
             }
             (Tag::Act(_), Err(error)) => self.notice = Some((error, true)),
             // A refresh that fails just waits for the next one.
-            (Tag::Social | Tag::Suggest | Tag::Chat(_) | Tag::Presence | Tag::React, _) => {}
+            (Tag::Social | Tag::Suggest | Tag::Chat(_) | Tag::Presence | Tag::React | Tag::Lyrics, _) => {}
         }
     }
 }

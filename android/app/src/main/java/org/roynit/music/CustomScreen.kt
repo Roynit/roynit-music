@@ -17,6 +17,8 @@ import android.widget.Switch
 
 /** Settings → Custom: every skin as a small preview to tap, and the moving background switch. */
 object CustomScreen {
+    const val PICK_LYRIC_PICTURE = 31
+
     fun show(activity: Activity) {
         val dialog = Dialog(activity, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
@@ -60,6 +62,24 @@ object CustomScreen {
             column.addView(grid)
         }
         column.addView(effects, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = c.dp(16) })
+        // The picture behind the lyrics when the look is "Your picture" (chosen, with the words' place, on the PC app).
+        column.addView(c.label(18f, Ui.TEXT, bold = true).apply { text = "Lyrics picture"; setPadding(c.dp(4), c.dp(18), 0, c.dp(4)) })
+        val has = LyricLook.pictureFile(c).length() > 0
+        column.addView(c.label(14f, Ui.MUTED, lines = 3).apply {
+            text = "Shown behind the lyrics when your lyrics background is \"Your picture\". The words go where you put them on the PC app."
+            setPadding(c.dp(4), 0, c.dp(4), c.dp(8))
+        })
+        column.addView(c.label(15f, Ui.TEXT, bold = true).apply {
+            text = if (has) "Change picture" else "Choose picture"
+            gravity = Gravity.CENTER
+            setPadding(c.dp(18), c.dp(10), c.dp(18), c.dp(10))
+            background = roundRect(Skins.overlay(0x22), c.dp(20))
+            setOnClickListener {
+                dialog.dismiss()
+                @Suppress("DEPRECATION")
+                activity.startActivityForResult(android.content.Intent(android.content.Intent.ACTION_GET_CONTENT).setType("image/*"), PICK_LYRIC_PICTURE)
+            }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val scroll = ScrollView(c).apply {
             setBackgroundColor(Skins.current.panel)
             addView(column)

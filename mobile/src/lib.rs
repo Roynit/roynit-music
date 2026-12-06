@@ -129,6 +129,7 @@ fn lyric_words(title: &str, artist: &str, seconds: f64, lines: &str) -> Result<V
     if let Ok(timed) = riff_core::lyrics::words_online(client()?, title, artist, seconds)
         && let Ok(timed) = serde_json::from_value::<Vec<riff_core::lyrics::Line>>(timed["lines"].clone())
     {
+        let timed = riff_core::lyrics::without_brackets(timed);
         riff_core::lyrics::merge_word_timings(&mut ours, &timed);
     }
     let snapshot = ours.clone();
@@ -143,7 +144,15 @@ fn lyric_words(title: &str, artist: &str, seconds: f64, lines: &str) -> Result<V
 /// Lyrics for a song, from the first provider that has them: `{"lines":[{time,text,..}],"text"?,"instrumental"?}`.
 /// `dir` is where found lyrics are kept so the next play needs no network.
 fn lyrics(title: &str, artist: &str, seconds: f64, dir: &str) -> Result<Value> {
-    riff_core::lyrics::fetch(client()?, std::path::Path::new(dir), title, artist, seconds, true)
+    let mut found = riff_core::lyrics::fetch(client()?, std::path::Path::new(dir), title, artist, seconds, true)?;
+    // Parts in brackets (backing vocals, ad-libs) are not shown; the saved copy keeps them.
+    if let Ok(lines) = serde_json::from_value::<Vec<riff_core::lyrics::Line>>(found["lines"].clone()) {
+        found["lines"] = json!(riff_core::lyrics::without_brackets(lines));
+    }
+    if let Some(text) = found["text"].as_str() {
+        found["text"] = json!(riff_core::lyrics::text_without_brackets(text));
+    }
+    Ok(found)
 }
 
 fn find_header(value: &Value) -> Option<&Value> {

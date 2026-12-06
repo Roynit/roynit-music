@@ -36,7 +36,7 @@ data class Song(
                 .setTitle(title)
                 .setArtist(artist)
                 .setArtworkUri(cover?.let(Uri::parse))
-                .setExtras(Bundle().apply { putLong("seconds", seconds); putString("platform", platform) })
+                .setExtras(Bundle().apply { putLong("seconds", seconds); putString("platform", platform); putString("key", key) })
                 .build(),
         )
         .build()
@@ -97,6 +97,7 @@ fun MediaItem.toSong() = Song(
     mediaMetadata.artist?.toString().orEmpty(),
     mediaMetadata.artworkUri?.toString(),
     mediaMetadata.extras?.getLong("seconds") ?: 0,
+    key = mediaMetadata.extras?.getString("key").orEmpty(),
     platform = mediaMetadata.extras?.getString("platform").orEmpty(),
 )
 

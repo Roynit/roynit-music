@@ -1,7 +1,7 @@
 import { scrypt, timingSafeEqual } from "node:crypto";
 import { Buffer } from "node:buffer";
 import { connect } from "cloudflare:sockets";
-import { credit, questState, claim, shopState, buy, equip, equippedOf } from "./shop.mjs";
+import { credit, questState, claim, shopState, buy, equip, equippedOf, SCENES } from "./shop.mjs";
 import { groupRoute } from "./groups.mjs";
 
 const encoder = new TextEncoder();
@@ -572,6 +572,35 @@ async function requireFriend(env, me, other) {
   const row = await friendship(env, me, other);
   if (row?.status !== "accepted") throw new HttpError(403, "You are not friends with that person.");
 }
+// Lyric looks as the app sends them, kept only when every part is well formed: "item:variant" names (or empty for
+// "the usual"), at most 2000 songs with their own look, and a time.
+// Where the words sit on the listener's own picture (fractions of the screen): absent or null is none, a bad one fails.
+function lyricSpot(p) {
+  if (p === undefined || p === null) return undefined;
+  const n = (v, lo, hi) => typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
+  if (typeof p !== "object" || !n(p.x, 0, 1) || !n(p.y, 0, 1) || !n(p.width, 0.15, 0.95) || typeof p.left !== "boolean" || !n(p.size, 0.5, 2)) return null;
+  return {x: p.x, y: p.y, width: p.width, left: p.left, size: p.size};
+}
+function lyricStyles(input) {
+  const look = (v) => v === undefined || v === "" ? "" : (typeof v === "string" && /^lfx_[a-z0-9_]{1,30}:[a-z0-9_]{1,20}$|^lbg_[a-z0-9_]{1,30}:[a-z0-9_]{1,20}$/.test(v) ? v : null);
+  if (!input || typeof input !== "object" || !Number.isSafeInteger(input.at) || input.at <= 0) return null;
+  const fx = look(input.fx), bg = look(input.bg);
+  if (fx === null || bg === null) return null;
+  const songs = {};
+  const given = input.songs && typeof input.songs === "object" ? Object.entries(input.songs) : [];
+  if (given.length > 2000) return null;
+  for (const [id, pick] of given) {
+    if (typeof id !== "string" || !id || id.length > 200 || !pick || typeof pick !== "object") return null;
+    const own = {fx: look(pick.fx), bg: look(pick.bg)};
+    const spot = lyricSpot(pick.spot);
+    if (own.fx === null || own.bg === null || spot === null) return null;
+    if (spot) own.spot = spot;
+    if (own.fx || own.bg || spot) songs[id] = own;
+  }
+  const spot = lyricSpot(input.spot);
+  if (spot === null) return null;
+  return {fx, bg, songs, at: input.at, ...(spot ? {spot} : {})};
+}
 async function socialSnapshot(env, user) {
   const stamp = now();
   const {results} = await env.DB.prepare(
@@ -640,6 +669,24 @@ async function socialRoute(request, env, user, path, url) {
     return reply(await shopState(env, user.id));
   }
   if (path === "/shop" && request.method === "GET") return reply(await shopState(env, user.id));
+  // A moving lyric background: its still for anyone signed in (shop tiles), its clip only for those who bought it.
+  const sceneFile = path.match(/^\/scenes\/(lbg_vid_[a-z0-9_]{1,30})\/(video|poster)$/);
+  if (sceneFile && request.method === "GET") {
+    const scene = SCENES.find((s) => s.id === sceneFile[1]);
+    if (!scene) throw new HttpError(404, "That background is not in the shop.");
+    const video = sceneFile[2] === "video";
+    if (video) {
+      await rate(env, request, "scene", 60, user.id);
+      const own = await env.DB.prepare("SELECT 1 AS x FROM inventory WHERE user_id=? AND item=?").bind(user.id, scene.id).first();
+      if (!own) throw new HttpError(403, "Buy this background first.");
+    }
+    const file = await env.MEDIA.get(`scenes/${scene.id}-${scene.sha256.slice(0, 12)}.${video ? "mp4" : "jpg"}`);
+    if (!file) throw new HttpError(404, "That file is missing.");
+    return new Response(file.body, { headers: {
+      "content-type": video ? "video/mp4" : "image/jpeg", "content-length": String(file.size), "cache-control": "private, max-age=31536000, immutable",
+      "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'",
+    }});
+  }
   if (path === "/shop/buy" && request.method === "POST") {
     await rate(env, request, "buy", 60, user.id);
     const body = await json(request);
@@ -649,6 +696,28 @@ async function socialRoute(request, env, user, path, url) {
     await rate(env, request, "equip", 120, user.id);
     const body = await json(request);
     return reply(await equip(env, user.id, str(body.kind), body.item === null ? null : str(body.item), str(body.variant), HttpError));
+  }
+  // The lyric looks of the account: an effect and background for every song, and songs with their own. Kept apart
+  // from the library snapshot so a device that does not know about them can never wipe them; the newest change wins.
+  if (path === "/me/lyrics" && (request.method === "GET" || request.method === "PUT")) {
+    if (request.method === "PUT") {
+      await rate(env, request, "lyrics", 240, user.id);
+      const input = await json(request, 128_000);
+      const styles = lyricStyles(input);
+      if (!styles) throw new HttpError(400, "Those lyric looks could not be read.");
+      // An app from before the picture position sends none: keep the ones saved (null clears one).
+      const old = await env.DB.prepare("SELECT data FROM lyric_styles WHERE user_id=?").bind(user.id).first();
+      const saved = old ? JSON.parse(old.data) : {};
+      if (input.spot === undefined && saved.spot) styles.spot = saved.spot;
+      for (const [id, pick] of Object.entries(styles.songs)) {
+        const sent = input.songs?.[id];
+        if (sent && typeof sent === "object" && !("spot" in sent) && saved.songs?.[id]?.spot) pick.spot = saved.songs[id].spot;
+      }
+      await env.DB.prepare("INSERT INTO lyric_styles(user_id,data,at) VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET data=excluded.data,at=excluded.at WHERE excluded.at>lyric_styles.at")
+        .bind(user.id, JSON.stringify(styles), styles.at).run();
+    }
+    const row = await env.DB.prepare("SELECT data FROM lyric_styles WHERE user_id=?").bind(user.id).first();
+    return reply({styles: row ? JSON.parse(row.data) : null});
   }
   if (path === "/friends/request" && request.method === "POST") {
     await rate(env, request, "friend", 20, user.id);

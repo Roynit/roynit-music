@@ -1,5 +1,16 @@
 // Daily listening quests and the Orbs shop. The Worker counts the listening itself, so a client cannot just claim time.
-import { SHOP } from "./shop_catalog.mjs";
+import { SHOP as ITEMS } from "./shop_catalog.mjs";
+import SCENES from "./scenes.json";
+import EFFECTS from "./effects.json";
+
+// Moving lyric backgrounds (scenes.json, scripts/add_scene.py) and lyric effects built on the apps' motions
+// (effects.json, scripts/add_effect.py) come from here, so a new one needs no app update.
+export { SCENES };
+const SHOP = [
+  ...ITEMS,
+  ...SCENES.map((s) => ({id: s.id, kind: "lyric_bg", price: s.price, variants: ["default"], scene: s})),
+  ...EFFECTS.map((e) => ({id: e.id, kind: "lyric_fx", price: e.price, variants: e.variants.map((v) => v[0]), effect: e})),
+];
 
 // Vietnam time (UTC+7): a day starts at 00:00 there.
 const DAY_OFFSET = 7 * 3600;
@@ -116,7 +127,7 @@ export async function shopState(env, userId) {
     env.DB.prepare("SELECT orbs,equipped FROM users WHERE id=?").bind(userId).first(),
     env.DB.prepare("SELECT item,variant FROM inventory WHERE user_id=? ORDER BY acquired_at").bind(userId).all(),
   ]);
-  return {orbs: me?.orbs || 0, equipped: equippedOf(me?.equipped), owned: owned.results, items: SHOP.map((i) => ({id: i.id, kind: i.kind, price: i.price, variants: i.variants}))};
+  return {orbs: me?.orbs || 0, equipped: equippedOf(me?.equipped), owned: owned.results, items: SHOP.map((i) => ({id: i.id, kind: i.kind, price: i.price, variants: i.variants, ...(i.scene ? {scene: i.scene} : {}), ...(i.effect ? {effect: i.effect} : {})}))};
 }
 
 export async function buy(env, userId, itemId, variant, at, HttpError) {

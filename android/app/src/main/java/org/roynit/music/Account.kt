@@ -58,6 +58,30 @@ object Account {
     fun call(method: String, path: String, body: JSONObject? = null): JSONObject =
         send(method, path, body?.let { b -> { out: java.io.OutputStream -> out.write(b.toString().toByteArray()) } }, "application/json")
 
+    /**
+     * Downloads [path] into [into] with the account's token, reporting the bytes so far. Returns null when done,
+     * else an error text. Call it from a worker thread.
+     */
+    fun download(path: String, into: java.io.File, progress: (Long) -> Unit): String? = try {
+        val http = URL(BASE + path).openConnection() as HttpURLConnection
+        http.connectTimeout = 10_000
+        http.readTimeout = 30_000
+        token?.let { http.setRequestProperty("Authorization", "Bearer $it") }
+        if (token == null) "Sign in first"
+        else if (http.responseCode !in 200..299) {
+            runCatching { JSONObject(http.errorStream.bufferedReader().readText()).optString("error") }.getOrNull()?.ifEmpty { null } ?: "Download failed (${http.responseCode})"
+        } else {
+            var got = 0L
+            http.inputStream.use { input -> into.outputStream().use { out ->
+                val buf = ByteArray(64 * 1024)
+                while (true) { val n = input.read(buf); if (n < 0) break; out.write(buf, 0, n); got += n; progress(got) }
+            } }
+            null
+        }
+    } catch (e: Exception) {
+        "Could not reach the server"
+    }
+
     /** Uploads a picture (profile picture or cover). */
     fun upload(path: String, bytes: ByteArray, type: String): JSONObject = send("PUT", path, { it.write(bytes) }, type)
 

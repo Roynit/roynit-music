@@ -1,6 +1,7 @@
 # Roy Music for Android
 
-- Groups, like Discord servers: find them in the Friends tab. Chat in text channels, and listen together in voice channels, in step with your friends on the phone or the PC.
-- The first one in a voice channel picks the music: search, play or queue songs, or a whole playlist. Others ask for songs and the host accepts them. When the queue runs out, similar songs keep playing.
-- Leaving brings back what you were playing. Joining on another device moves you there.
-- Shop: items bought in another colour now show as owned instead of with a price.
+- Lyrics style: the lyric effect (Glitch, Rise, Neon glow) and moving background you picked on the PC now show on the phone's lyrics page. Moving backgrounds fill the screen sideways.
+- Your own picture behind the lyrics: pick it in Custom, under Lyrics picture, and choose the Your picture background in the PC app.
+- New effects and backgrounds can appear without updating the app.
+- Lyrics keep better time: a line before an instrumental break no longer runs slow, and more songs have timed lyrics.
+- Parts in brackets (backing vocals) are no longer shown in the lyrics.

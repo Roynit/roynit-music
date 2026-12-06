@@ -1,0 +1,40 @@
+[
+ {
+  "id": "lbg_vid_evening",
+  "name": "Evening walk",
+  "note": "A sulky walk home in the evening sun",
+  "tier": "epic",
+  "price": 1200,
+  "width": 960,
+  "height": 640,
+  "bytes": 950650,
+  "sha256": "b6c24449c36ca516f084ee52242a7a790ff0b4b5e5d3f69c597c85fb5dc4451e",
+  "spot": {
+   "x": 0.05,
+   "y": 0.5,
+   "width": 0.46,
+   "left": true,
+   "size": 0.8
+  },
+  "focus_y": 0.25
+ },
+ {
+  "id": "lbg_vid_field",
+  "name": "Sunset field",
+  "note": "A little one in the wheat at sundown",
+  "tier": "epic",
+  "price": 1200,
+  "width": 960,
+  "height": 720,
+  "bytes": 1138877,
+  "sha256": "8e528ce818c14bc8cb8ed3a24a33b509bd4d3214b240001013f42b4271174f0a",
+  "spot": {
+   "x": 0.05,
+   "y": 0.58,
+   "width": 0.38,
+   "left": true,
+   "size": 0.75
+  },
+  "focus_y": 0.9
+ }
+]

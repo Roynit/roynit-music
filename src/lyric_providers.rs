@@ -16,6 +16,50 @@ fn matched(title: &str, artist: &str, t: &str, a: &str) -> bool {
             || normalized(a).contains(&artist)
             || artist.contains(&normalized(a)) && !a.is_empty())
 }
+/// Lower case, letters and digits only, Vietnamese accents taken off ("Sơn Tùng" and "Son Tung" match).
+fn folded(s: &str) -> String {
+    const FROM: &str = "àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ";
+    const TO: &str = "aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd";
+    normalized(s).chars().map(|c| FROM.chars().position(|f| f == c).and_then(|i| TO.chars().nth(i)).unwrap_or(c)).collect()
+}
+
+/// The timed lyrics of the lrclib search result that is this song: same title, the same lead artist, and (when the
+/// length is known) no more than 4 seconds longer or shorter; the closest length wins.
+fn pick_lrclib(results: &[Value], title: &str, lead: &str, duration: f64) -> Option<String> {
+    let (want_title, want_artist) = (folded(title), folded(lead));
+    results
+        .iter()
+        .filter(|r| r["syncedLyrics"].as_str().is_some_and(|s| !s.trim().is_empty()))
+        .filter(|r| {
+            let (t, a) = (folded(r["trackName"].as_str().unwrap_or("")), folded(r["artistName"].as_str().unwrap_or("")));
+            let title_ok = !t.is_empty() && (t == want_title || t.contains(&want_title) || want_title.contains(&t));
+            let artist_ok = want_artist.is_empty() || (!a.is_empty() && (a.contains(&want_artist) || want_artist.contains(&a)));
+            title_ok && artist_ok
+        })
+        .map(|r| ((r["duration"].as_f64().unwrap_or(0.) - duration).abs(), r))
+        .filter(|(off, r)| duration <= 0. || r["duration"].as_f64().unwrap_or(0.) <= 0. || *off <= 4.)
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .and_then(|(_, r)| r["syncedLyrics"].as_str().map(str::to_owned))
+}
+
+#[cfg(test)]
+mod lrclib_tests {
+    use super::*;
+
+    #[test]
+    fn the_search_picks_the_timed_upload_of_the_same_song() {
+        let results = serde_json::json!([
+            {"trackName": "Nắng Ấm Xa Dần", "artistName": "Sơn Tùng M-TP", "duration": 192.0, "syncedLyrics": "", "plainLyrics": "a"},
+            {"trackName": "Nắng Ấm Xa Dần (Remix)", "artistName": "Ai Khác", "duration": 192.0, "syncedLyrics": "[00:01.00]sai"},
+            {"trackName": "Nắng Ấm Xa Dần", "artistName": "Sơn Tùng M-TP", "duration": 230.0, "syncedLyrics": "[00:01.00]dài quá"},
+            {"trackName": "Nắng ấm xa dần", "artistName": "Son Tung M-TP, khác", "duration": 194.0, "syncedLyrics": "[00:01.00]đúng"}
+        ]);
+        let list = results.as_array().unwrap();
+        assert_eq!(pick_lrclib(list, "Nắng Ấm Xa Dần", "Sơn Tùng M-TP", 192.).as_deref(), Some("[00:01.00]đúng"));
+        assert_eq!(pick_lrclib(list, "Bài Khác", "Sơn Tùng M-TP", 192.), None);
+    }
+}
+
 fn get(client: &Client, url: &str, query: &[(&str, String)]) -> Result<Value> {
     crate::jobs::check_cancelled()?;
     let v = client
@@ -46,18 +90,25 @@ pub fn fetch(
             if duration.is_finite() && duration > 0. {
                 q.push(("duration", duration.round().to_string()));
             }
-            let v = get(client, "https://lrclib.net/api/get", &q)?;
-            if v["instrumental"] == true {
-                return Ok(json!({"source":"lrclib","instrumental":true,"text":"","lines":[]}));
+            // The exact match first; it can miss (another artist spelling, a few seconds off) or be untimed.
+            let exact = get(client, "https://lrclib.net/api/get", &q).ok();
+            if let Some(v) = &exact {
+                if v["instrumental"] == true {
+                    return Ok(json!({"source":"lrclib","instrumental":true,"text":"","lines":[]}));
+                }
+                if let Some(synced) = v["syncedLyrics"].as_str().filter(|s| !s.trim().is_empty()) {
+                    return result(source, synced);
+                }
             }
-            result(
-                source,
-                v["syncedLyrics"]
-                    .as_str()
-                    .filter(|s| !s.is_empty())
-                    .or(v["plainLyrics"].as_str())
-                    .unwrap_or(""),
-            )
+            // Then lrclib's search, for another upload of the same song that has timings.
+            let lead = artist.split([',', '&']).next().unwrap_or(artist).trim();
+            let found = get(client, "https://lrclib.net/api/search", &[("track_name", title.into()), ("artist_name", lead.into())])
+                .ok()
+                .and_then(|list| pick_lrclib(list.as_array()?, title, lead, duration));
+            if let Some(synced) = found {
+                return result(source, &synced);
+            }
+            result(source, exact.as_ref().and_then(|v| v["plainLyrics"].as_str()).unwrap_or(""))
         }
         "netease" => {
             let search = get(

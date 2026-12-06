@@ -11,6 +11,8 @@ mod skins;
 mod rooms;
 mod groups_ui;
 mod custom_ui;
+mod lyric_fx;
+mod video_bg;
 mod shop_assets;
 mod shop_ui;
 mod reorder_ui;
@@ -246,6 +248,18 @@ struct App {
     compact: bool,
     fullscreen: bool,
     fullscreen_lyrics: bool,
+    /// The lyric looks of the account: an effect and background for every song, and the songs that have their own.
+    lyric_styles: lyric_fx::Styles,
+    /// The Lyrics style window: Some(Some(song)) for the song playing, Some(None) for every song.
+    lyric_style_open: Option<Option<(String, String)>>,
+    /// In that window, whether a choice goes to every song instead of only the song playing.
+    lyric_style_all: bool,
+    /// The listener's own background picture: its path and the address it is drawn from.
+    lyric_picture: Option<(String, String)>,
+    /// When the pointer last moved over fullscreen lyrics; the controls hide a few seconds after.
+    stage_moved: Instant,
+    /// The moving lyric background playing now, if any.
+    video_bg: Option<video_bg::Player>,
     lyrics_was_maximized: bool,
     results_generation: u64,
     plugins: Vec<Value>,
@@ -392,6 +406,7 @@ impl App {
         fonts
             .families
             .insert(egui::FontFamily::Name("bold".into()), bold_chain);
+        lyric_fx::add_serif(&mut fonts);
         ctx.set_fonts(fonts);
         let mut style = (*ctx.style()).clone();
         style.visuals = graphite_visuals();
@@ -408,6 +423,7 @@ impl App {
         let (tx, requests) = mpsc::channel();
         let (events, rx) = mpsc::channel();
         let data_root = root.clone();
+        video_bg::init(&data_root);
         let shutdown = Arc::new(AtomicBool::new(false));
         let shutdown_worker = shutdown.clone();
         let analysis = Arc::new(AtomicBool::new(false));
@@ -567,6 +583,12 @@ impl App {
             compact: false,
             fullscreen: false,
             fullscreen_lyrics: false,
+            lyric_styles: lyric_fx::Styles::default(),
+            lyric_style_open: None,
+            lyric_style_all: false,
+            lyric_picture: None,
+            stage_moved: Instant::now(),
+            video_bg: None,
             lyrics_was_maximized: false,
             results_generation: 0,
             plugins: vec![],
@@ -1119,16 +1141,19 @@ impl App {
                 self.busy = false;
             }
             "lyrics" => {
-                self.lyric_lines =
-                    serde_json::from_value(data["lines"].clone()).unwrap_or_default();
-                self.lyric_text = data["text"].as_str().unwrap_or("").into();
+                // Parts in brackets (backing vocals, ad-libs) are not shown.
+                self.lyric_lines = riff_core::lyrics::without_brackets(
+                    serde_json::from_value(data["lines"].clone()).unwrap_or_default(),
+                );
+                self.lyric_text = riff_core::lyrics::text_without_brackets(data["text"].as_str().unwrap_or(""));
                 if data["instrumental"] == true {
                     self.lyric_text = "Instrumental — no sung lyrics".into();
                 }
             }
             "lyrics-words" => {
-                let timed: Vec<Line> =
-                    serde_json::from_value(data["lines"].clone()).unwrap_or_default();
+                let timed = riff_core::lyrics::without_brackets(
+                    serde_json::from_value(data["lines"].clone()).unwrap_or_default(),
+                );
                 riff_core::lyrics::merge_word_timings(&mut self.lyric_lines, &timed);
             }
             "scan" => {
@@ -1204,6 +1229,15 @@ impl App {
                             .and_then(Value::as_str)
                             .unwrap_or("")
                             .into();
+                    }
+                    if !self.native_preferences_loaded
+                        || data.settings.get("lyric_style") != self.library.settings.get("lyric_style")
+                    {
+                        self.lyric_styles = data
+                            .settings
+                            .get("lyric_style")
+                            .and_then(|v| serde_json::from_value(v.clone()).ok())
+                            .unwrap_or_default();
                     }
                     if !self.native_preferences_loaded
                         || data.settings.get("lyrics_words")
@@ -3852,6 +3886,7 @@ impl App {
     }
 
     fn show_fullscreen_lyrics(&mut self, ctx: &egui::Context, show: bool) {
+        self.stage_moved = Instant::now();
         if show {
             self.lyrics_was_maximized =
                 ctx.input(|input| input.viewport().maximized.unwrap_or(false));
@@ -3898,6 +3933,9 @@ impl App {
                     self.show_fullscreen_lyrics(ui.ctx(), true);
                 }
                 self.lyric_mode(ui);
+                if Self::filter_chip(ui, "Style", false).on_hover_text("Lyrics effect and fullscreen background").clicked() {
+                    self.open_lyric_style();
+                }
             });
         });
         egui::ScrollArea::vertical()
@@ -3958,6 +3996,12 @@ impl App {
     }
 
     fn fullscreen_lyrics_view(&mut self, ctx: &egui::Context) {
+        // With an effect or a background, the lyrics take the whole stage.
+        let (fx, bg) = self.lyric_look();
+        if fx != lyric_fx::CLASSIC || bg != lyric_fx::PLAIN {
+            self.lyrics_stage(ctx, fx, bg);
+            return;
+        }
         let track = self.current_track();
         let tint = track
             .as_ref()
@@ -3984,6 +4028,9 @@ impl App {
                             self.follow_lyrics = !self.follow_lyrics;
                         }
                         self.lyric_mode(ui);
+                        if Self::filter_chip(ui, "Style", false).on_hover_text("Effect and background for this song or every song").clicked() {
+                            self.open_lyric_style();
+                        }
                     },
                 );
                 let Some(track) = track else { return };
@@ -4045,7 +4092,8 @@ impl App {
     }
 
     fn request_word_timings(&mut self) {
-        if !self.lyric_word_mode
+        // Effects move word by word, so they want real word timings too.
+        if !(self.lyric_word_mode || self.lyric_look().0 != lyric_fx::CLASSIC)
             || self.lyric_words_requested
             || self.lyric_lines.is_empty()
             || self.lyric_lines.iter().all(|line| !line.words.is_empty())
@@ -4071,6 +4119,11 @@ impl App {
             self.follow_lyrics = false;
         }
         if self.lyric_lines.is_empty() {
+            if !self.lyric_text.is_empty() && !self.lyric_text.starts_with("Instrumental") {
+                // Words without timing: say so, so it does not look like the effects stopped working.
+                ui.label(RichText::new("No timed lyrics for this song yet, so they cannot follow the music. The app looks again later.").small().color(crate::skins::muted()));
+                ui.add_space(6.);
+            }
             ui.label(if self.lyric_text.is_empty() {
                 "No lyrics"
             } else {
@@ -4108,6 +4161,7 @@ impl App {
                 target.is_some() && previous != target
             });
             let font = egui::FontId::proportional(line_size + (active_size - line_size) * 0.46);
+            let effect = self.lyric_look().0;
             let ink = ui.visuals().text_color();
             let muted = ui.visuals().weak_text_color();
             let dim = muted.lerp_to_gamma(ui.visuals().panel_fill, 0.24);
@@ -4115,6 +4169,28 @@ impl App {
             for (i, line) in self.lyric_lines.iter().enumerate() {
                 ui.add_space(10.);
                 let active = index == Some(i);
+                if active && effect != lyric_fx::CLASSIC {
+                    // The line being sung, drawn by the chosen effect.
+                    let words = lyric_fx::words_of(&self.lyric_lines, i, duration);
+                    let width = ui.available_width();
+                    let size = font.size * 1.08;
+                    let used = lyric_fx::measure(ui, &effect, &words, width, size);
+                    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, used.y), egui::Sense::click());
+                    let dim = muted.lerp_to_gamma(ui.visuals().panel_fill, 0.24);
+                    lyric_fx::paint_line(ui, &effect, &words, now, rect.min, width, size, false, false, dim);
+                    if response.clicked() {
+                        seek_line = Some(line.time);
+                    }
+                    if recenter {
+                        let motion = if reduced_motion {
+                            egui::style::ScrollAnimation::none()
+                        } else {
+                            egui::style::ScrollAnimation::new(1050., egui::Rangef::new(0.22, 0.42))
+                        };
+                        response.scroll_to_me_animation(Some(egui::Align::Center), motion);
+                    }
+                    continue;
+                }
                 let emphasis = ui.ctx().animate_bool_with_time(
                     ui.id().with(("lyric-emphasis", self.lyric_generation, i)),
                     active,
@@ -5710,7 +5786,7 @@ impl App {
         ),        (
             "✨",
             "Custom",
-            "custom skin theme colours colors dark light green ocean latte coffee snow sakura meteor starry aurora smoke album pop paper lilac lemon bubblegum sky mint night grape background effect",
+            "custom skin theme colours colors dark light green ocean latte coffee snow sakura meteor starry aurora smoke album pop paper lilac lemon bubblegum sky mint night grape background effect lyrics style glitch rise neon city rain picture",
         ),
     ];
     /// The settings rows for the chosen group, or for every group that matches the search.
@@ -8124,6 +8200,8 @@ impl eframe::App for App {
             self.settings_dialog(ctx);
             self.import_dialog(ctx);
             self.stats_dialog(ctx);
+            // The style window first: it leaves Escape to the shop when the shop is open over it.
+            self.lyric_style_dialog(ctx);
             self.shop_dialog(ctx);
             self.birthday_dialog(ctx);
         }
@@ -8170,7 +8248,8 @@ impl eframe::App for App {
         }
         let escape = ctx.input(|i| i.key_pressed(egui::Key::Escape));
         let f11 = ctx.input(|i| i.key_pressed(egui::Key::F11));
-        if self.fullscreen_lyrics && (escape || f11) {
+        let dialog_open = self.lyric_style_open.is_some() || self.shop_open;
+        if self.fullscreen_lyrics && (f11 || (escape && !dialog_open)) {
             self.show_fullscreen_lyrics(ctx, false);
         } else if f11 || (escape && self.fullscreen) {
             self.fullscreen = !self.fullscreen;
@@ -8180,8 +8259,17 @@ impl eframe::App for App {
             self.send("toggle", "player.toggle", json!({}));
         }
         ctx.request_repaint_after(Duration::from_millis(80));
+        self.lyric_styles_tick();
+        // A moving background no longer on screen stops decoding.
+        if self.video_bg.as_ref().is_some_and(|p| p.last_used.elapsed() > Duration::from_millis(600)) {
+            self.video_bg = None;
+        }
         if self.fullscreen_lyrics {
+            // The account keeps talking to the server here too (shop, lyric looks, presence).
+            self.friends_tick(ctx);
             self.fullscreen_lyrics_view(ctx);
+            self.lyric_style_dialog(ctx);
+            self.shop_dialog(ctx);
             return;
         }
         if self.compact {
@@ -8493,6 +8581,9 @@ fn time(seconds: f64) -> String {
     format!("{}:{:02}", n / 60, n % 60)
 }
 fn main() -> eframe::Result {
+    if let Ok(dir) = std::env::var("ROY_FX_DUMP") {
+        return lyric_fx::dump_frames(dir.into());
+    }
     let arguments: Vec<_> = std::env::args().collect();
     let setup_download = std::env::current_exe().ok().is_some_and(|path| {
         path.file_stem()

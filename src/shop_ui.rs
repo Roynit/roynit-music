@@ -49,7 +49,34 @@ struct Catalog {
 
 fn catalog() -> &'static Catalog {
     static CATALOG: OnceLock<Catalog> = OnceLock::new();
-    CATALOG.get_or_init(|| serde_json::from_slice(shop_assets::bytes("catalog.json").unwrap_or(b"{}")).unwrap_or(Catalog { avatar_fraction: 0.625, frame_edge: 0.28, items: Vec::new() }))
+    CATALOG.get_or_init(|| {
+        let mut c: Catalog = serde_json::from_slice(shop_assets::bytes("catalog.json").unwrap_or(b"{}")).unwrap_or(Catalog { avatar_fraction: 0.625, frame_edge: 0.28, items: Vec::new() });
+        // The lyric looks for sale: drawn by code (lyric_fx), so they have no pictures here.
+        for (kind, list) in [("lyric_fx", super::lyric_fx::EFFECTS), ("lyric_bg", super::lyric_fx::BACKGROUNDS)] {
+            c.items.extend(list.iter().filter(|l| l.price > 0).map(|look| look_item(kind, look)));
+        }
+        c
+    })
+}
+
+/// A lyric look as a shop card.
+fn look_item(kind: &str, look: &super::lyric_fx::Look) -> Item {
+    Item {
+        id: look.id.into(),
+        kind: kind.into(),
+        name: look.name.into(),
+        tier: look.tier.into(),
+        price: look.price,
+        anim: String::new(),
+        folder: String::new(),
+        stem: String::new(),
+        variants: look.variants.iter().map(|v| Variant { id: v.0.into(), label: v.1.into(), color: format!("#{:06X}", v.2) }).collect(),
+        sprites: Vec::new(),
+        emitter: Value::Null,
+        particles: Value::Null,
+        fraction: None,
+        layers: Value::Null,
+    }
 }
 
 const GREEN: Color32 = Color32::from_rgb(0x3B, 0xA5, 0x5C);
@@ -306,8 +333,8 @@ impl App {
                 });
             });
             ui.add_space(6.);
-            ui.horizontal(|ui| {
-                for (key, label) in [("quests", "Quests"), ("decoration", "Avatar"), ("nameplate", "Nameplates"), ("frame", "Frames"), ("effect", "Effects")] {
+            ui.horizontal_wrapped(|ui| {
+                for (key, label) in [("quests", "Quests"), ("decoration", "Avatar"), ("nameplate", "Nameplates"), ("frame", "Frames"), ("effect", "Effects"), ("lyric_fx", "Lyric effects"), ("lyric_bg", "Lyric backgrounds")] {
                     if Self::tab(ui, label, self.shop_tab == key, 15.).clicked() {
                         self.shop_tab = key.to_owned();
                     }
@@ -400,7 +427,14 @@ impl App {
         let prices: HashMap<&str, u64> = shop["items"].as_array().map(|a| a.iter().filter_map(|i| Some((i["id"].as_str()?, i["price"].as_u64()?))).collect()).unwrap_or_default();
         let card_width = ((width - 16. * 2. - 24.) / 3.).floor();
         let kind = self.shop_tab.clone();
-        let items: Vec<&Item> = catalog().items.iter().filter(|i| i.kind == kind).collect();
+        // Moving backgrounds and effects built on known motions come from the server, so new ones need no app update.
+        let served = match kind.as_str() {
+            "lyric_bg" => super::video_bg::looks(),
+            "lyric_fx" => super::video_bg::effects(),
+            _ => Vec::new(),
+        };
+        let scenes: Vec<Item> = served.into_iter().map(|l| look_item(&kind, l)).collect();
+        let items: Vec<&Item> = catalog().items.iter().filter(|i| i.kind == kind).chain(&scenes).collect();
         for row in items.chunks(3) {
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 12.;
@@ -440,7 +474,21 @@ impl App {
                         });
                         ui.add_space(6.);
                         let wide = egui::vec2(ui.available_width(), 32.);
-                        if equipped.get(&item.kind) == Some(&key) {
+                        // Lyric looks are not worn: they are used, for every song (or one song from the lyrics).
+                        let lyric = item.kind.starts_with("lyric_");
+                        let effect = item.kind == "lyric_fx";
+                        if lyric && owned.contains(&key) {
+                            let using = if effect { self.lyric_styles.fx == key } else { self.lyric_styles.bg == key };
+                            if using {
+                                ui.add_enabled_ui(false, |ui| ui.add_sized(wide, egui::Button::new("In use for every song").corner_radius(16)));
+                            } else {
+                                let button = egui::Button::new(RichText::new("Use for every song").bold().color(crate::skins::shade(0))).fill(crate::skins::text()).corner_radius(16);
+                                if ui.add_sized(wide, button).clicked() {
+                                    if effect { self.lyric_styles.fx = key.clone() } else { self.lyric_styles.bg = key.clone() }
+                                    self.save_lyric_styles();
+                                }
+                            }
+                        } else if equipped.get(&item.kind) == Some(&key) {
                             if ui.add_sized(wide, egui::Button::new("Wearing").corner_radius(16)).clicked() {
                                 self.social.shop_act("/me/equip", json!({"kind": item.kind, "item": null}));
                             }
@@ -491,6 +539,11 @@ impl App {
                     ui.painter().text(plate.left_center() + egui::vec2(14., 0.), egui::Align2::LEFT_CENTER, "Your name", egui::FontId::proportional(15.), crate::skins::text());
                 }
             }
+            "lyric_fx" | "lyric_bg" => {
+                let key = format!("{}:{}", item.id, variant.id);
+                let (fx, bg) = if item.kind == "lyric_fx" { (key, "lbg_city:mono".to_owned()) } else { (super::lyric_fx::CLASSIC.to_owned(), key) };
+                super::lyric_fx::preview(ui, stage, &fx, &bg, None, None, super::lyric_fx::MIDDLE);
+            }
             "frame" => {
                 let card = stage.shrink(14.);
                 ui.painter().rect_filled(card, 6, Color32::from_rgb(0x22, 0x22, 0x2A));
@@ -512,7 +565,7 @@ mod tests {
     fn every_catalog_picture_is_embedded_and_worn_items_resolve() {
         let c = catalog();
         assert!(c.items.len() >= 20);
-        for item in &c.items {
+        for item in c.items.iter().filter(|i| !i.kind.starts_with("lyric_")) {
             assert!(!item.variants.is_empty(), "{}", item.id);
             if item.kind == "effect" {
                 for s in &item.sprites {

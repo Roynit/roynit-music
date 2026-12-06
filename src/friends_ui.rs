@@ -94,6 +94,9 @@ impl App {
     pub(super) fn friends_tick(&mut self, ctx: &egui::Context) {
         let (endpoint, token) = self.roy_account.session();
         self.social.follow(endpoint, token);
+        super::video_bg::follow(endpoint, token, token.and(self.roy_account.user_id()));
+        // The shop says which lyric looks the account owns and lists the moving backgrounds: wanted from the start.
+        self.social.want_shop();
         let playing = self.player["track_id"]
             .as_str()
             .and_then(|id| self.library.tracks.get(id))

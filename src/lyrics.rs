@@ -172,6 +172,94 @@ pub fn words_online(
     Ok(json!({"source":"netease","lines":lines}))
 }
 /// Attach provider word timings to matching lines of the selected transcription.
+/// Which characters stay once the parts in brackets are taken out: "(này nè)", "（ad-lib）". A bracket that is never
+/// closed is kept as it is, so a stray "(" does not swallow the rest of the line.
+fn outside_brackets(text: &str) -> Vec<bool> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut keep = vec![true; chars.len()];
+    let mut open: Vec<usize> = Vec::new();
+    for (i, c) in chars.iter().enumerate() {
+        match c {
+            '(' | '（' => open.push(i),
+            ')' | '）' => {
+                if let Some(start) = open.pop()
+                    && open.is_empty()
+                {
+                    keep[start..=i].iter_mut().for_each(|k| *k = false);
+                }
+            }
+            _ => {}
+        }
+    }
+    keep
+}
+
+/// Spaces tidied after something was taken out: no doubles, none before punctuation, none at the ends.
+fn tidy(text: &str) -> String {
+    let joined = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut out = String::with_capacity(joined.len());
+    for c in joined.chars() {
+        if matches!(c, ',' | '.' | '!' | '?' | ';' | ':') && out.ends_with(' ') {
+            out.pop();
+        }
+        out.push(c);
+    }
+    out.trim().to_owned()
+}
+
+/// Lyrics without the parts in brackets (backing vocals, ad-libs, notes): from each line's text and its timed words.
+/// A line that was only brackets goes away.
+pub fn without_brackets(lines: Vec<Line>) -> Vec<Line> {
+    lines
+        .into_iter()
+        .filter_map(|mut line| {
+            if !line.text.contains(['(', '（']) {
+                return Some(line);
+            }
+            let keep = outside_brackets(&line.text);
+            line.text = tidy(&line.text.chars().zip(&keep).filter(|(_, k)| **k).map(|(c, _)| c).collect::<String>());
+            if !line.words.is_empty() {
+                // The words may split a bracket ("(này", "nè)"), so they are cut on the whole line, then given back.
+                let all: String = line.words.iter().map(|w| w.text.as_str()).collect();
+                let keep = outside_brackets(&all);
+                let mut at = 0;
+                line.words = line
+                    .words
+                    .into_iter()
+                    .filter_map(|mut word| {
+                        let count = word.text.chars().count();
+                        word.text = word.text.chars().zip(&keep[at..at + count]).filter(|(_, k)| **k).map(|(c, _)| c).collect();
+                        at += count;
+                        (!word.text.trim().is_empty()).then_some(word)
+                    })
+                    .collect();
+            }
+            (!line.text.is_empty()).then_some(line)
+        })
+        .collect()
+}
+
+/// Plain (untimed) lyrics without the parts in brackets, line by line.
+pub fn text_without_brackets(text: &str) -> String {
+    text.lines()
+        .filter_map(|row| {
+            // Section labels from Genius ("[Chorus]", "[Lời bài hát …]") are not lyrics.
+            let trimmed = row.trim();
+            if trimmed.starts_with('[') && trimmed.ends_with(']') {
+                return None;
+            }
+            if !row.contains(['(', '（']) {
+                return Some(row.to_owned());
+            }
+            let keep = outside_brackets(row);
+            let kept = tidy(&row.chars().zip(&keep).filter(|(_, k)| **k).map(|(c, _)| c).collect::<String>());
+            // A line that was only a bracket goes; a blank line between verses stays.
+            (!kept.is_empty()).then_some(kept)
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 pub fn merge_word_timings(lines: &mut [Line], timed: &[Line]) {
     use std::collections::HashMap;
     let key = |text: &str| -> String {
@@ -266,8 +354,9 @@ pub fn estimate_word_timings(line: &Line, next: Option<&Line>, duration: f64) ->
     } else {
         0.
     };
-    let span = (raw - breath).max(0.4);
     let total: f64 = weights.iter().sum();
+    // A line followed by an instrumental break is sung at its usual pace, not stretched over the break.
+    let span = (raw - breath).min(total * 0.24).max(0.4);
     let mut time = line.time;
     tokens
         .into_iter()
@@ -328,40 +417,102 @@ pub fn fetch_source(
             && cached["text"]
                 .as_str()
                 .is_some_and(|t| crate::lyric_providers::strip_genius_header(t) != t.trim());
+        // Untimed lyrics found earlier are looked up again now and then: a timed version may exist by now.
+        let untimed = cached["source"] != "custom"
+            && cached["instrumental"] != true
+            && cached["lines"].as_array().is_none_or(|lines| lines.is_empty());
+        let checked_long_ago = path
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|at| at.elapsed().ok())
+            .is_some_and(|age| age > std::time::Duration::from_secs(12 * 3600));
+        let retry = source == "auto" && online && untimed && checked_long_ago;
         if !stale
+            && !retry
             && (source == "auto" || !online || cached["source"] == source || cached["source"] == "custom")
         {
             return Ok(cached);
         }
+        if retry {
+            if let Some(timed) = timed_lyrics(client, title, artist, duration) {
+                store::write_json(&path, &timed)?;
+                return Ok(timed);
+            }
+            // Still none: keep the words, and wait a while before asking again.
+            store::write_json(&path, &cached)?;
+            return Ok(cached);
+        }
     }
     ensure!(online, "No cached lyrics; online lookup disabled");
-    let sources: Vec<_> = if source == "auto" {
-        vec!["lrclib", "genius", "musixmatch", "kugou", "netease"]
-    } else {
-        vec![source]
-    };
+    if source != "auto" {
+        let value = crate::lyric_providers::fetch(client, source, title, artist, duration)?;
+        store::write_json(&path, &value)?;
+        return Ok(value);
+    }
+    // Every provider that can have timings is asked before settling for words without them.
     let mut plain = None;
-    for provider in sources {
+    for provider in TIMED_PROVIDERS {
         crate::jobs::check_cancelled()?;
-        if let Ok(value) = crate::lyric_providers::fetch(client, provider, title, artist, duration)
-        {
+        if let Ok(value) = crate::lyric_providers::fetch(client, provider, title, artist, duration) {
             crate::jobs::check_cancelled()?;
-            let preferred = source != "auto"
-                || provider == "genius"
-                || value["instrumental"] == true
-                || value["lines"]
-                    .as_array()
-                    .is_some_and(|lines| !lines.is_empty());
-            if preferred {
+            if value["instrumental"] == true || value["lines"].as_array().is_some_and(|lines| !lines.is_empty()) {
                 store::write_json(&path, &value)?;
                 return Ok(value);
             }
             plain.get_or_insert(value);
         }
     }
+    // Genius never has timings, so it is only the last resort for the words.
+    if plain.is_none() {
+        plain = crate::lyric_providers::fetch(client, "genius", title, artist, duration).ok();
+    }
     if let Some(value) = plain {
         store::write_json(&path, &value)?;
         return Ok(value);
     }
     anyhow::bail!("No matching lyrics available from the requested providers")
+}
+
+/// The providers that can give lyrics with line timings, in the order they are asked.
+const TIMED_PROVIDERS: [&str; 4] = ["lrclib", "musixmatch", "kugou", "netease"];
+
+/// The first timed lyrics any provider has, or None.
+fn timed_lyrics(client: &reqwest::blocking::Client, title: &str, artist: &str, duration: f64) -> Option<Value> {
+    TIMED_PROVIDERS.iter().find_map(|provider| {
+        crate::lyric_providers::fetch(client, provider, title, artist, duration)
+            .ok()
+            .filter(|v| v["lines"].as_array().is_some_and(|lines| !lines.is_empty()))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn word(time: f64, text: &str) -> Word {
+        Word { time, text: text.into(), end: None }
+    }
+
+    #[test]
+    fn parts_in_brackets_are_left_out() {
+        let lines = vec![
+            Line { time: 1., text: "Thích thích em đã thích (này nè ) anh cơ".into(), words: vec![] },
+            Line { time: 2., text: "(Instrumental)".into(), words: vec![] },
+            Line { time: 3., text: "Một ngày (ooh) mới (yeah)!".into(), words: vec![] },
+            Line { time: 4., text: "Mở ngoặc ( mà không đóng".into(), words: vec![] },
+            Line {
+                time: 5.,
+                text: "Em ơi (này nè) đi".into(),
+                words: vec![word(5., "Em "), word(5.3, "ơi "), word(5.6, "(này "), word(5.9, "nè) "), word(6.2, "đi")],
+            },
+        ];
+        let out = without_brackets(lines);
+        let texts: Vec<_> = out.iter().map(|l| l.text.as_str()).collect();
+        assert_eq!(texts, ["Thích thích em đã thích anh cơ", "Một ngày mới!", "Mở ngoặc ( mà không đóng", "Em ơi đi"]);
+        let words: Vec<_> = out[3].words.iter().map(|w| w.text.trim()).collect();
+        assert_eq!(words, ["Em", "ơi", "đi"]);
+        assert_eq!(out[3].words[2].time, 6.2);
+        assert_eq!(text_without_brackets("Một (hai) ba\n\n(Chorus)\nbốn"), "Một ba\n\nbốn");
+    }
 }

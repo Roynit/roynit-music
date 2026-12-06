@@ -63,7 +63,28 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
     private val nextCard = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
     private val queueList = ListView(c).apply { divider = null; setBackgroundColor(Ui.BG) }
     private val queuePage = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Ui.BG); visibility = View.GONE; isClickable = true }
-    private val lyricsPage = FrameLayout(c).apply { visibility = View.GONE; isClickable = true }
+    // Any touch on the lyrics page brings the bar and buttons back for a while.
+    private val lyricsPage = object : FrameLayout(c) {
+        override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean { showControls(); return super.dispatchTouchEvent(ev) }
+    }.apply { visibility = View.GONE; isClickable = true }
+    private val sceneNote = c.label(13f, Ui.TEXT).apply {
+        visibility = View.GONE
+        setPadding(c.dp(14), c.dp(6), c.dp(14), c.dp(6))
+        background = roundRect(0x99000000.toInt(), c.dp(14))
+    }
+    private lateinit var lyricControls: LinearLayout
+    private val hideControls = Runnable {
+        for (v in listOf(lyricSeek, lyricControls)) v.animate().alpha(0f).setDuration(300).withEndAction { v.visibility = View.INVISIBLE }.start()
+    }
+    private val sceneVideo = SceneVideo(c).apply { visibility = View.GONE }
+    // The listener's own picture behind the lyrics, dimmed so the words read; decoded once per file.
+    private val pictureView = android.widget.ImageView(c).apply {
+        visibility = View.GONE
+        scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+        setColorFilter(0x8C000000.toInt(), android.graphics.PorterDuff.Mode.SRC_ATOP)
+    }
+    private var pictureShown = ""
+    private lateinit var lyricsColumn: LinearLayout
     private val lyricsList = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(c.dp(24), c.dp(8), c.dp(24), c.dp(200)) }
     private val lyricsScroll = ScrollView(c).apply { isVerticalScrollBarEnabled = false; addView(lyricsList) }
     private val queueAdapter = QueueAdapter()
@@ -108,9 +129,29 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
     }
     private val wordTick = object : Runnable {
         override fun run() {
-            highlightWords()
-            if (lyricsPage.visibility == View.VISIBLE && wordMode && lyricWords.any { it.isNotEmpty() }) postOnAnimation(this)
+            if (stageOn) drawStage() else highlightWords()
+            if (lyricsPage.visibility == View.VISIBLE && (stageOn || wordMode && lyricWords.any { it.isNotEmpty() })) postOnAnimation(this)
         }
+    }
+
+    // A lyric effect from the shop takes the place of the list: the line being sung alone, drawn by the effect.
+    private val lyricStage = LyricStage(c).apply { visibility = View.GONE }
+    private var stageOn = false
+
+    private fun drawStage() {
+        val position = (Playback.controller?.currentPosition ?: return) / 1000.0
+        // From the position, not activeLine: that one is only refreshed now and then, too late for the effects' timing.
+        val line = lyricTimes.indexOfLast { it <= position }
+        val words = lyricWords.getOrNull(line)?.takeIf { it.isNotEmpty() }?.map { LyricStage.Word(it.time, it.text.trim()) }
+            ?: lyricTexts.getOrNull(line)?.let { text ->
+                // No word timings: spread the words over the line, as the PC app does.
+                val parts = text.split(' ').filter { it.isNotBlank() }
+                val start = lyricTimes[line]
+                val span = minOf((lyricTimes.getOrNull(line + 1) ?: (start + 4)) - start, parts.size * 0.55) * 0.9
+                parts.mapIndexed { i, w -> LyricStage.Word(start + span * i / parts.size.coerceAtLeast(1), w) }
+            }
+            ?: emptyList()
+        lyricStage.show(words.filter { it.text.isNotEmpty() }, lyricTimes.getOrNull(line + 1), position)
     }
 
     init {
@@ -279,11 +320,13 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
             orientation = LinearLayout.VERTICAL
             addView(bar)
             addView(lyricsScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            addView(lyricStage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
             // The words are never in the way of the music: a bar and the main buttons stay at the bottom.
             lyricSeek.onScrub = { value, done -> if (done) Playback.controller?.seekTo(value.toLong()) }
             addView(lyricSeek, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(c.dp(16), 0, c.dp(16), 0) })
             addView(
                 LinearLayout(c).apply {
+                    lyricControls = this
                     gravity = Gravity.CENTER
                     setPadding(0, 0, 0, c.dp(12))
                     addView(c.icon(R.drawable.ic_prev, Ui.TEXT, 52, 12).apply { setOnClickListener { Playback.controller?.seekToPreviousMediaItem() } })
@@ -292,7 +335,16 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
                 },
             )
         }
+        lyricsColumn = column
+        lyricsPage.addView(sceneVideo, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        lyricsPage.addView(pictureView, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         lyricsPage.addView(column, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        lyricsPage.setOnApplyWindowInsetsListener { _, insets ->
+            val cut = if (android.os.Build.VERSION.SDK_INT >= 28 && sceneVideo.visibility == View.VISIBLE) insets.displayCutout else null
+            lyricsColumn.setPadding(cut?.safeInsetLeft ?: 0, 0, cut?.safeInsetRight ?: 0, 0)
+            insets
+        }
+        lyricsPage.addView(sceneNote, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = c.dp(72) })
         addView(lyricsPage, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
 
@@ -303,13 +355,123 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
         redrawLyricsPage()
         lyricsPage.alpha = 0f
         lyricsPage.visibility = View.VISIBLE
+        applyScene()
+        showControls()
+        LyricLook.sync(c) { applyScene() }
         removeCallbacks(wordTick)
         post(wordTick)
         lyricsPage.animate().alpha(1f).setDuration(200).withLayer().start()
     }
 
+    /** Shows the bar and buttons, then fades them out after 3 seconds without a touch. */
+    private fun showControls() {
+        removeCallbacks(hideControls)
+        for (v in listOf(lyricSeek, lyricControls)) if (v.visibility != View.VISIBLE || v.alpha < 1f) {
+            v.animate().cancel()
+            v.visibility = View.VISIBLE
+            v.animate().alpha(1f).setDuration(180).start()
+        }
+        if (lyricsPage.visibility == View.VISIBLE) postDelayed(hideControls, 3000)
+    }
+
     private fun closeLyrics() {
-        lyricsPage.animate().alpha(0f).setDuration(150).withLayer().withEndAction { lyricsPage.visibility = View.GONE }.start()
+        removeCallbacks(hideControls)
+        lyricsPage.animate().alpha(0f).setDuration(150).withLayer().withEndAction { lyricsPage.visibility = View.GONE; applyScene() }.start()
+    }
+
+    /** Video scenes from the PC app's lyric looks want a wide screen: turn sideways and keep the words on their side. */
+    private fun applyScene() {
+        val picked = if (lyricsPage.visibility == View.VISIBLE) LyricLook.scene(c, Playback.song) else null
+        val clip = picked?.let { LyricLook.clip(c, it) { applyScene() } }
+        // Until the clip is on the phone the page stays as usual, with a small note on how the download goes.
+        sceneNote.text = when (clip) {
+            is LyricLook.Clip.Loading -> "Downloading background… ${(clip.share * 100).toInt()}%"
+            is LyricLook.Clip.Failed -> clip.error
+            else -> ""
+        }
+        sceneNote.visibility = if (sceneNote.text.isEmpty()) View.GONE else View.VISIBLE
+        val file = (clip as? LyricLook.Clip.Ready)?.file
+        val scene = picked?.takeIf { file != null }
+        (c as? android.app.Activity)?.requestedOrientation =
+            if (scene != null) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        fullScreen(scene != null)
+        val lp = lyricsColumn.layoutParams as LayoutParams
+        if (scene == null) {
+            sceneVideo.stop()
+            sceneVideo.visibility = View.GONE
+            lp.width = ViewGroup.LayoutParams.MATCH_PARENT
+            lp.gravity = Gravity.NO_GRAVITY
+            lp.leftMargin = 0
+            lyricsColumn.background = null
+            // "Your picture": the phone stays upright, so the words keep the middle across and take the height and size.
+            val picture = if (lyricsPage.visibility == View.VISIBLE) LyricLook.picture(c, Playback.song) else null
+            if (picture != null) {
+                val key = "${picture.file.path}:${picture.file.lastModified()}"
+                if (key != pictureShown) {
+                    val metrics = resources.displayMetrics
+                    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    android.graphics.BitmapFactory.decodeFile(picture.file.path, bounds)
+                    var sample = 1
+                    while (bounds.outWidth / (sample * 2) >= metrics.widthPixels && bounds.outHeight / (sample * 2) >= metrics.heightPixels) sample *= 2
+                    pictureView.setImageBitmap(android.graphics.BitmapFactory.decodeFile(picture.file.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }))
+                    pictureShown = key
+                }
+                pictureView.visibility = View.VISIBLE
+                lyricStage.place(picture.y, picture.size)
+                lyricsPage.setBackgroundColor(Color.BLACK)
+            } else {
+                pictureView.visibility = View.GONE
+                pictureView.setImageDrawable(null)
+                pictureShown = ""
+                lyricStage.place(-1f, 1f)
+                lyricsPage.setBackgroundColor(tone)
+            }
+        } else {
+            pictureView.visibility = View.GONE
+            sceneVideo.visibility = View.VISIBLE
+            sceneVideo.play(file!!, scene.focusY)
+            // The words go where the scene wants them, as on the PC app (the clip turns the phone sideways).
+            val metrics = resources.displayMetrics
+            val wide = maxOf(metrics.widthPixels, metrics.heightPixels).toFloat()
+            val tall = minOf(metrics.widthPixels, metrics.heightPixels).toFloat()
+            val (left, middle, width) = scene.spotOn(wide, tall)
+            lp.width = width.toInt()
+            lp.gravity = Gravity.START
+            lp.leftMargin = left.toInt()
+            lyricStage.place(middle / tall, scene.size)
+            // A soft shade behind the words so they read over a bright scene, fading out at both sides (no hard edge).
+            lyricsColumn.background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(0x00000000, 0x99000000.toInt(), 0x99000000.toInt(), 0x00000000),
+            )
+            lyricsPage.setBackgroundColor(Color.BLACK)
+        }
+        lyricsColumn.layoutParams = lp
+        val effect = if (lyricsPage.visibility == View.VISIBLE) LyricLook.effect(c, Playback.song) else null
+        stageOn = effect != null && lyricTexts.isNotEmpty()
+        effect?.let { (id, color) -> lyricStage.look(id, color) }
+        lyricsScroll.visibility = if (stageOn) View.GONE else View.VISIBLE
+        lyricStage.visibility = if (stageOn) View.VISIBLE else View.GONE
+        wordChip.visibility = if (stageOn) View.INVISIBLE else View.VISIBLE
+        if (stageOn) { removeCallbacks(wordTick); post(wordTick) }
+    }
+
+    /** A scene fills the whole screen: no status or navigation bar, and the clip runs under the camera cut-out too. */
+    private fun fullScreen(on: Boolean) {
+        val window = (c as? android.app.Activity)?.window ?: return
+        if (android.os.Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.apply {
+            layoutInDisplayCutoutMode = if (on) android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES else android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(!on)
+        if (android.os.Build.VERSION.SDK_INT >= 30) window.insetsController?.let {
+            it.systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (on) it.hide(android.view.WindowInsets.Type.systemBars()) else it.show(android.view.WindowInsets.Type.systemBars())
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = if (on) View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE else 0
+        }
+        requestApplyInsets()
     }
 
     private fun redrawLyricsPage() {
@@ -341,6 +503,7 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
         sungWords = -1
         plainLyrics = ""
         activeLine = -1
+        if (lyricsPage.visibility == View.VISIBLE) applyScene()
         drawLyricPreview()
         updateTeaser()
         Thread {
@@ -355,7 +518,7 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
                     for (i in 0 until lines!!.length()) {
                         val line = lines.getJSONObject(i)
                         lyricTimes += line.optDouble("time")
-                        lyricTexts += line.optString("text")
+                        lyricTexts += LyricStage.noBrackets(line.optString("text"))
                     }
                 } else {
                     plainLyrics = reply.optString("text").ifBlank {
@@ -366,7 +529,7 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
                 lyricsReady = true
                 drawLyricPreview()
                 updateTeaser()
-                if (lyricsPage.visibility == View.VISIBLE) redrawLyricsPage()
+                if (lyricsPage.visibility == View.VISIBLE) { redrawLyricsPage(); applyScene() }
                 if (synced) fetchWords(song, lines!!)
             }
         }.start()
@@ -379,7 +542,7 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
             val merged = reply.optJSONArray("lines") ?: return@Thread
             val parsed = (0 until merged.length()).map { i ->
                 val words = merged.getJSONObject(i).optJSONArray("words")
-                (0 until (words?.length() ?: 0)).map { w -> words!!.getJSONObject(w).let { LyricWord(it.optDouble("time"), it.optString("text")) } }
+                LyricStage.outside((0 until (words?.length() ?: 0)).map { w -> words!!.getJSONObject(w).let { LyricWord(it.optDouble("time"), it.optString("text")) } }) { it.text }
             }
             post {
                 if (lyricsFor != song.id || parsed.none { it.isNotEmpty() }) return@post
@@ -410,7 +573,7 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
         return ch(24) or ch(16) or ch(8) or ch(0)
     }
 
-    /** Like the PC app: each word's letters light up in a smooth wave while the word is sung, not a whole word at a time. */
+    /** Each word lights up whole as it is sung (a quick fade), never half a word bright and half dim. */
     private fun highlightWords() {
         if (!wordMode || activeLine !in 0 until lyricsList.childCount) return
         val words = lyricWords.getOrNull(activeLine)?.takeIf { it.isNotEmpty() } ?: return
@@ -430,17 +593,11 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
             view.setText(spannable, TextView.BufferType.SPANNABLE)
         }
         val position = (Playback.controller?.currentPosition ?: return) / 1000.0
-        val lineEnd = lyricTimes.getOrNull(activeLine + 1)
         for (g in glyphs) g.color = dimInk
-        wordSpans.forEachIndexed { i, (start, end, time) ->
-            val until = wordSpans.getOrNull(i + 1)?.third ?: lineEnd ?: (time + 0.45)
-            val progress = ((position - time) / (until - time).coerceAtLeast(0.08)).coerceIn(0.0, 1.0).toFloat()
-            val count = end - start
-            val sweep = progress * (count + 0.7f)
-            for (k in 0 until count) {
-                val a = if (progress >= 1f) 1f else ((sweep - k) / 1.7f).coerceIn(0f, 1f)
-                glyphs[start + k].color = mix(dimInk, Ui.TEXT, a * a * (3f - 2f * a))
-            }
+        for ((start, end, time) in wordSpans) {
+            val a = ((position - time) / 0.18).coerceIn(0.0, 1.0).toFloat()
+            val color = mix(dimInk, Ui.TEXT, a * a * (3f - 2f * a))
+            for (k in start until end) glyphs[k].color = color
         }
         view.invalidate()
     }
@@ -493,19 +650,15 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
         val now = lyricTimes.indexOfLast { it * 1000 <= position }
         if (now == activeLine) return
         if (activeLine in 0 until lyricsList.childCount) {
-            (lyricsList.getChildAt(activeLine) as TextView).apply { setTextColor(Skins.overlay(0x80)); animate().scaleX(1f).scaleY(1f).setDuration(220).start() }
+            (lyricsList.getChildAt(activeLine) as TextView).setTextColor(Skins.overlay(0x80))
             showPlainActive()
         }
         activeLine = now
         sungWords = -1
         updateTeaser()
         if (now >= 0 && now < lyricsList.childCount) {
-            (lyricsList.getChildAt(now) as TextView).apply {
-                setTextColor(Ui.TEXT)
-                pivotX = 0f
-                pivotY = height / 2f
-                animate().scaleX(1.06f).scaleY(1.06f).setDuration(220).start()
-            }
+            // No scaling up: a bigger line would spill past the column and lose its last letters.
+            (lyricsList.getChildAt(now) as TextView).setTextColor(Ui.TEXT)
             highlightWords()
             if (lyricsPage.visibility == View.VISIBLE) {
                 // A slow, soft glide to the new line instead of a quick jump.
@@ -767,7 +920,7 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
         tone = Color.HSVToColor(hsv)
         scroll.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(tone, Ui.BG, Ui.BG))
         lyricCard.background = roundRect(Color.HSVToColor(floatArrayOf(hsv[0], hsv[1], (hsv[2] + 0.08f).coerceAtMost(0.7f))), c.dp(10))
-        if (lyricsPage.visibility == View.VISIBLE) lyricsPage.setBackgroundColor(tone)
+        if (lyricsPage.visibility == View.VISIBLE && sceneVideo.visibility != View.VISIBLE) lyricsPage.setBackgroundColor(tone)
     }
 
     /** The queue, with the song that is playing marked. */

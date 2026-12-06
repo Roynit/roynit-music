@@ -1,3 +1,13 @@
+# Roy Music 0.4.4
+
+- Lyrics style: give the lyrics an effect (Glitch, Rise, Neon glow) and a fullscreen background, for every song or for one song. Open the lyrics and press Style, or go to Settings → Custom. More looks are in the shop.
+- Moving video backgrounds in the shop: Evening walk and Sunset field. A clip is downloaded only once you own it.
+- Your own picture can be the background. Drag the words to where they should sit, and set their width and size, for every song or only one.
+- New effects and backgrounds can now appear in the shop without updating the app.
+- Lyrics keep better time: a line before an instrumental break no longer runs slow, and more songs have timed lyrics.
+- Parts in brackets (backing vocals) are no longer shown in the lyrics.
+- The style you pick follows your account to your other devices.
+
 # Roy Music 0.4.3
 
 - Groups, like Discord servers: make a group with your friends, chat in its text channels (with photos and voice messages), and listen together in its voice channels.

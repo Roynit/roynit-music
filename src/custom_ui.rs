@@ -98,10 +98,13 @@ pub(super) fn paint(ctx: &egui::Context, effect: Effect, palette: Palette) {
     if effect == Effect::None {
         return;
     }
-    let area = ctx.content_rect();
-    let painter = ctx.layer_painter(egui::LayerId::background());
-    painter.rect_filled(area, 0, palette.chrome);
     let t = ctx.input(|i| i.time) as f32;
+    paint_scene(&ctx.layer_painter(egui::LayerId::background()), ctx.content_rect(), t, effect, palette);
+}
+
+/// One moving background drawn into `area`: the skins use it for the whole window, lyrics for their backdrop.
+pub(super) fn paint_scene(painter: &egui::Painter, area: egui::Rect, t: f32, effect: Effect, palette: Palette) {
+    painter.rect_filled(area, 0, palette.chrome);
     let accent = palette.accent;
     match effect {
         Effect::None => {}
@@ -210,6 +213,7 @@ pub(super) fn paint(ctx: &egui::Context, effect: Effect, palette: Palette) {
         }
     }
     // Calm enough to stay smooth at 30 frames a second, and slower still while the window is in the background.
+    let ctx = painter.ctx();
     let focused = ctx.input(|i| i.viewport().focused.unwrap_or(true));
     ctx.request_repaint_after(std::time::Duration::from_millis(if focused { 33 } else { 120 }));
 }
@@ -246,6 +250,15 @@ impl App {
         Self::row(ui, q, "Moving background", "Snow, leaves, fish, petals, shooting stars, aurora and smoke, for the skins that have them", "custom skin effect animation background", |ui| {
             Self::toggle(ui, &mut self.appearance.effects, "Moving background");
         });
+        if q.is_empty() || Self::matches(q, &["lyrics style effect background glitch rise neon city rain picture"]) {
+            ui.add_space(18.);
+            ui.label(RichText::new("Lyrics").size(20.).bold());
+            ui.label(RichText::new("The look of the lyrics for every song. To give one song its own look, open its lyrics and press Style.").color(skins::muted()));
+            ui.add_space(10.);
+            let all = std::mem::replace(&mut self.lyric_style_all, true);
+            self.lyric_pickers(ui, None);
+            self.lyric_style_all = all;
+        }
         if (self.appearance.skin.clone(), self.appearance.effects) != before {
             self.send("appearance", "appearance.set", json!(self.appearance));
         }
