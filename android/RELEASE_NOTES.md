@@ -1,7 +1,7 @@
 # Roy Music for Android
 
-- Lyrics style: the lyric effect (Glitch, Rise, Neon glow) and moving background you picked on the PC now show on the phone's lyrics page. Moving backgrounds fill the screen sideways.
-- Your own picture behind the lyrics: pick it in Custom, under Lyrics picture, and choose the Your picture background in the PC app.
-- New effects and backgrounds can appear without updating the app.
-- Lyrics keep better time: a line before an instrumental break no longer runs slow, and more songs have timed lyrics.
-- Parts in brackets (backing vocals) are no longer shown in the lyrics.
+- Lyrics style on the phone: tap Style on the lyrics page (or open Custom) to pick how the words appear and what is behind them, for one song or for every song. The PC app uses the same choice.
+- The shop has two new tabs, Lyric effects and Lyric backgrounds, with previews. You can also buy a look right from the Style sheet.
+- More backgrounds on the phone: album art, night city, rain, starry night, meteor shower, aurora, snowfall, sakura and color smoke.
+- Your own picture: choose it in Style, and set the height and size of the words there.
+- Quests: more daily quests, and weekly quests that start again every Monday.

@@ -460,8 +460,8 @@ test("daily quests: the server counts the listening, each quest pays once, and f
   const beat = (t, song, position) => request("/presence", "PUT", { listening: { title: "Song " + song, artist: "Artist " + song, duration: 240, position, playing: true } }, a.token, 200, at(t));
   const quests = () => request("/quests", "GET", undefined, a.token, 200, at(DAY + 3600));
   let state = await quests();
-  assert.equal(state.quests.length, 3);
-  assert.deepEqual(state.quests.map((q) => q.tier), ["easy", "medium", "hard"]);
+  assert.deepEqual(state.quests.map((q) => q.tier), ["easy", "easy", "medium", "medium", "hard", "weekly", "weekly", "weekly", "weekly"]);
+  assert.equal(new Set(state.quests.map((q) => q.id)).size, 9);
   assert.ok(state.quests.every((q) => q.progress === 0 && !q.claimed));
   await request("/quests/claim", "POST", { id: state.quests[0].id }, a.token, 409, at(DAY + 3600));
   await request("/quests/claim", "POST", { id: "nonsense" }, a.token, 404, at(DAY + 3600));
@@ -487,7 +487,40 @@ test("daily quests: the server counts the listening, each quest pays once, and f
   await request("/quests/claim", "POST", { id: easy.id }, a.token, 409, at(DAY + 3600));
   // The next day starts clean.
   const next = await request("/quests", "GET", undefined, a.token, 200, at(DAY + 86400 + 60));
-  assert.ok(next.quests.every((q) => q.progress === 0 && !q.claimed));
+  assert.ok(next.quests.filter((q) => q.tier !== "weekly").every((q) => q.progress === 0 && !q.claimed));
+});
+
+test("weekly quests: the week's days add up, each pays once even when claimed twice at once, and Monday starts clean", async () => {
+  const nonce = crypto.randomUUID().replaceAll("-", "").slice(0, 11);
+  const a = await request("/register", "POST", { email: "qw" + nonce + "@example.test", username: "qw_" + nonce, password: "local-" + crypto.randomUUID() });
+  const MONDAY = Date.UTC(2030, 2, 18) / 1000 - 7 * 3600; // 00:00 in Vietnam
+  const call = (path, method, body, t, status = 200) => request(path, method, body, a.token, status, { "x-test-now": String(t) });
+  const weekly = (s) => s.quests.filter((q) => q.tier === "weekly");
+  const first = await call("/quests", "GET", undefined, MONDAY);
+  assert.equal(first.week_resets_in, 7 * 86400);
+  assert.equal(weekly(first).length, 4);
+  // Monday to Friday and again on Sunday: over 13 minutes a day, 3 songs, all by one artist, then claim what the day finished.
+  for (const day of [0, 1, 2, 3, 4, 6]) {
+    let t = MONDAY + day * 86400 + 3600;
+    for (let song = 0; song < 3; song++) for (let k = 0; k < 7; k++) { t += 40; await call("/presence", "PUT", { listening: { title: `D${day} S${song}`, artist: "One, Guest " + song, duration: 300, position: 5 + k * 40, playing: true } }, t); }
+    const s = await call("/quests", "GET", undefined, t);
+    for (const q of s.quests) if (q.tier !== "weekly" && q.done) await call("/quests/claim", "POST", { id: q.id }, t);
+  }
+  const SUNDAY = MONDAY + 7 * 86400 - 1;
+  const state = await call("/quests", "GET", undefined, SUNDAY);
+  assert.equal(state.week_resets_in, 1);
+  const days = weekly(state).find((q) => q.id.startsWith("w_days"));
+  assert.ok(days.done, JSON.stringify(weekly(state)));
+  const open = weekly(state).find((q) => !q.done);
+  assert.equal(weekly(state).find((q) => q.id.startsWith("w_min")).progress, 80); // 6 days of 20 steps of 40 s
+  await call("/quests/claim", "POST", { id: open.id }, SUNDAY, 409);
+  const twice = await Promise.all([0, 1].map(() => fetch(base + "/quests/claim", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + a.token, "x-test-now": String(SUNDAY) }, body: JSON.stringify({ id: days.id }) })));
+  assert.deepEqual(twice.map((r) => r.status).sort(), [200, 409]);
+  const paid = await call("/quests", "GET", undefined, SUNDAY);
+  assert.equal(paid.orbs, state.orbs + days.orbs);
+  assert.ok(paid.quests.find((q) => q.id === days.id).claimed);
+  const fresh = await call("/quests", "GET", undefined, SUNDAY + 1);
+  assert.ok(fresh.quests.every((q) => q.progress === 0 && !q.claimed));
 });
 
 test("shop: buy once, wear what you own, friends see it", async () => {

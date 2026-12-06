@@ -14,7 +14,7 @@ import org.json.JSONObject
 
 /**
  * The Orbs shop and the daily quests. Quests are counted by the server from what you listen to; the shop sells
- * avatar decorations, nameplates, profile frames and profile effects, each in a few colours.
+ * avatar decorations, nameplates, profile frames, profile effects and lyric looks, each in a few colours.
  */
 class ShopScreen(private val c: Context, private val onChange: () -> Unit, private val back: () -> Unit, private val openProfile: () -> Unit) {
     private var tab = "quests"
@@ -22,7 +22,7 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
     private var loading = false
     private val chosen = HashMap<String, Int>() // item id -> variant index
 
-    private val tabs = listOf("quests" to "Quests", "decoration" to "Avatar", "nameplate" to "Nameplates", "frame" to "Frames", "effect" to "Effects")
+    private val tabs = listOf("quests" to "Quests", "decoration" to "Avatar", "nameplate" to "Nameplates", "frame" to "Frames", "effect" to "Effects", LyricLook.FX to "Lyric effects", LyricLook.BG to "Lyric backgrounds")
 
     fun load() {
         if (loading) return
@@ -32,7 +32,7 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
             val daily = Account.call("GET", "/quests")
             (c as Activity).runOnUiThread {
                 loading = false
-                if (!shop.has("error")) Shop.apply(shop)
+                if (!shop.has("error")) { Shop.apply(shop); LyricLook.take(c, shop) }
                 quests = daily.takeIf { !it.has("error") }
                 onChange()
             }
@@ -82,7 +82,12 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
                 }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = c.dp(8) })
             }
         }
-        body.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(chips) },
+        body.addView(HorizontalScrollView(c).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(chips)
+            // The page is built again on every tap: keep the open tab in view.
+            post { chips.getChildAt(tabs.indexOfFirst { it.first == tab })?.let { scrollTo(it.left - (width - it.width) / 2, 0) } }
+        },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = c.dp(10); bottomMargin = c.dp(6) })
         if (tab == "quests") drawQuests(body) else drawItems(body, tab)
         body.addView(View(c), LinearLayout.LayoutParams(1, c.dp(40)))
@@ -105,7 +110,17 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
         for (i in 0 until list.length()) {
             val quest = list.getJSONObject(i)
             val tier = quest.optString("tier")
-            val accent = when (tier) { "easy" -> Ui.GREEN; "medium" -> 0xFFFFB84D.toInt(); else -> 0xFFFF6B6B.toInt() }
+            if (tier == "weekly" && (i == 0 || list.getJSONObject(i - 1).optString("tier") != "weekly")) {
+                // The weekly ones come last.
+                val week = q.optLong("week_resets_in")
+                body.addView(c.label(20f, Ui.TEXT, bold = true).apply { text = "Weekly quests"; setPadding(0, c.dp(26), 0, 0) })
+                body.addView(c.label(13f, Ui.MUTED, lines = 2).apply {
+                    text = "Everything you play this week counts. New quests in ${week / 86400}d ${week / 3600 % 24}h."
+                    ellipsize = null
+                    setPadding(0, c.dp(4), 0, c.dp(8))
+                })
+            }
+            val accent = when (tier) { "easy" -> Ui.GREEN; "medium" -> 0xFFFFB84D.toInt(); "weekly" -> 0xFFA78BFA.toInt(); else -> 0xFFFF6B6B.toInt() }
             val progress = quest.optInt("progress")
             val target = quest.optInt("target").coerceAtLeast(1)
             val done = quest.optBoolean("done")
@@ -141,14 +156,20 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
             body.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = c.dp(10) })
         }
         body.addView(c.label(12f, Ui.MUTED, lines = 4).apply {
-            text = "Each quest pays once a day, and days start at midnight in Vietnam. Orbs are earned only by listening, and they cannot be turned into money."
+            text = "Daily quests pay once a day and weekly ones once a week. Days start at midnight in Vietnam, weeks on Monday. Orbs are earned only by listening, and they cannot be turned into money."
             ellipsize = null
             setPadding(0, c.dp(16), 0, 0)
         })
     }
 
     private fun drawItems(body: LinearLayout, kind: String) {
-        val list = Shop.items.filter { it.kind == kind }
+        val lyric = kind == LyricLook.FX || kind == LyricLook.BG
+        if (lyric) body.addView(c.label(13f, Ui.MUTED, lines = 3).apply {
+            text = (if (kind == LyricLook.FX) "How the words appear" else "Behind the words") + " on the lyrics page. \"Use\" sets it for every song; Style on the lyrics page can set it for one song."
+            ellipsize = null
+            setPadding(0, c.dp(8), 0, 0)
+        })
+        val list = if (lyric) LyricLook.items(c, kind).filter { it.tier != "free" } else Shop.items.filter { it.kind == kind }
         var row: LinearLayout? = null
         list.forEachIndexed { i, item ->
             if (i % 2 == 0) {
@@ -159,6 +180,7 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
             fill(holder, item)
             row!!.addView(holder, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (i % 2 == 0) marginEnd = c.dp(5) else marginStart = c.dp(5) })
         }
+        if (list.size % 2 == 1) row!!.addView(View(c), LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = c.dp(5) })
     }
 
     /** One shop card. Picking a colour redraws just this card. */
@@ -166,13 +188,16 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
         holder.removeAllViews()
         // Owning is per colour: open each card on the colour you wear, else one you own, else the first.
         fun has(i: Int) = item.id + ":" + item.variants[i].id in Shop.owned
+        val lyric = item.kind == LyricLook.FX || item.kind == LyricLook.BG
+        // Lyric looks are not worn on the profile: the one in use is the lyrics style of every song.
+        val worn = if (lyric) LyricLook.pick(c, null, item.kind) else Shop.equipped.optString(item.kind)
         val index = chosen[item.id]
-            ?: item.variants.indices.firstOrNull { Shop.equipped.optString(item.kind) == item.id + ":" + item.variants[it].id }
+            ?: item.variants.indices.firstOrNull { worn == item.id + ":" + item.variants[it].id }
             ?: item.variants.indices.firstOrNull(::has) ?: 0
         val variant = item.variants[index]
         val key = item.id + ":" + variant.id
         val owns = key in Shop.owned
-        val wearing = Shop.equipped.optString(item.kind) == key
+        val wearing = worn == key
 
         val stage = FrameLayout(c).apply {
             background = roundRect(0xFF17171C.toInt(), c.dp(12))
@@ -198,6 +223,12 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
                 stage.addView(View(c).apply { background = roundRect(0xFF22222A.toInt(), c.dp(8)) }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT).apply { setMargins(c.dp(16), c.dp(16), c.dp(16), c.dp(16)) })
                 stage.addView(FrameOverlay(c).apply { show(item, variant, 28) }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT).apply { setMargins(c.dp(8), c.dp(8), c.dp(8), c.dp(8)) })
             }
+            LyricLook.FX, LyricLook.BG -> {
+                stage.clipRounded(c.dp(12))
+                // A background fills the card (what sticks out is cut off); words must fit inside it.
+                val w = if (item.kind == LyricLook.FX) 156 else 240
+                stage.addView(LyricStyle.preview(c, item, variant, w, h), FrameLayout.LayoutParams(c.dp(w), c.dp(h), Gravity.CENTER))
+            }
             else -> {
                 stage.addView(View(c).apply { background = roundRect(0xFF22222A.toInt(), c.dp(8)) }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT).apply { setMargins(c.dp(8), c.dp(8), c.dp(8), c.dp(8)) })
                 stage.addView(EffectView(c).apply { show(item, variant) }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -216,12 +247,16 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
         }
         val need = item.price - Shop.orbs
         val action = when {
+            lyric && owns -> button(if (wearing) "In use" else "Use", primary = !wearing) {
+                val off = if (item.kind == LyricLook.FX) "lfx_classic:default" else "lbg_none:default"
+                if (LyricLook.choose(c, null, item.kind, if (wearing) off else key)) { if (!wearing) c.say("${item.name} is on for every song"); onChange() }
+            }
             wearing -> button("Wearing", primary = false) { act("/me/equip", JSONObject().put("kind", item.kind).put("item", JSONObject.NULL)) { Shop.apply(it) } }
             owns -> button("Wear") { act("/me/equip", JSONObject().put("kind", item.kind).put("item", item.id).put("variant", variant.id)) { Shop.apply(it); c.say("${item.name} is on") } }
             need > 0 -> button("◆ ${item.price}", enabled = false) {}
             else -> button("Buy  ◆ ${item.price}") {
                 (c as Activity).ask("Buy ${item.name}?", "${variant.label} for ${item.price} Orbs. You have ${Shop.orbs}.", ok = "Buy") {
-                    act("/shop/buy", JSONObject().put("item", item.id).put("variant", variant.id)) { Shop.apply(it); c.say("${item.name} is yours") }
+                    act("/shop/buy", JSONObject().put("item", item.id).put("variant", variant.id)) { Shop.apply(it); LyricLook.take(c, it); c.say("${item.name} is yours") }
                 }
             }
         }

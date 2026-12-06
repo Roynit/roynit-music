@@ -370,11 +370,22 @@ impl App {
         ui.label(RichText::new("Daily quests").size(20.).bold());
         ui.label(RichText::new(format!("Listen with Roy Music to make progress. New quests in {}h {}m.", left / 3600, left / 60 % 60)).color(crate::skins::muted()));
         ui.add_space(8.);
+        let mut weekly = false;
         for quest in quests["quests"].as_array().cloned().unwrap_or_default() {
             let tier = quest["tier"].as_str().unwrap_or("easy");
+            if tier == "weekly" && !weekly {
+                // The weekly ones come last.
+                weekly = true;
+                let left = quests["week_resets_in"].as_i64().unwrap_or(0);
+                ui.add_space(14.);
+                ui.label(RichText::new("Weekly quests").size(20.).bold());
+                ui.label(RichText::new(format!("Everything you play this week counts. New quests in {}d {}h.", left / 86400, left / 3600 % 24)).color(crate::skins::muted()));
+                ui.add_space(8.);
+            }
             let accent = match tier {
                 "easy" => GREEN,
                 "medium" => Color32::from_rgb(0xFF, 0xB8, 0x4D),
+                "weekly" => Color32::from_rgb(0xA7, 0x8B, 0xFA),
                 _ => Color32::from_rgb(0xFF, 0x6B, 0x6B),
             };
             let progress = quest["progress"].as_u64().unwrap_or(0);
@@ -413,7 +424,7 @@ impl App {
             ui.add_space(8.);
         }
         ui.add_space(6.);
-        ui.add(egui::Label::new(RichText::new("Each quest pays once a day, and days start at midnight in Vietnam. Orbs are earned only by listening, and they cannot be turned into money.").small().color(crate::skins::muted())).wrap());
+        ui.add(egui::Label::new(RichText::new("Daily quests pay once a day and weekly ones once a week. Days start at midnight in Vietnam, weeks on Monday. Orbs are earned only by listening, and they cannot be turned into money.").small().color(crate::skins::muted())).wrap());
     }
 
     fn items_view(&mut self, ui: &mut egui::Ui, width: f32) {

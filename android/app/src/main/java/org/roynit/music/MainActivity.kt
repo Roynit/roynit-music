@@ -333,10 +333,10 @@ class MainActivity : Activity(), SongHost {
         if ((requestCode == 11 || requestCode == 12) && resultCode == RESULT_OK) data?.data?.let(friends::picked)
         if (requestCode == 13 && resultCode == RESULT_OK) data?.data?.let(library::coverPicked)
         if (requestCode == 14 || requestCode == 15) chat.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == CustomScreen.PICK_LYRIC_PICTURE && resultCode == RESULT_OK) data?.data?.let { uri ->
+        if (requestCode == LyricStyle.PICK_PICTURE && resultCode == RESULT_OK) data?.data?.let { uri ->
             Thread {
                 val ok = LyricLook.savePicture(this, uri)
-                runOnUiThread { android.widget.Toast.makeText(this, if (ok) "Lyrics picture saved" else "That picture could not be read", android.widget.Toast.LENGTH_SHORT).show() }
+                runOnUiThread { nowPlaying.applyScene(); android.widget.Toast.makeText(this, if (ok) "Lyrics picture saved" else "That picture could not be read", android.widget.Toast.LENGTH_SHORT).show() }
             }.start()
         }
     }

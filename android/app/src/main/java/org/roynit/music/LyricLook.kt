@@ -14,10 +14,10 @@ import java.io.File
 import java.security.MessageDigest
 
 /**
- * The lyric background the account picked on the PC app (synced through `/me/lyrics`). Only the video scenes are
- * drawn here; they want a wide screen, so the lyrics page turns sideways for them. The scenes come from the server's
- * shop (new ones need no app update), and a clip is downloaded only for an account that bought it, into that
- * account's own folder, so another account on the same phone never plays it.
+ * The lyric effect and background the account picked, for every song or one song, shared with the PC app through
+ * `/me/lyrics` (the newest change wins). Video scenes want a wide screen, so the lyrics page turns sideways for them.
+ * They come from the server's shop (new ones need no app update), and a clip is downloaded only for an account that
+ * bought it, into that account's own folder, so another account on the same phone never plays it.
  */
 object LyricLook {
     /**
@@ -57,18 +57,141 @@ object LyricLook {
 
     private fun account() = Account.profile.optString("id").takeIf { Account.signedIn && it.isNotEmpty() }
 
-    /** This song's pick of [kind] ("fx" or "bg"): its own first, then the usual one, as "item:variant". */
-    private fun pick(context: Context, song: Song?, kind: String): String {
-        val styles = runCatching { JSONObject(prefs(context).getString("lyric_styles", "{}")!!) }.getOrNull() ?: return ""
-        val own = song?.key?.takeIf { it.isNotEmpty() }?.let { styles.optJSONObject("songs")?.optJSONObject(it)?.optString(kind) }
-        return own?.takeIf { it.isNotEmpty() } ?: styles.optString(kind)
+    const val FX = "lyric_fx"
+    const val BG = "lyric_bg"
+    private const val STYLES_OF = "lyric_styles_account"
+
+    private fun v(id: String, label: String, color: Int) = Shop.Variant(id, label, color or 0xFF000000.toInt())
+    private fun look(id: String, name: String, tier: String, price: Int, variants: List<Shop.Variant>, motion: String = id) =
+        Shop.Item(id, if (id.startsWith("lfx_")) FX else BG, name, tier, price, motion, "", "", variants, emptyList(), null)
+    private val plain = listOf(v("default", "Default", 0xD8D8DC))
+
+    /** The looks this app draws itself, as in the PC app's lyric_fx.rs. An effect's `anim` is the motion that draws it. */
+    private val builtIn = listOf(
+        look("lfx_classic", "Classic", "free", 0, plain),
+        look("lfx_glitch", "Glitch", "epic", 900, listOf(v("white", "White", 0xF4F4F4), v("ice", "Ice", 0xBFEFFF), v("rose", "Rose", 0xFFC6DA))),
+        look("lfx_rise", "Rise", "rare", 600, listOf(v("white", "White", 0xF7F7F2), v("gold", "Gold", 0xFFD98A), v("mint", "Mint", 0xA8F0CF))),
+        look("lfx_glow", "Neon glow", "rare", 700, listOf(v("violet", "Violet", 0xC9A2FF), v("cyan", "Cyan", 0x7FE8FF), v("pink", "Pink", 0xFF8FCB))),
+        look("lbg_none", "Plain", "free", 0, plain),
+        look("lbg_cover", "Album art", "free", 0, plain),
+        look("lbg_picture", "Your picture", "free", 0, plain),
+        look("lbg_city", "Night city", "epic", 1000, listOf(v("mono", "Mono", 0x8A8D94), v("blue", "Blue hour", 0x6F8FBF), v("amber", "Amber", 0xD9A35F))),
+        look("lbg_rain", "Rain", "rare", 700, listOf(v("blue", "Blue", 0x7FA6D9), v("gray", "Gray", 0x9EA3AB))),
+        look("lbg_stars", "Starry night", "common", 500, listOf(v("default", "Night", 0xAFC0FF))),
+        look("lbg_meteors", "Meteor shower", "rare", 600, listOf(v("default", "Night", 0x9DB4FF))),
+        look("lbg_aurora", "Aurora", "epic", 800, listOf(v("default", "Green", 0x5CF2B0))),
+        look("lbg_snow", "Snowfall", "common", 500, listOf(v("default", "Snow", 0xDDE9F7))),
+        look("lbg_petals", "Sakura", "rare", 600, listOf(v("default", "Pink", 0xF4A6C0))),
+        look("lbg_smoke", "Color smoke", "rare", 700, listOf(v("default", "Amber", 0xE8A862))),
+    )
+
+    private fun saved(context: Context, key: String) =
+        runCatching { JSONObject(prefs(context).getString(key, "{}")!!) }.getOrDefault(JSONObject())
+    private fun list(context: Context, key: String): List<JSONObject> =
+        runCatching { JSONArray(prefs(context).getString(key, "[]")!!).let { a -> (0 until a.length()).map(a::getJSONObject) } }.getOrDefault(emptyList())
+
+    /** Every look of [kind] ([FX] or [BG]): the ones built in, then the server's own effects or video scenes. */
+    fun items(context: Context, kind: String): List<Shop.Item> {
+        val prices = saved(context, "lyric_prices")
+        val own = builtIn.filter { it.kind == kind }.onEach { it.price = prices.optInt(it.id, it.price) }
+        val more = if (kind == BG) list(context, "scenes").map { o ->
+            look(o.optString("id"), o.optString("name"), o.optString("tier"), o.optInt("price"), listOf(v("default", "Moving picture", 0xE8B070)))
+        } else list(context, "lyric_effects").mapNotNull { o ->
+            val motion = when (o.optString("motion")) { "glitch" -> "lfx_glitch"; "rise" -> "lfx_rise"; "glow" -> "lfx_glow"; else -> return@mapNotNull null }
+            val colors = o.optJSONArray("variants") ?: return@mapNotNull null
+            val variants = (0 until colors.length()).mapNotNull { i ->
+                val a = colors.optJSONArray(i)
+                a?.optString(2)?.removePrefix("#")?.toIntOrNull(16)?.let { v(a.optString(0), a.optString(1), it) }
+            }
+            if (variants.isEmpty()) null else look(o.optString("id"), o.optString("name"), o.optString("tier"), o.optInt("price"), variants, motion)
+        }
+        return own + more
     }
 
-    /** Whether the signed-in account bought [id]; another account on this phone never shares it. */
-    private fun owns(context: Context, id: String): Boolean {
+    /** The saved looks of the account signed in (or of this phone when nobody is); never another account's. */
+    private fun styles(context: Context): JSONObject {
+        val of = prefs(context).getString(STYLES_OF, null)
+        return if (of != null && of != account().orEmpty()) JSONObject() else saved(context, "lyric_styles")
+    }
+
+    /** The id the PC app knows this song by. */
+    private fun keyOf(song: Song) = when {
+        song.key.isNotEmpty() -> song.key
+        song.id.startsWith("sp:") -> "spotify:" + song.id.removePrefix("sp:")
+        song.id.startsWith("sc:") -> "soundcloud:" + song.id.removePrefix("sc:")
+        song.platform == "youtube" -> "youtube:${song.id}"
+        else -> "ytmusic:${song.id}"
+    }
+
+    private fun own(styles: JSONObject, song: Song?) = song?.let { styles.optJSONObject("songs")?.optJSONObject(keyOf(it)) }
+    private fun short(kind: String) = if (kind == FX) "fx" else "bg"
+
+    /** Whether [song] has a look of its own. */
+    fun hasOwn(context: Context, song: Song) = own(styles(context), song) != null
+
+    /** The pick of [kind] as "item:variant": [song]'s own first, then the one for every song (also with no [song]). */
+    fun pick(context: Context, song: Song?, kind: String): String {
+        val styles = styles(context)
+        return own(styles, song)?.optString(short(kind))?.takeIf { it.isNotEmpty() }
+            ?: styles.optString(short(kind)).ifEmpty { if (kind == FX) "lfx_classic:default" else "lbg_none:default" }
+    }
+
+    /** Uses the look [value] ("item:variant") for [song], or for every song when it is null. False when not saved. */
+    fun choose(context: Context, song: Song?, kind: String, value: String) = save(context) { target(it, song).put(short(kind), value) }
+
+    /** [song] goes back to the look of every song. */
+    fun forget(context: Context, song: Song) = save(context) { it.optJSONObject("songs")?.remove(keyOf(song)) }
+
+    /** Where the words go on "Your picture": the middle of their height (a share of the screen) and their size. */
+    fun spot(context: Context, song: Song?): Pair<Float, Float> {
+        val styles = styles(context)
+        val spot = own(styles, song)?.optJSONObject("spot") ?: styles.optJSONObject("spot") ?: JSONObject()
+        return spot.optDouble("y", 0.46).toFloat() to spot.optDouble("size", 1.0).toFloat()
+    }
+
+    /** Moves the words on "Your picture"; the side and width set on the PC stay. */
+    fun place(context: Context, song: Song?, y: Float, size: Float) = save(context) { styles ->
+        val old = own(styles, song)?.optJSONObject("spot") ?: styles.optJSONObject("spot") ?: JSONObject().put("x", 0.5).put("width", 0.76).put("left", false)
+        target(styles, song).put("spot", JSONObject(old.toString()).put("y", y.toDouble()).put("size", size.toDouble()))
+    }
+
+    /** The part of [styles] a change goes to, made if needed. */
+    private fun target(styles: JSONObject, song: Song?): JSONObject {
+        if (song == null) return styles
+        val songs = styles.optJSONObject("songs") ?: JSONObject().also { styles.put("songs", it) }
+        return songs.optJSONObject(keyOf(song)) ?: JSONObject().also { songs.put(keyOf(song), it) }
+    }
+
+    private fun save(context: Context, edit: (JSONObject) -> Unit): Boolean {
+        val who = account()
+        // Saving before this account's looks arrived would replace all of them with this one change.
+        if (who != null && prefs(context).getString(STYLES_OF, null) != who) {
+            android.widget.Toast.makeText(context, "Your lyrics styles are still loading. Try again in a moment.", android.widget.Toast.LENGTH_LONG).show()
+            sync(context) {}
+            return false
+        }
+        val styles = styles(context)
+        edit(styles)
+        styles.put("at", maxOf(System.currentTimeMillis() / 1000, styles.optLong("at") + 1))
+        prefs(context).edit().putString("lyric_styles", styles.toString()).putString(STYLES_OF, who.orEmpty()).apply()
+        if (who != null) push(styles)
+        return true
+    }
+
+    /** Sends the looks to the account. When that fails, the next [sync] sees they are newer and sends them again. */
+    private fun push(styles: JSONObject) {
+        val body = JSONObject(styles.toString())
+        Thread { Account.call("PUT", "/me/lyrics", body) }.start()
+    }
+
+    /** Whether the look "item:variant" can be used: a free one, or one the signed-in account bought. */
+    fun owns(context: Context, look: String): Boolean {
+        val id = look.substringBefore(':')
+        if (builtIn.any { it.id == id && it.tier == "free" }) return true
         val who = account() ?: return false
-        val owned = runCatching { JSONObject(prefs(context).getString("scene_owned", "{}")!!) }.getOrNull() ?: return false
-        return owned.optString("account") == who && owned.optJSONArray("ids")?.let { a -> (0 until a.length()).any { a.optString(it) == id } } == true
+        val owned = saved(context, "scene_owned")
+        // Apps up to 0.2.7 kept the item's id alone.
+        return owned.optString("account") == who && owned.optJSONArray("ids")?.let { a -> (0 until a.length()).any { a.optString(it) == look || a.optString(it) == id } } == true
     }
 
     /**
@@ -76,27 +199,63 @@ object LyricLook {
      * Effects the server lists name one of the motions this app draws, so new ones need no app update.
      */
     fun effect(context: Context, song: Song?): Pair<String, Int>? {
-        val pick = pick(context, song, "fx")
-        val id = pick.substringBefore(':')
-        if (!owns(context, id)) return null
-        LyricStage.COLORS[pick]?.let { return id to (it or 0xFF000000.toInt()) }
-        val list = runCatching { JSONArray(prefs(context).getString("lyric_effects", "[]")!!) }.getOrNull() ?: return null
-        val o = (0 until list.length()).map { list.getJSONObject(it) }.firstOrNull { it.optString("id") == id } ?: return null
-        val motion = when (o.optString("motion")) { "glitch" -> "lfx_glitch"; "rise" -> "lfx_rise"; "glow" -> "lfx_glow"; else -> return null }
-        val variants = o.optJSONArray("variants") ?: return null
-        val variant = pick.substringAfter(':')
-        val hex = (0 until variants.length()).mapNotNull { variants.optJSONArray(it) }.firstOrNull { it.optString(0) == variant }?.optString(2) ?: return null
-        val color = hex.removePrefix("#").toIntOrNull(16) ?: return null
-        return motion to (color or 0xFF000000.toInt())
+        val pick = pick(context, song, FX)
+        if (pick.startsWith("lfx_classic:") || !owns(context, pick)) return null
+        val item = items(context, FX).firstOrNull { it.id == pick.substringBefore(':') } ?: return null
+        val variant = item.variants.firstOrNull { it.id == pick.substringAfter(':') } ?: return null
+        return item.anim to variant.color
+    }
+
+    /** The background this song shows, as "item:variant"; the plain one when the pick was not bought. */
+    fun background(context: Context, song: Song?) = pick(context, song, BG).takeIf { owns(context, it) } ?: "lbg_none:default"
+
+    /** A background this app draws itself (city, rain, stars ...), moving; null for the others. */
+    fun drawn(context: Context, look: String): SkinBackdrop? {
+        val item = builtIn.firstOrNull { it.id == look.substringBefore(':') } ?: return null
+        val tone = (item.variants.firstOrNull { it.id == look.substringAfter(':') } ?: item.variants[0]).color
+        fun scene(effect: Skins.Effect, chrome: Int, veil: Float = 0.45f) = SkinBackdrop(context, effect, chrome or 0xFF000000.toInt(), tone, veil)
+        return when (item.id) {
+            "lbg_city" -> scene(Skins.Effect.CITY, 0x1E2025, 0.7f)
+            "lbg_rain" -> scene(Skins.Effect.RAIN, 0x0C0E13, 0.6f)
+            "lbg_stars" -> scene(Skins.Effect.STARS, 0x0B0F2E)
+            "lbg_meteors" -> scene(Skins.Effect.METEORS, 0x070B1A)
+            "lbg_aurora" -> scene(Skins.Effect.AURORA, 0x04101A)
+            "lbg_snow" -> scene(Skins.Effect.SNOW, 0x0D1626)
+            "lbg_petals" -> scene(Skins.Effect.PETALS, 0x1E0E18)
+            "lbg_smoke" -> scene(Skins.Effect.SMOKE, 0x120905)
+            else -> null
+        }
+    }
+
+    /** The still of a video scene, for its preview; kept on the phone after the first time. */
+    fun poster(view: android.widget.ImageView, id: String) {
+        val context = view.context.applicationContext
+        val sha = list(context, "scenes").firstOrNull { it.optString("id") == id }?.optString("sha256").orEmpty()
+        val file = File(context.cacheDir, "poster-$id-${sha.take(12)}.jpg")
+        Thread {
+            if (file.length() == 0L) {
+                val part = File.createTempFile("poster", ".part", context.cacheDir)
+                if (Account.download("/scenes/$id/poster", part) {} != null || !part.renameTo(file)) part.delete()
+            }
+            val bitmap = decode(file, 400)
+            if (bitmap != null) main.post { view.setImageBitmap(bitmap) }
+        }.start()
+    }
+
+    /** A picture file, no larger than needed for [px] across; null when it cannot be read. */
+    fun decode(file: File, px: Int): android.graphics.Bitmap? {
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(file.path, bounds)
+        var sample = 1
+        while (minOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= px) sample *= 2
+        return android.graphics.BitmapFactory.decodeFile(file.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
     }
 
     /** The scene this song shows (its own pick first, then the usual one), or null for the plain page. */
     fun scene(context: Context, song: Song?): Scene? {
-        val prefs = prefs(context)
-        val id = pick(context, song, "bg").substringBefore(':')
-        if (!id.startsWith("lbg_vid_") || !owns(context, id)) return null
-        val list = runCatching { JSONArray(prefs.getString("scenes", "[]")!!) }.getOrNull() ?: return null
-        val o = (0 until list.length()).map { list.getJSONObject(it) }.firstOrNull { it.optString("id") == id } ?: return null
+        val id = background(context, song).substringBefore(':')
+        if (!id.startsWith("lbg_vid_")) return null
+        val o = list(context, "scenes").firstOrNull { it.optString("id") == id } ?: return null
         val spot = o.optJSONObject("spot") ?: JSONObject()
         return Scene(
             id, o.optString("sha256"), o.optLong("bytes"), o.optInt("width", 16), o.optInt("height", 9),
@@ -107,18 +266,16 @@ object LyricLook {
 
     /**
      * The listener's own picture behind the lyrics, when the look is "Your picture" and one was chosen on this phone
-     * (Settings → Custom): the file, and where the middle of the words goes (a share of the height) at what size.
+     * (in Lyrics style): the file, and where the middle of the words goes (a share of the height) at what size.
      * The place comes from the account, the song's own first; the picture stays on each device.
      */
     class Picture(val file: File, val y: Float, val size: Float)
 
     fun picture(context: Context, song: Song?): Picture? {
-        if (pick(context, song, "bg").substringBefore(':') != "lbg_picture") return null
+        if (!pick(context, song, BG).startsWith("lbg_picture:")) return null
         val file = pictureFile(context).takeIf { it.length() > 0 } ?: return null
-        val styles = runCatching { JSONObject(prefs(context).getString("lyric_styles", "{}")!!) }.getOrNull() ?: JSONObject()
-        val own = song?.key?.takeIf { it.isNotEmpty() }?.let { styles.optJSONObject("songs")?.optJSONObject(it)?.optJSONObject("spot") }
-        val spot = own ?: styles.optJSONObject("spot")
-        return Picture(file, spot?.optDouble("y", 0.46)?.toFloat() ?: 0.46f, spot?.optDouble("size", 1.0)?.toFloat() ?: 1f)
+        val (y, size) = spot(context, song)
+        return Picture(file, y, size)
     }
 
     fun pictureFile(context: Context) = File(context.filesDir, "lyric_picture")
@@ -172,26 +329,50 @@ object LyricLook {
 
     /** Fetches the account's looks and the shop's scenes and effects; calls [changed] on the main thread when anything differs. */
     fun sync(context: Context, changed: () -> Unit) {
+        val who = account() ?: return
         Thread {
-            val prefs = prefs(context)
-            val edit = prefs.edit()
-            var differs = false
-            fun keep(key: String, value: String) { if (value != prefs.getString(key, null)) { edit.putString(key, value); differs = true } }
-            Account.call("GET", "/me/lyrics").optJSONObject("styles")?.let { keep("lyric_styles", it.toString()) }
+            val mine = Account.call("GET", "/me/lyrics")
             val shop = Account.call("GET", "/shop")
-            val who = account()
-            if (!shop.has("error") && who != null) {
-                val items = shop.optJSONArray("items") ?: JSONArray()
-                val scenes = JSONArray().apply { for (i in 0 until items.length()) items.getJSONObject(i).optJSONObject("scene")?.let { put(it) } }
-                keep("scenes", scenes.toString())
-                val effects = JSONArray().apply { for (i in 0 until items.length()) items.getJSONObject(i).optJSONObject("effect")?.let { put(it) } }
-                keep("lyric_effects", effects.toString())
-                val list = shop.optJSONArray("owned") ?: JSONArray()
-                val ids = JSONArray().apply { for (i in 0 until list.length()) list.getJSONObject(i).optString("item").takeIf { it.startsWith("lbg_vid_") || it.startsWith("lfx_") }?.let { put(it) } }
-                keep("scene_owned", JSONObject().put("account", who).put("ids", ids).toString())
+            main.post {
+                if (account() != who) return@post
+                val styles = !mine.has("error") && merge(context, who, mine.optJSONObject("styles"))
+                if (!shop.has("error")) Shop.apply(shop)
+                if ((!shop.has("error") && take(context, shop)) || styles) changed()
             }
-            if (differs) { edit.apply(); main.post(changed) }
         }.start()
+    }
+
+    /** The newest change wins: takes the [server]'s looks, or sends this phone's when they are newer. True when they changed here. */
+    private fun merge(context: Context, who: String, server: JSONObject?): Boolean {
+        val before = prefs(context).getString("lyric_styles", "{}")
+        if (prefs(context).getString(STYLES_OF, null) == who) {
+            val here = styles(context)
+            if (here.optLong("at") > (server?.optLong("at") ?: 0)) { push(here); return false }
+        }
+        val text = (server ?: JSONObject()).toString()
+        prefs(context).edit().putString("lyric_styles", text).putString(STYLES_OF, who).apply()
+        return text != before
+    }
+
+    /** Keeps the lyric looks of a shop reply (what is sold, the prices, what this account owns). True when anything differs. */
+    fun take(context: Context, shop: JSONObject): Boolean {
+        val who = account() ?: return false
+        val prefs = prefs(context)
+        val edit = prefs.edit()
+        var differs = false
+        fun keep(key: String, value: String) { if (value != prefs.getString(key, null)) { edit.putString(key, value); differs = true } }
+        shop.optJSONArray("items")?.let { a ->
+            val items = (0 until a.length()).map(a::getJSONObject)
+            keep("scenes", JSONArray(items.mapNotNull { it.optJSONObject("scene") }).toString())
+            keep("lyric_effects", JSONArray(items.mapNotNull { it.optJSONObject("effect") }).toString())
+            keep("lyric_prices", JSONObject().apply { items.filter { it.optString("kind").startsWith("lyric_") }.forEach { put(it.optString("id"), it.optInt("price")) } }.toString())
+        }
+        shop.optJSONArray("owned")?.let { a ->
+            val bought = (0 until a.length()).map(a::getJSONObject).filter { it.optString("item").startsWith("lbg_") || it.optString("item").startsWith("lfx_") }
+            keep("scene_owned", JSONObject().put("account", who).put("ids", JSONArray(bought.map { it.optString("item") + ":" + it.optString("variant") })).toString())
+        }
+        edit.apply()
+        return differs
     }
 
     private fun prefs(context: Context) = context.getSharedPreferences("roy", Context.MODE_PRIVATE)

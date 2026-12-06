@@ -1,4 +1,4 @@
-// Daily listening quests and the Orbs shop. The Worker counts the listening itself, so a client cannot just claim time.
+// Daily and weekly listening quests and the Orbs shop. The Worker counts the listening itself, so a client cannot just claim time.
 import { SHOP as ITEMS } from "./shop_catalog.mjs";
 import SCENES from "./scenes.json";
 import EFFECTS from "./effects.json";
@@ -16,17 +16,30 @@ const SHOP = [
 const DAY_OFFSET = 7 * 3600;
 export const dayOf = (seconds) => Math.floor((seconds + DAY_OFFSET) / 86400);
 const dayEnd = (day) => (day + 1) * 86400 - DAY_OFFSET;
+// A week starts on Monday (day 0, 1 January 1970, was a Thursday).
+const weekOf = (day) => Math.floor((day + 3) / 7);
+const weekStart = (week) => week * 7 - 3;
 
-// Three quests a day, one of each difficulty, each claimable once. The most a person can earn in a day is 50 + 140 + 350.
+// Five quests a day (one from each list), each claimable once. The most a person can earn in a day is 50 + 60 + 140 + 130 + 350.
 const POOL = {
   easy: [
     {id: "min10", type: "minutes", target: 10, orbs: 50, title: "Listen for 10 minutes"},
     {id: "songs3", type: "songs", target: 3, orbs: 50, title: "Play 3 different songs"},
   ],
+  easy2: [
+    {id: "repeat6", type: "repeat", target: 6, orbs: 60, title: "Spend 6 minutes on one song"},
+    {id: "fan2", type: "fan", target: 2, orbs: 60, title: "Play 2 songs by the same artist"},
+    {id: "artists3", type: "artists", target: 3, orbs: 60, title: "Hear 3 different artists"},
+  ],
   medium: [
     {id: "min30", type: "minutes", target: 30, orbs: 130, title: "Listen for 30 minutes"},
     {id: "songs8", type: "songs", target: 8, orbs: 130, title: "Play 8 different songs"},
     {id: "artists4", type: "artists", target: 4, orbs: 140, title: "Hear 4 different artists"},
+  ],
+  medium2: [
+    {id: "repeat12", type: "repeat", target: 12, orbs: 120, title: "Spend 12 minutes on one song"},
+    {id: "fan4", type: "fan", target: 4, orbs: 130, title: "Play 4 songs by the same artist"},
+    {id: "min45", type: "minutes", target: 45, orbs: 130, title: "Listen for 45 minutes"},
   ],
   hard: [
     {id: "min90", type: "minutes", target: 90, orbs: 320, title: "Listen for 90 minutes"},
@@ -34,17 +47,65 @@ const POOL = {
     {id: "artists8", type: "artists", target: 8, orbs: 350, title: "Hear 8 different artists"},
   ],
 };
+// Four quests a week, one from each list. The most a person can earn from them in a week is 400 + 350 + 400 + 600.
+const WEEKLY = [
+  [
+    {id: "w_min180", type: "minutes", target: 180, orbs: 300, title: "Listen for 180 minutes this week"},
+    {id: "w_min300", type: "minutes", target: 300, orbs: 400, title: "Listen for 300 minutes this week"},
+  ],
+  [
+    {id: "w_songs40", type: "songs", target: 40, orbs: 300, title: "Play 40 different songs this week"},
+    {id: "w_artists20", type: "artists", target: 20, orbs: 350, title: "Hear 20 different artists this week"},
+    {id: "w_fan10", type: "fan", target: 10, orbs: 300, title: "Play 10 songs by the same artist this week"},
+  ],
+  [
+    {id: "w_days4", type: "days", target: 4, orbs: 300, title: "Listen for 10 minutes on 4 days this week"},
+    {id: "w_days5", type: "days", target: 5, orbs: 400, title: "Listen for 10 minutes on 5 days this week"},
+  ],
+  [
+    {id: "w_quests10", type: "claims", target: 10, orbs: 400, title: "Claim 10 daily quests this week"},
+    {id: "w_quests15", type: "claims", target: 15, orbs: 600, title: "Claim 15 daily quests this week"},
+  ],
+];
 const SONG_MIN = 20;          // seconds of a song before it counts as played
 const BEAT = 45;              // longest gap between two heartbeats that still counts as listening
 const DAILY_CAP = 3 * 3600;   // listening beyond three hours a day earns nothing more
 
-export function questsFor(day) {
-  const pick = (list, salt) => list[Math.abs(Math.imul(day + salt, 2654435761) >>> 0) % list.length];
-  return [{tier: "easy", ...pick(POOL.easy, 1)}, {tier: "medium", ...pick(POOL.medium, 2)}, {tier: "hard", ...pick(POOL.hard, 3)}];
-}
+const pick = (list, n) => list[(Math.imul(n, 2654435761) >>> 0) % list.length];
+export const questsFor = (day) => [
+  {tier: "easy", ...pick(POOL.easy, day + 1)}, {tier: "easy", ...pick(POOL.easy2, day + 4)},
+  {tier: "medium", ...pick(POOL.medium, day + 2)}, {tier: "medium", ...pick(POOL.medium2, day + 5)},
+  {tier: "hard", ...pick(POOL.hard, day + 3)},
+];
+// Apps from before weekly quests list them with the daily ones, labelled by this tier.
+const weeklyFor = (week) => WEEKLY.map((list, i) => ({tier: "weekly", ...pick(list, week + i)}));
 
 const parse = (text, fallback) => { try { const v = JSON.parse(text); return v ?? fallback; } catch { return fallback; } };
-const progressOf = (quest, row) => quest.type === "minutes" ? Math.floor((row?.seconds || 0) / 60) : quest.type === "songs" ? parse(row?.songs, []).length : parse(row?.artists, []).length;
+
+/** How far a quest is, over the days it covers: today's row for a daily quest, the week's rows for a weekly one. */
+function progressOf(quest, rows) {
+  const all = (column) => new Set(rows.flatMap((r) => parse(r[column], [])));
+  switch (quest.type) {
+    case "minutes": return Math.floor(rows.reduce((sum, r) => sum + r.seconds, 0) / 60);
+    case "songs": return all("songs").size;
+    case "artists": return all("artists").size;
+    case "days": return rows.filter((r) => r.seconds >= 600).length;
+    case "claims": return rows.reduce((sum, r) => sum + parse(r.claimed, []).length, 0);
+    case "repeat": return Math.floor(Math.max(0, ...rows.flatMap((r) => Object.values(parse(r.per_song, {})))) / 60);
+    case "fan": {
+      const by = {};
+      for (const key of all("songs")) {
+        const artist = (key.split("\u0000")[1] || "").split(",")[0].trim();
+        if (artist) by["a:" + artist] = (by["a:" + artist] || 0) + 1;
+      }
+      return Math.max(0, ...Object.values(by));
+    }
+  }
+}
+
+/** The person's listening this week, one row for each day with any. */
+const weekRows = async (env, userId, week) =>
+  (await env.DB.prepare("SELECT day,seconds,songs,artists,per_song,claimed FROM quest_day WHERE user_id=? AND day BETWEEN ? AND ?").bind(userId, weekStart(week), weekStart(week) + 6).all()).results;
 
 /** Credits a heartbeat that says something is playing. Called from the presence route. */
 export async function credit(env, userId, listening, at) {
@@ -82,28 +143,43 @@ export async function credit(env, userId, listening, at) {
 }
 
 export async function questState(env, userId, at) {
-  const day = dayOf(at);
-  const [row, me] = await Promise.all([
-    env.DB.prepare("SELECT * FROM quest_day WHERE user_id=? AND day=?").bind(userId, day).first(),
+  const day = dayOf(at), week = weekOf(day);
+  const [rows, paid, me] = await Promise.all([
+    weekRows(env, userId, week),
+    env.DB.prepare("SELECT quest FROM quest_week WHERE user_id=? AND week=?").bind(userId, week).all(),
     env.DB.prepare("SELECT orbs FROM users WHERE id=?").bind(userId).first(),
   ]);
-  const claimed = parse(row?.claimed, []);
+  const today = rows.filter((r) => r.day === day);
+  const show = (q, over, claimed) => {
+    const progress = Math.min(progressOf(q, over), q.target);
+    return {id: q.id, tier: q.tier, title: q.title, target: q.target, progress, orbs: q.orbs, done: progress >= q.target, claimed: claimed.includes(q.id)};
+  };
+  const claimedToday = parse(today[0]?.claimed, []), claimedWeek = paid.results.map((r) => r.quest);
   return {
-    day, resets_in: dayEnd(day) - at, orbs: me?.orbs || 0,
-    quests: questsFor(day).map((q) => {
-      const progress = Math.min(progressOf(q, row), q.target);
-      return {id: q.id, tier: q.tier, title: q.title, target: q.target, progress, orbs: q.orbs, done: progress >= q.target, claimed: claimed.includes(q.id)};
-    }),
+    day, resets_in: dayEnd(day) - at, week_resets_in: dayEnd(weekStart(week) + 6) - at, orbs: me?.orbs || 0,
+    quests: [...questsFor(day).map((q) => show(q, today, claimedToday)), ...weeklyFor(week).map((q) => show(q, rows, claimedWeek))],
   };
 }
 
 /** Pays out one finished quest. The balance and the claimed flag change together or not at all. */
 export async function claim(env, userId, questId, at, HttpError) {
-  const day = dayOf(at);
+  const day = dayOf(at), week = weekOf(day);
+  const weekly = weeklyFor(week).find((q) => q.id === questId);
+  if (weekly) {
+    if (progressOf(weekly, await weekRows(env, userId, week)) < weekly.target) throw new HttpError(409, "Finish the quest first.");
+    // The row can be added only once, and the Orbs follow only when it was.
+    const [added] = await env.DB.batch([
+      env.DB.prepare("INSERT OR IGNORE INTO quest_week(user_id,week,quest) VALUES (?,?,?)").bind(userId, week, weekly.id),
+      env.DB.prepare("UPDATE users SET orbs=orbs+? WHERE id=? AND changes()>0").bind(weekly.orbs, userId),
+      env.DB.prepare("INSERT INTO orb_log(user_id,delta,reason,at) SELECT ?1,?2,?3,?4 WHERE changes()>0").bind(userId, weekly.orbs, "quest:" + weekly.id, at),
+    ]);
+    if (added.meta.changes !== 1) throw new HttpError(409, "You already claimed this one this week.");
+    return questState(env, userId, at);
+  }
   const quest = questsFor(day).find((q) => q.id === questId);
   if (!quest) throw new HttpError(404, "That quest is not on today's list.");
   const row = await env.DB.prepare("SELECT * FROM quest_day WHERE user_id=? AND day=?").bind(userId, day).first();
-  if (!row || progressOf(quest, row) < quest.target) throw new HttpError(409, "Finish the quest first.");
+  if (!row || progressOf(quest, [row]) < quest.target) throw new HttpError(409, "Finish the quest first.");
   const old = row.claimed;
   const claimed = parse(old, []);
   if (claimed.includes(quest.id)) throw new HttpError(409, "You already claimed this one today.");

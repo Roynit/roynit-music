@@ -3,6 +3,7 @@ package org.roynit.music
 import android.animation.TimeAnimator
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
@@ -10,6 +11,7 @@ import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.view.View
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
@@ -22,7 +24,7 @@ import kotlin.math.sin
  * github.com/henrywizzrd/zyx); the drawing here is Roy Music's own.
  */
 object Skins {
-    enum class Effect { NONE, SNOW, LEAVES, BUBBLES, BEANS, PETALS, METEORS, STARS, AURORA, SMOKE, COVER }
+    enum class Effect { NONE, SNOW, LEAVES, BUBBLES, BEANS, PETALS, METEORS, STARS, AURORA, SMOKE, COVER, CITY, RAIN }
 
     class Skin(val id: String, val name: String, val pop: Boolean, val chrome: Int, val panel: Int, val text: Int, val muted: Int, val accent: Int, val onAccent: Int, val light: Boolean, val effect: Effect)
 
@@ -123,16 +125,22 @@ object Skins {
     fun overlay(alpha: Int): Int = (alpha.coerceIn(0, 255) shl 24) or (current.text and 0xFFFFFF)
 }
 
-/** The moving background of the current skin, drawn behind every screen. */
-class SkinBackdrop(context: Context) : View(context) {
+/**
+ * The moving background of the current skin, drawn behind every screen. The lyric backgrounds from the shop are the
+ * same drawings in their own colours (City and Rain are only for lyrics), darkened by [veil] so the words read.
+ */
+class SkinBackdrop(
+    context: Context, private val effect: Skins.Effect = Skins.current.effect, chrome: Int = Skins.current.chrome,
+    private val accent: Int = Skins.current.accent, private val veil: Float = 0f,
+) : View(context) {
     companion object {
         /** The main colour of the cover playing now, for the "Album colors" skin. */
         var coverTint = 0xFF2A2A40.toInt()
     }
 
-    private val effect = Skins.current.effect
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
+    private val seen = android.graphics.Rect()
     private var t = 0f
     private val clock = TimeAnimator().apply {
         var last = 0L
@@ -141,13 +149,13 @@ class SkinBackdrop(context: Context) : View(context) {
             if (total - last >= 33) {
                 last = total
                 t = total / 1000f
-                invalidate()
+                if (getGlobalVisibleRect(seen)) invalidate()
             }
         }
     }
 
     init {
-        setBackgroundColor(Skins.current.chrome)
+        setBackgroundColor(chrome)
         isClickable = false
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
@@ -316,7 +324,7 @@ class SkinBackdrop(context: Context) : View(context) {
             }
             Skins.Effect.SMOKE -> {
                 paint.style = Paint.Style.FILL
-                val colors = intArrayOf(Skins.current.accent, 0xFFB05A2A.toInt(), 0xFF6A3014.toInt())
+                val colors = intArrayOf(accent, 0xFFB05A2A.toInt(), 0xFF6A3014.toInt())
                 for (i in 0 until 6) {
                     val x = w * (0.5f + 0.42f * sin(t * (0.05f + rnd(i, 1) * 0.05f) + rnd(i, 2) * 6.28f))
                     val y = h * (0.5f + 0.4f * cos(t * (0.04f + rnd(i, 3) * 0.05f) + rnd(i, 4) * 6.28f))
@@ -326,6 +334,107 @@ class SkinBackdrop(context: Context) : View(context) {
                 }
                 paint.shader = null
             }
+            Skins.Effect.CITY -> city(c, w, h, d)
+            Skins.Effect.RAIN -> rain(c, w, h, d)
+        }
+        if (veil > 0f) c.drawColor(alpha(0, 0.28f * veil))
+    }
+
+    private fun mix(a: Int, b: Int, k: Float) = Color.rgb(
+        (Color.red(a) + (Color.red(b) - Color.red(a)) * k).toInt(),
+        (Color.green(a) + (Color.green(b) - Color.green(a)) * k).toInt(),
+        (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * k).toInt(),
+    )
+
+    /** A night street: three rows of buildings passing slowly, lit windows, street lights and film grain (as on the PC). */
+    private fun city(c: Canvas, w: Float, h: Float, d: Float) {
+        paint.style = Paint.Style.FILL
+        paint.shader = LinearGradient(0f, 0f, 0f, h, mix(0x1E2025, accent, 0.14f), mix(0x3A3C42, accent, 0.1f), Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, w, h, paint)
+        paint.shader = null
+        val lit = mix(0xECE4D0, accent, 0.4f)
+        // An upright phone is narrow: the buildings must not become thin poles.
+        val wide = max(w, h * 0.55f)
+        for (layer in 0 until 3) {
+            val speed = wide * (0.003f + layer * 0.0035f)
+            val span = wide * 1.7f
+            var at = 0f
+            for (i in 0 until 8 + layer * 2) {
+                val seed = layer * 97 + i
+                val bw = wide * (0.09f + rnd(seed, 1) * 0.11f) * (1f + layer * 0.25f)
+                val bh = h * (0.3f + rnd(seed, 2) * 0.32f) * (0.85f + layer * 0.22f)
+                val left = (at - t * speed).mod(span) - wide * 0.35f
+                at += bw * (0.78f + rnd(seed, 3) * 0.32f)
+                if (left + bw < 0f || left > w) continue
+                val top = h - bh
+                val grey = intArrayOf(44, 31, 19)[layer] + (rnd(seed, 4) * 10).toInt()
+                paint.color = mix(Color.rgb(grey, grey, grey), accent, 0.05f)
+                c.drawRect(left, top, left + bw, h, paint)
+                // One face and the roof edge catch the street light.
+                paint.color = 0x05FFFFFF
+                c.drawRect(left, top, left + bw * 0.18f, h, paint)
+                paint.color = 0x16FFFFFF
+                c.drawRect(left, top, left + bw, top + 1.5f * d, paint)
+                val cols = (bw / ((9 + layer * 4) * d)).toInt().coerceIn(4, 18)
+                val rows = (bh / ((12 + layer * 5) * d)).toInt().coerceIn(6, 40)
+                val cw = bw / cols
+                val ch = bh / rows
+                for (r in 1 until rows) for (col in 0 until cols) {
+                    val k = seed * 1000 + r * 31 + col
+                    if (rnd(k, 5) > 0.075f + layer * 0.03f) continue
+                    val flicker = if (rnd(k, 6) < 0.06f) 0.5f + 0.5f * abs(sin(t * (0.3f + rnd(k, 7)) + rnd(k, 8) * 6f)) else 1f
+                    val a = (0.16f + layer * 0.14f + rnd(k, 9) * 0.25f) * flicker
+                    val x = left + (col + 0.34f) * cw
+                    val y = top + (r + 0.3f) * ch
+                    val ww = max(cw * 0.32f, 1.5f * d)
+                    val wh = max(ch * 0.4f, 2f * d)
+                    paint.color = alpha(lit, a * 0.18f)
+                    c.drawRect(x - 1.5f * d, y - 1.5f * d, x + ww + 1.5f * d, y + wh + 1.5f * d, paint)
+                    paint.color = alpha(lit, a)
+                    c.drawRect(x, y, x + ww, y + wh, paint)
+                }
+            }
+        }
+        for (i in 0 until 5) {
+            val x = (rnd(i, 21) * 1.4f * w - t * w * 0.012f).mod(w * 1.4f) - w * 0.2f
+            val y = h - h * (0.04f + rnd(i, 22) * 0.05f)
+            paint.color = alpha(0xFFECC8, 0.08f); c.drawCircle(x, y, wide * 0.016f, paint)
+            paint.color = alpha(0xFFECC8, 0.18f); c.drawCircle(x, y, wide * 0.007f, paint)
+            paint.color = alpha(0xFFECC8, 0.95f); c.drawCircle(x, y, 1.8f * d, paint)
+        }
+        val frame = (t * 24).toInt()
+        for (i in 0 until 160) {
+            val x = rnd(frame * 7 + i, 31) * w
+            val y = rnd(frame * 13 + i, 32) * h
+            paint.color = alpha(0xFFFFFF, rnd(i, frame) * 0.09f)
+            c.drawRect(x, y, x + d, y + d, paint)
+        }
+    }
+
+    /** Rain on a window at night, blurry lights behind it (as on the PC). */
+    private fun rain(c: Canvas, w: Float, h: Float, d: Float) {
+        paint.shader = null
+        paint.style = Paint.Style.FILL
+        c.drawColor(mix(0x0C0E13, accent, 0.1f))
+        for (i in 0 until 18) {
+            paint.color = alpha(if (rnd(i, 3) < 0.5f) accent else 0xE6BE8C, 0.08f + 0.04f * abs(sin(t * 0.3f + i)))
+            c.drawCircle(rnd(i, 1) * w, h * (0.45f + rnd(i, 2) * 0.5f), h * (0.03f + rnd(i, 4) * 0.05f), paint)
+        }
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = d
+        for (i in 0 until 170) {
+            val y = (rnd(i, 6) * h * 1.2f + t * h * (1.1f + rnd(i, 5) * 0.9f)) % (h * 1.2f) - h * 0.1f
+            val x = rnd(i, 7) * (w + h * 0.1f) - y * 0.08f
+            val len = (14f + rnd(i, 8) * 26f) * d
+            paint.color = alpha(accent, 0.18f + rnd(i, 9) * 0.22f)
+            c.drawLine(x, y, x - len * 0.08f, y + len, paint)
+        }
+        for (i in 0 until 36) {
+            val x = rnd(i, 13) * w
+            val y = (t * (0.02f + rnd(i, 11) * 0.05f) + rnd(i, 12)) % 1f * h
+            val r = (1.5f + rnd(i, 14) * 3f) * d
+            paint.style = Paint.Style.FILL; paint.color = alpha(accent, 0.16f); c.drawCircle(x, y, r, paint)
+            paint.style = Paint.Style.STROKE; paint.color = 0x28FFFFFF; c.drawCircle(x, y, r, paint)
         }
     }
 

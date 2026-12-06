@@ -84,6 +84,8 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
         setColorFilter(0x8C000000.toInt(), android.graphics.PorterDuff.Mode.SRC_ATOP)
     }
     private var pictureShown = ""
+    private var backdrop: SkinBackdrop? = null   // a background drawn by the app (city, rain, stars ...)
+    private var backdropShown = ""
     private lateinit var lyricsColumn: LinearLayout
     private val lyricsList = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(c.dp(24), c.dp(8), c.dp(24), c.dp(200)) }
     private val lyricsScroll = ScrollView(c).apply { isVerticalScrollBarEnabled = false; addView(lyricsList) }
@@ -315,6 +317,17 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
                     if (wordMode) { removeCallbacks(wordTick); post(wordTick) } else showPlainActive()
                 }
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(c.label(12f, Ui.TEXT, bold = true).apply {
+                text = "Style"
+                contentDescription = "Lyrics style"
+                gravity = Gravity.CENTER
+                setPadding(c.dp(12), c.dp(6), c.dp(12), c.dp(6))
+                background = roundRect(Skins.overlay(0x33), c.dp(14))
+                setOnClickListener {
+                    // A video scene turns the phone sideways, so it waits until the sheet is closed.
+                    LyricStyle.show(c as android.app.Activity, Playback.song, { if (LyricLook.scene(c, Playback.song) == null) applyScene() }, lyricStage::place) { applyScene() }
+                }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = c.dp(8) })
         }
         val column = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
@@ -379,8 +392,14 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
         lyricsPage.animate().alpha(0f).setDuration(150).withLayer().withEndAction { lyricsPage.visibility = View.GONE; applyScene() }.start()
     }
 
-    /** Video scenes from the PC app's lyric looks want a wide screen: turn sideways and keep the words on their side. */
-    private fun applyScene() {
+    /** Shows the song's lyric look. Video scenes want a wide screen: turn sideways and keep the words on their side. */
+    fun applyScene() {
+        val look = if (lyricsPage.visibility == View.VISIBLE) LyricLook.background(c, Playback.song) else ""
+        if (look != backdropShown) {
+            backdrop?.let(lyricsPage::removeView)
+            backdrop = LyricLook.drawn(c, look)?.also { lyricsPage.addView(it, 0, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)) }
+            backdropShown = look
+        }
         val picked = if (lyricsPage.visibility == View.VISIBLE) LyricLook.scene(c, Playback.song) else null
         val clip = picked?.let { LyricLook.clip(c, it) { applyScene() } }
         // Until the clip is on the phone the page stays as usual, with a small note on how the download goes.
@@ -408,19 +427,23 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
             if (picture != null) {
                 val key = "${picture.file.path}:${picture.file.lastModified()}"
                 if (key != pictureShown) {
-                    val metrics = resources.displayMetrics
-                    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    android.graphics.BitmapFactory.decodeFile(picture.file.path, bounds)
-                    var sample = 1
-                    while (bounds.outWidth / (sample * 2) >= metrics.widthPixels && bounds.outHeight / (sample * 2) >= metrics.heightPixels) sample *= 2
-                    pictureView.setImageBitmap(android.graphics.BitmapFactory.decodeFile(picture.file.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }))
+                    pictureView.tag = null   // a cover still on its way must not land on top
+                    pictureView.setImageBitmap(LyricLook.decode(picture.file, resources.displayMetrics.widthPixels))
                     pictureShown = key
                 }
                 pictureView.visibility = View.VISIBLE
                 lyricStage.place(picture.y, picture.size)
                 lyricsPage.setBackgroundColor(Color.BLACK)
+            } else if (look.startsWith("lbg_cover:") && Playback.song?.cover != null) {
+                val cover = Playback.song?.cover
+                if (pictureShown != "cover:$cover") Images.load(pictureView, cover, resources.displayMetrics.widthPixels)
+                pictureShown = "cover:$cover"
+                pictureView.visibility = View.VISIBLE
+                lyricStage.place(-1f, 1f)
+                lyricsPage.setBackgroundColor(Color.BLACK)
             } else {
                 pictureView.visibility = View.GONE
+                pictureView.tag = null
                 pictureView.setImageDrawable(null)
                 pictureShown = ""
                 lyricStage.place(-1f, 1f)
@@ -452,7 +475,7 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
         effect?.let { (id, color) -> lyricStage.look(id, color) }
         lyricsScroll.visibility = if (stageOn) View.GONE else View.VISIBLE
         lyricStage.visibility = if (stageOn) View.VISIBLE else View.GONE
-        wordChip.visibility = if (stageOn) View.INVISIBLE else View.VISIBLE
+        wordChip.visibility = if (stageOn) View.GONE else View.VISIBLE
         if (stageOn) { removeCallbacks(wordTick); post(wordTick) }
     }
 

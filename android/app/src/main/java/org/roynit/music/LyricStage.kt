@@ -253,13 +253,6 @@ class LyricStage(context: Context) : View(context) {
             floatArrayOf(1f, 0.35f, 0.70f, 0.34f, 1f, 0f),
         )
 
-        /** The colour of each effect's variants, as on the PC app. */
-        val COLORS = mapOf(
-            "lfx_glitch:white" to 0xF4F4F4, "lfx_glitch:ice" to 0xBFEFFF, "lfx_glitch:rose" to 0xFFC6DA,
-            "lfx_rise:white" to 0xF7F7F2, "lfx_rise:gold" to 0xFFD98A, "lfx_rise:mint" to 0xA8F0CF,
-            "lfx_glow:violet" to 0xC9A2FF, "lfx_glow:cyan" to 0x7FE8FF, "lfx_glow:pink" to 0xFF8FCB,
-        )
-
         /** Drops the parts in brackets (backing vocals, ad-libs), as the PC app does. */
         fun noBrackets(text: String) = text.replace(Regex("""\s*[(\[（][^)\]）]*[)\]）]"""), "").replace(Regex("""\s+"""), " ").trim()
 
