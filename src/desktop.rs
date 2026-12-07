@@ -26,6 +26,8 @@ use riff_core::{
     model::{Effects, Library, Track},
 };
 use serde_json::{Value, json};
+#[cfg(windows)]
+use windows_sys::Win32::UI::WindowsAndMessaging::WINDOWPLACEMENT;
 use std::{
     collections::HashMap,
     path::PathBuf,
@@ -148,6 +150,49 @@ fn window_away() -> bool {
     }
     #[cfg(not(windows))]
     false
+}
+
+/// Covers the whole screen with the window (`None`), or puts it back where it was. Returns where it was.
+///
+/// The toolkit's own full screen is not used: it makes the window exactly as large as the screen, and then the
+/// graphics driver takes the whole display for the app and the screen blinks each time it takes it or gives it
+/// back. One pixel more keeps it an ordinary window.
+#[cfg(windows)]
+fn cover_screen(back: Option<WINDOWPLACEMENT>) -> Option<WINDOWPLACEMENT> {
+    use windows_sys::Win32::Graphics::Dwm::{DWMWA_TRANSITIONS_FORCEDISABLED, DwmSetWindowAttribute};
+    use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GWL_STYLE, GetWindowLongPtrW, GetWindowPlacement, HWND_TOP, SW_MAXIMIZE, SWP_FRAMECHANGED, SetWindowLongPtrW, SetWindowPlacement, SetWindowPos, ShowWindow,
+        WS_MAXIMIZE,
+    };
+    let window = WINDOW.load(Ordering::Relaxed) as *mut std::ffi::c_void;
+    // SAFETY: the handle is this process's own window, and both structures are local and sized as Windows expects.
+    unsafe {
+        if let Some(place) = back {
+            // Maximised straight from full screen and without the animation: either way round, the window would
+            // first shrink to its small size and show the desktop behind it for a moment.
+            let animate = |off: i32| DwmSetWindowAttribute(window, DWMWA_TRANSITIONS_FORCEDISABLED as u32, (&raw const off).cast(), 4);
+            animate(1);
+            if place.showCmd == SW_MAXIMIZE as u32 {
+                ShowWindow(window, SW_MAXIMIZE);
+            }
+            SetWindowPlacement(window, &place);
+            animate(0);
+            return None;
+        }
+        let mut place: WINDOWPLACEMENT = std::mem::zeroed();
+        place.length = size_of::<WINDOWPLACEMENT>() as u32;
+        let mut info: MONITORINFO = std::mem::zeroed();
+        info.cbSize = size_of::<MONITORINFO>() as u32;
+        if GetWindowPlacement(window, &mut place) == 0 || GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &mut info) == 0 {
+            return None;
+        }
+        // A maximised window never draws over the taskbar's strip: it would stay black.
+        SetWindowLongPtrW(window, GWL_STYLE, GetWindowLongPtrW(window, GWL_STYLE) & !(WS_MAXIMIZE as isize));
+        let screen = info.rcMonitor;
+        SetWindowPos(window, HWND_TOP, screen.left, screen.top, screen.right - screen.left, screen.bottom - screen.top + 1, SWP_FRAMECHANGED);
+        Some(place)
+    }
 }
 
 /// Keeps the app going while its window is away: Windows paints no hidden window, and messages, sync and even
@@ -297,7 +342,9 @@ struct App {
     stage_moved: Instant,
     /// The moving lyric background playing now, if any.
     video_bg: Option<video_bg::Player>,
-    was_maximized: bool,
+    /// Where the window was before it covered the screen.
+    #[cfg(windows)]
+    before_fullscreen: Option<WINDOWPLACEMENT>,
     rung: Option<friends::Rung>,
     results_generation: u64,
     plugins: Vec<Value>,
@@ -628,7 +675,8 @@ impl App {
             lyric_picture: None,
             stage_moved: Instant::now(),
             video_bg: None,
-            was_maximized: false,
+            #[cfg(windows)]
+            before_fullscreen: None,
             rung: None,
             results_generation: 0,
             plugins: vec![],
@@ -3936,14 +3984,15 @@ impl App {
     fn set_fullscreen(&mut self, ctx: &egui::Context, f11: bool, lyrics: bool) {
         let (was, now) = (self.fullscreen || self.fullscreen_lyrics, f11 || lyrics);
         (self.fullscreen, self.fullscreen_lyrics) = (f11, lyrics);
+        #[cfg(windows)]
         if now && !was {
-            self.was_maximized = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
-            // A maximised window never draws over the taskbar's strip, full screen or not: it would stay black.
-            ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(false));
-            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
-        } else if was && !now {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
-            ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(self.was_maximized));
+            self.before_fullscreen = cover_screen(None);
+        } else if was && !now && let Some(place) = self.before_fullscreen.take() {
+            cover_screen(Some(place));
+        }
+        #[cfg(not(windows))]
+        if now != was {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(now));
         }
         ctx.request_repaint();
     }
@@ -5007,9 +5056,9 @@ impl App {
     }
 
     #[cfg(windows)]
-    fn window_resize_edges(ctx: &egui::Context) {
+    fn window_resize_edges(&self, ctx: &egui::Context) {
         use egui::viewport::ResizeDirection::*;
-        if ctx.input(|input| input.viewport().maximized == Some(true) || input.viewport().fullscreen == Some(true)) {
+        if self.fullscreen || ctx.input(|input| input.viewport().maximized.unwrap_or(false)) {
             return;
         }
         let bounds = ctx.content_rect();
@@ -8505,7 +8554,7 @@ impl eframe::App for App {
                     .show(ui, |ui| self.content(ui));
             });
         #[cfg(windows)]
-        Self::window_resize_edges(ctx);
+        self.window_resize_edges(ctx);
     }
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         self.media_keys.take();

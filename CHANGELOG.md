@@ -1,3 +1,8 @@
+# Roy Music 0.4.6
+
+- The screen no longer blinks when F11 or fullscreen lyrics open and close.
+- Leaving full screen goes straight back to the maximised window, without showing the desktop for a moment.
+
 # Roy Music 0.4.5
 
 - Fixed a crash in the lyrics with the Glitch effect, on songs with an instrumental break.
