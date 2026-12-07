@@ -165,6 +165,9 @@ enum Tag {
 
 type Reply = Result<Value, String>;
 
+/// Messages already announced: friend id to (how many were unread, a mark of the newest text).
+pub type Rung = HashMap<String, (u32, u32)>;
+
 pub struct Social {
     client: Client,
     endpoint: String,
@@ -191,7 +194,6 @@ pub struct Social {
     /// The newest unread message of each friend, for the notification text.
     latest: HashMap<String, String>,
     /// How many unread messages each friend already rang for.
-    rung: HashMap<String, u32>,
     pub chats: HashMap<String, Chat>,
     /// Seconds the server clock was ahead of the sender's last heartbeat when the snapshot arrived.
     server_now: i64,
@@ -241,7 +243,6 @@ impl Social {
             equipped_changed: None,
             people_asked: Default::default(),
             latest: HashMap::new(),
-            rung: HashMap::new(),
             chats: HashMap::new(),
             server_now: 0,
             snapshot_at: now,
@@ -292,12 +293,20 @@ impl Social {
         self.incoming.len()
     }
 
-    /// Messages that arrived since the last call, as (friend's name, text), skipping the chat being read.
-    pub fn fresh_messages(&mut self, reading: Option<&str>) -> Vec<(String, String)> {
+    /// Messages not announced yet, as (friend's name, text), skipping the chat being read. `rung` is what was
+    /// announced before, per friend: how many were unread and a mark of the newest one.
+    pub fn fresh_messages(&self, reading: Option<&str>, rung: &mut Rung) -> Vec<(String, String)> {
+        // Nothing is known before the first answer; an empty list then does not mean everything was read.
+        if !self.loaded {
+            return Vec::new();
+        }
+        // FNV-1a: the text itself is not written to disk.
+        let mark = |id: &str| self.latest.get(id).map_or("", String::as_str).bytes().fold(2166136261_u32, |h, b| (h ^ b as u32).wrapping_mul(16777619));
         let mut out = Vec::new();
         for (id, count) in &self.unread {
-            let seen = self.rung.get(id).copied().unwrap_or(0);
-            if *count > seen && reading != Some(id.as_str()) {
+            let (seen, newest) = rung.get(id).copied().unwrap_or_default();
+            // The same count with another text: those were read on another device and a new one came.
+            if (*count > seen || (*count == seen && newest != mark(id))) && reading != Some(id.as_str()) {
                 let name = self.friends.iter().find(|f| &f.person.id == id).map(|f| f.person.display_name.clone()).unwrap_or_else(|| "New message".into());
                 let mut text = self.latest.get(id).cloned().filter(|t| !t.is_empty()).unwrap_or_else(|| "Sent you a message".into());
                 if *count > 1 {
@@ -307,7 +316,7 @@ impl Social {
             }
         }
         // Friends whose messages were read drop out, so their next message rings again.
-        self.rung = self.unread.clone();
+        *rung = self.unread.iter().map(|(id, count)| (id.clone(), (*count, mark(id)))).collect();
         out
     }
 
@@ -786,5 +795,34 @@ impl Social {
             // A refresh that fails just waits for the next one.
             (Tag::Social | Tag::Suggest | Tag::Chat(_) | Tag::Presence | Tag::React | Tag::Lyrics, _) => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod ring_tests {
+    use super::*;
+
+    #[test]
+    fn a_message_rings_once() {
+        let mut social = Social::new();
+        let mut rung = Rung::new();
+        social.unread.insert("a".into(), 1);
+        social.latest.insert("a".into(), "hi".into());
+        assert!(social.fresh_messages(None, &mut rung).is_empty(), "nothing before the first answer");
+        social.loaded = true;
+        assert_eq!(social.fresh_messages(None, &mut rung).len(), 1);
+        assert!(social.fresh_messages(None, &mut rung).is_empty());
+        // A restart: what rang comes back from disk, and an unanswered start must not clear it.
+        let mut rung: Rung = serde_json::from_value(serde_json::to_value(&rung).unwrap()).unwrap();
+        social.loaded = false;
+        let unread = std::mem::take(&mut social.unread);
+        social.fresh_messages(None, &mut rung);
+        (social.loaded, social.unread) = (true, unread);
+        assert!(social.fresh_messages(None, &mut rung).is_empty());
+        // Read on the phone meanwhile, then another one came: still one unread, but a new one.
+        social.latest.insert("a".into(), "are you there?".into());
+        assert_eq!(social.fresh_messages(None, &mut rung).len(), 1);
+        social.unread.insert("a".into(), 2);
+        assert!(social.fresh_messages(Some("a"), &mut rung).is_empty(), "the open chat stays quiet");
     }
 }

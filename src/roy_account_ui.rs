@@ -147,7 +147,7 @@ pub struct State {
     events: Vec<Event>,
     link_notice: Option<(String, bool)>,
     renew_at: Instant,
-    security_open: bool,
+    pub(super) security_open: bool,
     new_username: String,
     name_state: NameState,
     name_due: Option<Instant>,

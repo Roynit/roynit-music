@@ -137,6 +137,43 @@ static OFFSCREEN: AtomicBool = AtomicBool::new(false);
 /// asked directly instead.
 static WINDOW: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
 
+/// True while the window is in the tray or minimised.
+fn window_away() -> bool {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{IsIconic, IsWindowVisible};
+        let window = WINDOW.load(Ordering::Relaxed) as *mut std::ffi::c_void;
+        // SAFETY: both only look at the handle, and an old handle just answers no.
+        !window.is_null() && unsafe { IsWindowVisible(window) == 0 || IsIconic(window) != 0 }
+    }
+    #[cfg(not(windows))]
+    false
+}
+
+/// Keeps the app going while its window is away: Windows paints no hidden window, and messages, sync and even
+/// quitting all run from the paint, so it is asked for one every second (four a second while quitting).
+#[cfg(windows)]
+fn keep_beating(quitting: Arc<AtomicBool>) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_PAINT};
+    std::thread::spawn(move || {
+        for beat in 0_u64.. {
+            std::thread::sleep(Duration::from_millis(250));
+            if (beat % 4 == 0 || quitting.load(Ordering::Relaxed)) && window_away() {
+                // SAFETY: posting to this process's own window; a window that is gone makes it fail harmlessly.
+                unsafe { PostMessageW(WINDOW.load(Ordering::Relaxed) as *mut std::ffi::c_void, WM_PAINT, 0, 0) };
+            }
+        }
+    });
+}
+
+/// Writes a crash to crash.log in the data folder; a windowed app has nowhere else to say why it closed.
+fn log_crash(root: &std::path::Path, what: &str) {
+    use std::io::Write;
+    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(root.join("crash.log")) {
+        let _ = writeln!(file, "{} Roy Music {}: {what}", chrono::Local::now().format("%Y-%m-%d %H:%M:%S"), env!("CARGO_PKG_VERSION"));
+    }
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Page {
     Home,
@@ -260,7 +297,8 @@ struct App {
     stage_moved: Instant,
     /// The moving lyric background playing now, if any.
     video_bg: Option<video_bg::Player>,
-    lyrics_was_maximized: bool,
+    was_maximized: bool,
+    rung: Option<friends::Rung>,
     results_generation: u64,
     plugins: Vec<Value>,
     lyric_source: String,
@@ -490,6 +528,7 @@ impl App {
             && let raw_window_handle::RawWindowHandle::Win32(window) = handle.as_raw()
         {
             WINDOW.store(window.hwnd.get(), Ordering::Relaxed);
+            keep_beating(shutdown.clone());
         }
         // A second launch of the app wakes this window instead of opening another one.
         {
@@ -589,7 +628,8 @@ impl App {
             lyric_picture: None,
             stage_moved: Instant::now(),
             video_bg: None,
-            lyrics_was_maximized: false,
+            was_maximized: false,
+            rung: None,
             results_generation: 0,
             plugins: vec![],
             lyric_source: "auto".into(),
@@ -1776,7 +1816,7 @@ impl App {
         #[cfg(windows)]
         {
             use windows_sys::Win32::UI::WindowsAndMessaging::{
-                SW_RESTORE, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow, SetWindowPos, ShowWindow,
+                IsIconic, SW_RESTORE, SW_SHOW, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow, SetWindowPos, ShowWindow,
             };
             let window = WINDOW.load(Ordering::Relaxed) as *mut std::ffi::c_void;
             if !window.is_null() {
@@ -1785,7 +1825,8 @@ impl App {
                     if moved_home {
                         SetWindowPos(window, std::ptr::null_mut(), 20, 20, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
                     }
-                    ShowWindow(window, SW_RESTORE);
+                    // Restoring one that is not minimised would shrink a maximised window.
+                    ShowWindow(window, if IsIconic(window) != 0 { SW_RESTORE } else { SW_SHOW });
                     SetForegroundWindow(window);
                 }
             }
@@ -3594,6 +3635,7 @@ impl App {
                     ui.close();
                 }
                 if Self::menu_item(ui, false, "Open mini player").clicked() {
+                    self.set_fullscreen(ui.ctx(), false, false);
                     Self::set_mini(ui.ctx(), &mut self.compact, true);
                     ui.close();
                 }
@@ -3887,15 +3929,22 @@ impl App {
 
     fn show_fullscreen_lyrics(&mut self, ctx: &egui::Context, show: bool) {
         self.stage_moved = Instant::now();
-        if show {
-            self.lyrics_was_maximized =
-                ctx.input(|input| input.viewport().maximized.unwrap_or(false));
+        self.set_fullscreen(ctx, self.fullscreen, show);
+    }
+
+    /// The window covers the whole screen while F11 is on or the lyrics fill it, then goes back to how it was.
+    fn set_fullscreen(&mut self, ctx: &egui::Context, f11: bool, lyrics: bool) {
+        let (was, now) = (self.fullscreen || self.fullscreen_lyrics, f11 || lyrics);
+        (self.fullscreen, self.fullscreen_lyrics) = (f11, lyrics);
+        if now && !was {
+            self.was_maximized = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
+            // A maximised window never draws over the taskbar's strip, full screen or not: it would stay black.
+            ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(false));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
+        } else if was && !now {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(self.was_maximized));
         }
-        self.fullscreen_lyrics = show;
-        // Keep the Windows compositor active while replacing the app content.
-        ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(
-            show || self.lyrics_was_maximized,
-        ));
         ctx.request_repaint();
     }
 
@@ -4801,7 +4850,8 @@ impl App {
     #[cfg(windows)]
     fn window_caption(&mut self, ui: &mut egui::Ui, search: egui::Rect, left: f32) {
         let ctx = ui.ctx().clone();
-        let maximized = ctx.input(|input| input.viewport().maximized.unwrap_or(false));
+        let fullscreen = self.fullscreen;
+        let maximized = fullscreen || ctx.input(|input| input.viewport().maximized.unwrap_or(false));
         let header = ui.max_rect();
         let controls = egui::Rect::from_min_max(
             egui::pos2(header.right() - 120., header.top()),
@@ -4827,8 +4877,12 @@ impl App {
                 egui::Sense::click_and_drag(),
             );
             if response.double_clicked() {
-                ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
-            } else if response.drag_started_by(egui::PointerButton::Primary) {
+                if fullscreen {
+                    self.set_fullscreen(&ctx, false, false);
+                } else {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
+                }
+            } else if !fullscreen && response.drag_started_by(egui::PointerButton::Primary) {
                 ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
             }
         }
@@ -4881,7 +4935,7 @@ impl App {
             (0, "Minimize", egui::ViewportCommand::Minimized(true)),
             (
                 1,
-                if maximized { "Restore" } else { "Maximize" },
+                if fullscreen { "Exit full screen (F11)" } else if maximized { "Restore" } else { "Maximize" },
                 egui::ViewportCommand::Maximized(!maximized),
             ),
             (2, "Close", egui::ViewportCommand::Close),
@@ -4943,6 +4997,8 @@ impl App {
             if response.on_hover_text(title).clicked() {
                 if index == 2 && self.close_to_tray && !self.shutdown.load(Ordering::Relaxed) {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+                } else if index == 1 && fullscreen {
+                    self.set_fullscreen(&ctx, false, false);
                 } else {
                     ctx.send_viewport_cmd(command);
                 }
@@ -4953,7 +5009,7 @@ impl App {
     #[cfg(windows)]
     fn window_resize_edges(ctx: &egui::Context) {
         use egui::viewport::ResizeDirection::*;
-        if ctx.input(|input| input.viewport().maximized.unwrap_or(false)) {
+        if ctx.input(|input| input.viewport().maximized == Some(true) || input.viewport().fullscreen == Some(true)) {
             return;
         }
         let bounds = ctx.content_rect();
@@ -6020,11 +6076,13 @@ impl App {
         }
         Self::row(ui, q, "Mini player", "", "compact small window", |ui| {
             if ui.button("Open").clicked() {
-                Self::set_mini(ui.ctx(), &mut self.compact, true);
+                self.set_fullscreen(ui.ctx(), false, false);
+                    Self::set_mini(ui.ctx(), &mut self.compact, true);
             }
         });
         Self::row(ui, q, "Fullscreen lyrics", "", "karaoke", |ui| {
             if ui.button("Open").clicked() {
+                self.settings_open = false;
                 self.show_fullscreen_lyrics(ui.ctx(), true);
             }
         });
@@ -8191,6 +8249,15 @@ impl eframe::App for App {
                 ),
             }
         }
+        // Looked at before the dialogs run: Escape closes the dialog on top and leaves full screen alone.
+        let dialog_open = self.lyric_style_open.is_some()
+            || self.shop_open
+            || self.settings_open
+            || self.stats_open
+            || self.birthday_dialog.is_some()
+            || self.import_source.is_some()
+            || self.roy_account.security_open
+            || self.roy_account.is_editing();
         self.roynit_gate(ctx);
         self.security_dialog(ctx);
         if self.roy_account.is_editing() {
@@ -8248,25 +8315,32 @@ impl eframe::App for App {
         }
         let escape = ctx.input(|i| i.key_pressed(egui::Key::Escape));
         let f11 = ctx.input(|i| i.key_pressed(egui::Key::F11));
-        let dialog_open = self.lyric_style_open.is_some() || self.shop_open;
         if self.fullscreen_lyrics && (f11 || (escape && !dialog_open)) {
             self.show_fullscreen_lyrics(ctx, false);
-        } else if f11 || (escape && self.fullscreen) {
-            self.fullscreen = !self.fullscreen;
-            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.fullscreen));
+        } else if (f11 && !self.compact) || (escape && self.fullscreen && !dialog_open) {
+            self.set_fullscreen(ctx, !self.fullscreen, false);
         }
         if !ctx.wants_keyboard_input() && ctx.input(|i| i.key_pressed(egui::Key::Space)) {
             self.send("toggle", "player.toggle", json!({}));
         }
-        ctx.request_repaint_after(Duration::from_millis(80));
+        // Asked for by a hidden window, a frame never comes and the event loop spins waiting for it: there the
+        // beat of `keep_beating` is the only pace.
+        let away = window_away();
+        if !away {
+            ctx.request_repaint_after(Duration::from_millis(80));
+        }
         self.lyric_styles_tick();
         // A moving background no longer on screen stops decoding.
         if self.video_bg.as_ref().is_some_and(|p| p.last_used.elapsed() > Duration::from_millis(600)) {
             self.video_bg = None;
         }
+        // On every screen: the account keeps talking to the server and new messages ring.
+        self.friends_tick(ctx);
+        self.notify_tick();
+        if away {
+            return;
+        }
         if self.fullscreen_lyrics {
-            // The account keeps talking to the server here too (shop, lyric looks, presence).
-            self.friends_tick(ctx);
             self.fullscreen_lyrics_view(ctx);
             self.lyric_style_dialog(ctx);
             self.shop_dialog(ctx);
@@ -8310,8 +8384,6 @@ impl eframe::App for App {
                 });
             return;
         }
-        self.friends_tick(ctx);
-        self.notify_tick();
         image_cache::prefetch(ctx, self.social.friends.iter().filter_map(|f| self.social.avatar_uri(&f.person)).chain(self.social.suggestions.iter().filter_map(|p| self.social.avatar_uri(p))));
         self.player_bar(ctx);
         self.search_bar(ctx);
@@ -8658,6 +8730,12 @@ fn main() -> eframe::Result {
         }
         return Ok(());
     }
+    let (crash_root, usual) = (root.clone(), std::panic::take_hook());
+    std::panic::set_hook(Box::new(move |info| {
+        log_crash(&crash_root, &format!("{info}\n{}", std::backtrace::Backtrace::force_capture()));
+        usual(info);
+    }));
+    let log_root = root.clone();
     let image = image::load_from_memory(include_bytes!("../assets/icon-app.png"))
         .expect("embedded Roy Music icon")
         .into_rgba8();
@@ -8682,6 +8760,7 @@ fn main() -> eframe::Result {
         options,
         Box::new(move |cc| Ok(Box::new(App::new(cc, root, background)))),
     )
+    .inspect_err(|error| log_crash(&log_root, &format!("the window stopped: {error}")))
 }
 
 #[cfg(test)]

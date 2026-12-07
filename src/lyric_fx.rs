@@ -723,7 +723,7 @@ pub fn paint_glitch_stage(ui: &egui::Ui, fx: &str, lines: &[Line], index: usize,
     // The jolt: from two frames before a word to one frame after; a line's first word comes out of the last collapse
     // instead, and about one word in five lands clean.
     let hit = words.iter().skip(1).find(|w| now >= w.time - 2. * FRAME && now < w.time + FRAME);
-    let soon = words.iter().chain(next.as_ref().map(|_| &words[0])).any(|w| w.time > now && w.time - now < 0.5) || next.is_some_and(|n| n - now < 0.5);
+    let soon = words.iter().any(|w| w.time > now && w.time - now < 0.5) || next.is_some_and(|n| n - now < 0.5);
     if soon || hit.is_some() {
         ui.ctx().request_repaint();
     }
@@ -1448,7 +1448,7 @@ impl App {
                 }
             });
             // Under the words when they sit to one side, so the controls never cover the picture's subject.
-            let column = if place.left { (place.at.x + width / 2.).clamp(rect.left() + 300., rect.right() - 300.) } else { rect.center().x };
+            let column = if place.left { (place.at.x + width / 2.).min(rect.right() - 300.).max(rect.left() + 300.) } else { rect.center().x };
             let bottom = egui::Rect::from_center_size(egui::pos2(column, rect.bottom() - 92.), egui::vec2(560., 150.));
             ui.scope_builder(egui::UiBuilder::new().max_rect(bottom).layout(egui::Layout::top_down(egui::Align::Center)), |ui| {
                 ui.visuals_mut().override_text_color = Some(Color32::WHITE);
@@ -1493,6 +1493,27 @@ mod tests {
         ids.sort();
         ids.dedup();
         assert_eq!(ids.len(), EFFECTS.len() + BACKGROUNDS.len());
+    }
+
+    #[test]
+    fn glitch_survives_a_line_without_words() {
+        // Lyrics often mark a musical break with an empty timed line.
+        let lines = riff_core::lyrics::parse("[00:01.00]first line
+[00:04.00]
+[00:08.00]next line");
+        assert_eq!(lines.len(), 3);
+        let ctx = egui::Context::default();
+        let mut fonts = egui::FontDefinitions::default();
+        let serif = fonts.families[&egui::FontFamily::Proportional].clone();
+        fonts.families.insert(serif_bold(), serif);
+        ctx.set_fonts(fonts);
+        for step in 0..100 {
+            let now = step as f64 * 0.1;
+            let Some(index) = riff_core::lyrics::active(&lines, now, 0.) else { continue };
+            let _ = ctx.run(egui::RawInput::default(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| paint_glitch_stage(ui, "lfx_glitch:white", &lines, index, now, egui::pos2(300., 300.), 400., 30., 12.));
+            });
+        }
     }
 
     #[test]

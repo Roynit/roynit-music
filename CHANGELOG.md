@@ -1,3 +1,12 @@
+# Roy Music 0.4.5
+
+- Fixed a crash in the lyrics with the Glitch effect, on songs with an instrumental break.
+- Fullscreen lyrics and F11 now cover the whole screen; no black strip is left where the taskbar was. Leaving them puts the window back as it was.
+- Message notifications now arrive while the app is in the tray, minimised or showing fullscreen lyrics, and an unread message notifies only once.
+- Quit in the tray menu closes the app at once, even if its window was never opened.
+- The app no longer keeps a CPU core busy while it sits in the tray.
+- Shop: weekly quests now show under their own heading.
+
 # Roy Music 0.4.4
 
 - Lyrics style: give the lyrics an effect (Glitch, Rise, Neon glow) and a fullscreen background, for every song or for one song. Open the lyrics and press Style, or go to Settings → Custom. More looks are in the shop.

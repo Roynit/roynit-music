@@ -118,7 +118,10 @@ impl App {
             (Some(_), Some(channel)) => Some(format!("ch:{channel}")),
             _ => self.open_chat.clone(),
         };
-        let watching = self.page == Page::Friends;
+        // Nobody reads a chat that is out of sight, so its messages stay unread and ring.
+        let away = self.chats_hidden();
+        let open = open.filter(|_| !away);
+        let watching = self.page == Page::Friends && !away;
         self.social.tick(watching, open.as_deref(), playing);
         if let Some((text, error)) = self.social.notice.take() {
             self.friends_notice = Some((text, error, Instant::now()));

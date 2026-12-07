@@ -63,11 +63,27 @@ fn birthday_today(text: &str) -> Option<i32> {
 }
 
 impl App {
+    /// True while no chat can be on screen: the window is in the tray or minimised, or shows only lyrics or the mini player.
+    pub(super) fn chats_hidden(&self) -> bool {
+        self.fullscreen_lyrics || self.compact || super::window_away()
+    }
+
     /// Called once a frame after the friends service: rings for new messages, wishes good morning and happy birthday.
     pub(super) fn notify_tick(&mut self) {
-        let reading = if self.page == super::Page::Friends { self.open_chat.clone() } else { None };
-        for (name, text) in self.social.fresh_messages(reading.as_deref()) {
-            announce(&name, &text);
+        // What was announced is kept on disk, so an unread message does not ring again after a restart.
+        if self.native_preferences_loaded {
+            let reading = if self.page == super::Page::Friends && !self.chats_hidden() { self.open_chat.clone() } else { None };
+            let mut rung = self.rung.take().unwrap_or_else(|| {
+                self.library.settings.get("notify_messages").cloned().and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default()
+            });
+            let before = rung.clone();
+            for (name, text) in self.social.fresh_messages(reading.as_deref(), &mut rung) {
+                announce(&name, &text);
+            }
+            if rung != before {
+                self.send("preferences", "settings.set", json!({"notify_messages": rung}));
+            }
+            self.rung = Some(rung);
         }
         if self.roy_account.needs_sign_in() || self.roy_account.session().1.is_none() {
             return;
