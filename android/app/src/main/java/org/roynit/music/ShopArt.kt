@@ -147,7 +147,7 @@ object Shop {
     fun plate(c: Context, equipped: JSONObject?): android.graphics.drawable.Drawable? {
         val (item, variant) = worn(equipped, "nameplate") ?: return null
         val bitmap = bitmap(c, path(item, variant), c.dp(360)) ?: return null
-        return RoundDrawable(bitmap, c.dp(14).toFloat())
+        return PlateDrawable(c, bitmap, item.stem, variant.color, c.dp(14).toFloat())
     }
 }
 
@@ -172,39 +172,6 @@ class DecoView(context: Context, private val anim: String) : ImageView(context) 
             else -> null
         }
         animator?.start()
-    }
-}
-
-/** A profile frame: a nine-slice picture whose corners keep their size while the edges stretch. Touches pass through. */
-class FrameOverlay(context: Context) : View(context) {
-    private var bitmap: Bitmap? = null
-    private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
-    private var edge = 0.28f
-    private var cornerDp = 44
-
-    init { isClickable = false; isFocusable = false }
-
-    fun show(item: Shop.Item?, variant: Shop.Variant?, corner: Int = 44) {
-        cornerDp = corner
-        bitmap = if (item != null && variant != null) Shop.bitmap(context, Shop.path(item, variant), 256) else null
-        visibility = if (bitmap == null) GONE else VISIBLE
-        invalidate()
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        val b = bitmap ?: return
-        val e = (b.width * edge).toInt()
-        val d = context.dp(cornerDp)
-        val w = width
-        val h = height
-        val xs = intArrayOf(0, e, b.width - e, b.width)
-        val xd = intArrayOf(0, d, w - d, w)
-        val ys = intArrayOf(0, e, b.height - e, b.height)
-        val yd = intArrayOf(0, d, h - d, h)
-        for (row in 0..2) for (col in 0..2) {
-            if (col == 1 && row == 1) continue
-            canvas.drawBitmap(b, Rect(xs[col], ys[row], xs[col + 1], ys[row + 1]), Rect(xd[col], yd[row], xd[col + 1], yd[row + 1]), paint)
-        }
     }
 }
 

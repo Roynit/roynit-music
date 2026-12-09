@@ -70,6 +70,13 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
         Shop.load(context)
         body.setPadding(c.dp(20), c.dp(16), c.dp(20), c.dp(16))
         Account.load(context)
+        Snapshot.init(context)
+        // What was seen last time is drawn first; the network only brings it up to date.
+        if (Account.signedIn) {
+            Snapshot.object_("social")?.let { social = it }
+            Snapshot.array("suggestions")?.let { found -> suggestions = (0 until found.length()).map { found.getJSONObject(it) } }
+            Rooms.restore()
+        }
         render()
         ui.postDelayed(poll, 1_500)
     }
@@ -304,6 +311,7 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
             val people = if (suggest) (0 until (found?.length() ?: 0)).map { found!!.getJSONObject(it) } else suggestions
             ui.post {
                 suggestions = people
+                if (suggest) Snapshot.write("suggestions", org.json.JSONArray(people))
                 // Their pictures are ready before the list is drawn.
                 val friends = reply.optJSONArray("friends")
                 val pictures = ArrayList<String?>()
@@ -315,6 +323,7 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
                     social = reply
                 } else {
                     social = reply
+                    Snapshot.write("social", reply)
                 }
                 if (mode == Mode.Friends) render()
             }
@@ -483,7 +492,7 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
 
     private fun drawPerson() {
         val person = viewing ?: return
-        val inset = if (Shop.worn(details?.optJSONObject("equipped") ?: person.optJSONObject("equipped"), "frame") != null) 30 else 12
+        val inset = if (Shop.worn(details?.optJSONObject("equipped") ?: person.optJSONObject("equipped"), "frame") != null) 16 else 12
         val info = details
         val id = person.optString("id")
         val name = person.optString("display_name")
@@ -582,7 +591,7 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
 
         if (listening != null) card(listenCard(listening)).apply {
             foreground = pressable()
-            setOnClickListener { host.search("${listening.optString("title")} ${listening.optString("artist")}") }
+            setOnClickListener { playHeard(listening) }
         }
 
         fun date(seconds: Long) = java.text.SimpleDateFormat("d MMMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(seconds * 1000))
@@ -678,11 +687,22 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
         return box
     }
 
+    /** Asks first, then plays the best match for what a friend is listening to; falls back to Search if nothing is found. */
+    private fun playHeard(listening: JSONObject) {
+        val query = "${listening.optString("title")} ${listening.optString("artist")}"
+        (c as Activity).ask("Play this song?", query, ok = "Play") {
+            Thread {
+                val found = runCatching { songsOf(JSONObject(Core.searchSource(query, "ytmusic"))) }.getOrDefault(emptyList())
+                ui.post { if (found.isEmpty()) host.search(query) else host.play(found, 0) }
+            }.start()
+        }
+    }
+
     private fun friendMenu(person: JSONObject, listening: JSONObject?) {
         val options = ArrayList<Pair<String, () -> Unit>>()
         options += "Message" to { host.openChat(person) }
         options += "Blend our music" to { Blend.make(c as Activity, host, person.optString("id"), person.optString("display_name")) }
-        if (listening != null) options += "Find what they are playing" to { host.search("${listening.optString("title")} ${listening.optString("artist")}") }
+        if (listening != null) options += "Play what they are playing" to { playHeard(listening) }
         options += "Remove friend" to {
             (c as Activity).ask("Remove ${person.optString("display_name")}?", "Your chat with them is deleted too.", ok = "Remove", danger = true) {
                 Thread { Account.call("DELETE", "/friends/${person.optString("id")}"); loadFriends() }.start()
@@ -756,7 +776,7 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
 
     private fun drawProfile() {
         val me = Account.profile
-        val inset = if (Shop.worn(me.optJSONObject("equipped"), "frame") != null) 30 else 12
+        val inset = if (Shop.worn(me.optJSONObject("equipped"), "frame") != null) 16 else 12
         val green = 0xFF1B5E3A.toInt()
         // Cover, with the back button floating over it.
         val cover = ImageView(c).apply {
@@ -810,10 +830,13 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
         card(LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(c.label(15f, Ui.TEXT, bold = true).apply { text = "Orbs balance" }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(c.label(16f, Ui.TEXT, bold = true).apply {
-                text = "◆  ${Account.orbs}"
-                background = roundRect(Ui.RAISED, c.dp(14))
-                setPadding(c.dp(14), c.dp(7), c.dp(14), c.dp(7))
+            addView(LinearLayout(c).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                background = roundRect(Ui.RAISED, c.dp(18))
+                minimumHeight = c.dp(36)
+                setPadding(c.dp(10), 0, c.dp(14), 0)
+                addView(OrbView(c), LinearLayout.LayoutParams(c.dp(18), c.dp(18)))
+                addView(c.label(16f, Ui.TEXT, bold = true).apply { text = String.format(java.util.Locale.US, "%,d", Account.orbs); setPadding(c.dp(8), 0, 0, 0) })
             })
         }, c.label(12f, Ui.MUTED, lines = 2).apply { text = "Earn Orbs with daily listening quests and spend them on looks for your profile."; ellipsize = null; setPadding(0, c.dp(8), 0, c.dp(4)) },
             action("Open the shop and quests") { openShop() })

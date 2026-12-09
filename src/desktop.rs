@@ -14,6 +14,7 @@ mod custom_ui;
 mod lyric_fx;
 mod video_bg;
 mod shop_assets;
+mod shop_motion;
 mod shop_ui;
 mod reorder_ui;
 mod roy_account_ui;
@@ -445,6 +446,9 @@ struct App {
     friend_filter: String,
     open_chat: Option<String>,
     friends_notice: Option<(String, bool, Instant)>,
+    /// A friend's song waiting for a yes, and one being looked up to play once the answers are in.
+    listen_ask: Option<(String, String)>,
+    listen_play: Option<Instant>,
     pending_playlist_order: Option<(Vec<String>, Instant)>,
     pending_track_order: Option<(String, Vec<String>, Instant)>,
     import_source: Option<usize>,
@@ -771,6 +775,8 @@ impl App {
             friend_filter: String::new(),
             open_chat: None,
             friends_notice: None,
+            listen_ask: None,
+            listen_play: None,
             pending_playlist_order: None,
             pending_track_order: None,
             import_source: None,
@@ -2758,9 +2764,15 @@ impl App {
             self.send("playlist", "playlist.save", json!(list));
         }
     }
-    /// Square artwork card with the title over the cover; returns the card rect and whether
-    /// it was opened (clicked) or its Play button was pressed.
-    /// Paint a cover centre-cropped into `rect`, so non-square thumbnails never distort or overlap.
+    /// The part of a picture that fills `rect` without stretching it: a centre crop at the rect's own shape.
+    fn cover_uv(ui: &egui::Ui, image: &egui::Image, rect: egui::Rect) -> egui::Rect {
+        let whole = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.));
+        let Some(size) = image.load_for_size(ui.ctx(), rect.size()).ok().and_then(|poll| poll.size()) else {
+            return whole;
+        };
+        crop_uv(rect.width() / rect.height().max(1.), size.x / size.y.max(1.))
+    }
+    /// Paint a cover centre-cropped into `rect`, so thumbnails of any shape never distort or overlap.
     fn paint_cover(
         ui: &egui::Ui,
         rect: egui::Rect,
@@ -2768,22 +2780,7 @@ impl App {
         radius: impl Into<egui::CornerRadius>,
     ) {
         let image = egui::Image::new(thumb(cover));
-        let uv = image
-            .load_for_size(ui.ctx(), rect.size())
-            .ok()
-            .and_then(|poll| poll.size())
-            .map_or(
-                egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.)),
-                |size| {
-                    let aspect = size.x / size.y.max(1.);
-                    let (x, y) = if aspect > 1. {
-                        ((1. - 1. / aspect) / 2., 0.)
-                    } else {
-                        (0., (1. - aspect) / 2.)
-                    };
-                    egui::Rect::from_min_max(egui::pos2(x, y), egui::pos2(1. - x, 1. - y))
-                },
-            );
+        let uv = Self::cover_uv(ui, &image, rect);
         image
             .uv(uv)
             .fit_to_exact_size(rect.size())
@@ -8572,6 +8569,12 @@ impl eframe::App for App {
 /// Covers are asked for at the size they are drawn: Google's picture servers resize on request, and a 400 px copy
 /// is a fraction of the original, so lists and cards fill in quickly. Every place that shows a cover uses this same
 /// address, so each picture is downloaded once.
+/// The part of a picture (as 0..1 texture coordinates) that fills a box of aspect `shape` without stretching it.
+fn crop_uv(shape: f32, picture: f32) -> egui::Rect {
+    let (x, y) = if picture > shape { ((1. - shape / picture) / 2., 0.) } else { (0., (1. - picture / shape) / 2.) };
+    egui::Rect::from_min_max(egui::pos2(x, y), egui::pos2(1. - x, 1. - y))
+}
+
 fn thumb(url: &str) -> String {
     if url.contains("googleusercontent.com") || url.contains("ggpht.com") {
         let slash = url.rfind('/').unwrap_or(0);
@@ -8872,5 +8875,24 @@ mod playback_status_tests {
             playback_status(&json!({"pending_track_id":"a"})),
             "Reconnecting audio…"
         );
+    }
+}
+
+#[cfg(test)]
+mod cover_crop_tests {
+    use super::crop_uv;
+    use eframe::egui;
+
+    #[test]
+    fn a_wide_strip_keeps_the_pictures_own_shape() {
+        // A 3:1 cover shown in a 4.7:1 strip keeps its full width and loses height, never the other way round.
+        let uv = crop_uv(4.7, 3.);
+        assert_eq!((uv.left(), uv.right()), (0., 1.));
+        assert!((uv.height() - 3. / 4.7).abs() < 1e-5);
+        // A square cover in a square box is untouched, and a tall one loses height only.
+        assert_eq!(crop_uv(1., 1.).size(), egui::vec2(1., 1.));
+        assert!((crop_uv(1., 0.5).height() - 0.5).abs() < 1e-5 && crop_uv(1., 0.5).width() == 1.);
+        // A wide picture in a square box loses width only.
+        assert!((crop_uv(1., 2.).width() - 0.5).abs() < 1e-5 && crop_uv(1., 2.).height() == 1.);
     }
 }

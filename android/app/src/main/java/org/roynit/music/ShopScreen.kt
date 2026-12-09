@@ -2,15 +2,64 @@ package org.roynit.music
 
 import android.app.Activity
 import android.content.Context
-import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
-import android.widget.ImageView
 import android.widget.LinearLayout
 import org.json.JSONObject
+import java.util.Locale
+
+/** The coin the shop is paid in, painted like the desktop one. */
+class OrbView(context: Context) : View(context) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    override fun onDraw(canvas: Canvas) {
+        val r = minOf(width, height) / 2f - 0.5f
+        val x = width / 2f
+        val y = height / 2f
+        canvas.drawCircle(x, y, r, p.apply { style = Paint.Style.FILL; color = 0xFFFFB13B.toInt() })
+        canvas.drawCircle(x - r * 0.18f, y - r * 0.2f, r * 0.62f, p.apply { color = 0xFFFFD67E.toInt() })
+        canvas.drawCircle(x, y, r, p.apply { style = Paint.Style.STROKE; strokeWidth = resources.displayMetrics.density; color = 0xFFC47A14.toInt() })
+        canvas.drawCircle(x - r * 0.38f, y - r * 0.4f, r * 0.17f, p.apply { style = Paint.Style.FILL; color = 0xD2FFFFFF.toInt() })
+    }
+}
+
+/** A circle that fills clockwise from the top as the quest progresses; a check mark once it is done. */
+class QuestRing(context: Context, private val fraction: Float, private val done: Boolean, private val color: Int) : View(context) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+    private val box = RectF()
+
+    override fun onDraw(canvas: Canvas) {
+        val d = resources.displayMetrics.density
+        val stroke = 5 * d
+        val r = minOf(width, height) / 2f - stroke / 2
+        box.set(width / 2f - r, height / 2f - r, width / 2f + r, height / 2f + r)
+        p.strokeWidth = stroke
+        p.color = Skins.overlay(22)
+        canvas.drawOval(box, p)
+        p.color = color
+        if (fraction > 0f) canvas.drawArc(box, -90f, minOf(fraction, 0.9999f) * 360f, false, p)
+        val x = width / 2f
+        val y = height / 2f
+        if (done) {
+            p.strokeWidth = 2.8f * d
+            canvas.drawPath(android.graphics.Path().apply { moveTo(x - 6 * d, y); lineTo(x - 1.5f * d, y + 5 * d); lineTo(x + 6.5f * d, y - 5 * d) }, p)
+        } else {
+            p.style = Paint.Style.FILL
+            p.textAlign = Paint.Align.CENTER
+            p.textSize = 12 * resources.displayMetrics.scaledDensity
+            p.color = Ui.MUTED
+            canvas.drawText("${(fraction * 100).toInt()}%", x, y + p.textSize * 0.35f, p)
+            p.style = Paint.Style.STROKE
+        }
+    }
+}
 
 /**
  * The Orbs shop and the daily quests. Quests are counted by the server from what you listen to; the shop sells
@@ -23,6 +72,10 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
     private val chosen = HashMap<String, Int>() // item id -> variant index
 
     private val tabs = listOf("quests" to "Quests", "decoration" to "Avatar", "nameplate" to "Nameplates", "frame" to "Frames", "effect" to "Effects", LyricLook.FX to "Lyric effects", LyricLook.BG to "Lyric backgrounds")
+
+    private enum class Kind { Primary, Quiet, Off }
+
+    private fun grouped(n: Int) = String.format(Locale.US, "%,d", n)
 
     fun load() {
         if (loading) return
@@ -48,38 +101,55 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
         }.start()
     }
 
-    private fun pill(text: String, color: Int = Ui.TEXT, fill: Int = Ui.RAISED) = c.label(13f, color, bold = true).apply {
-        this.text = text
-        gravity = Gravity.CENTER
-        background = roundRect(fill, c.dp(14))
-        setPadding(c.dp(12), c.dp(6), c.dp(12), c.dp(6))
+    private fun orb(sizeDp: Int) = OrbView(c).apply { layoutParams = LinearLayout.LayoutParams(c.dp(sizeDp), c.dp(sizeDp)) }
+
+    /** The amount of Orbs with the coin in front of it, in a soft chip. */
+    private fun chip(text: String, sp: Float, orbDp: Int, fill: Int, heightDp: Int) = LinearLayout(c).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        background = roundRect(fill, c.dp(heightDp / 2))
+        minimumHeight = c.dp(heightDp)
+        setPadding(c.dp(10), 0, c.dp(14), 0)
+        addView(orb(orbDp))
+        addView(c.label(sp, Ui.TEXT, bold = true).apply { this.text = text; setPadding(c.dp(8), 0, 0, 0) })
     }
 
-    private fun button(text: String, enabled: Boolean = true, primary: Boolean = true, run: () -> Unit) = c.label(14f, if (primary && enabled) Ui.CHROME else if (enabled) Ui.TEXT else Ui.MUTED, bold = true).apply {
-        this.text = text
+    /** A pill button of the shop's own: filled, soft, or inert. At least 44 dp tall. */
+    private fun pill(text: String, kind: Kind, withOrb: Boolean = false, run: () -> Unit = {}) = LinearLayout(c).apply {
         gravity = Gravity.CENTER
-        background = roundRect(if (primary && enabled) Ui.TEXT else Ui.RAISED, c.dp(20))
-        setPadding(c.dp(14), c.dp(10), c.dp(14), c.dp(10))
-        if (enabled) { foreground = pressable(); setOnClickListener { run() } }
+        val ink = when (kind) { Kind.Primary -> Ui.CHROME; Kind.Quiet -> Ui.TEXT; Kind.Off -> Ui.MUTED }
+        background = roundRect(when (kind) { Kind.Primary -> Ui.TEXT; Kind.Quiet -> Skins.overlay(36); Kind.Off -> Skins.overlay(20) }, c.dp(22))
+        minimumHeight = c.dp(44)
+        setPadding(c.dp(12), c.dp(6), c.dp(12), c.dp(6))
+        if (withOrb) addView(orb(18).also { (it.layoutParams as LinearLayout.LayoutParams).marginEnd = c.dp(8) })
+        addView(c.label(14f, ink, bold = true, lines = 2).apply { this.text = text; gravity = Gravity.CENTER })
+        if (kind != Kind.Off) { foreground = pressable(); setOnClickListener { run() } }
     }
+
+    private val matchWrap get() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
 
     fun draw(body: LinearLayout) {
         val top = LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(c.icon(R.drawable.ic_down, Ui.TEXT, 44, 11).apply { rotation = 90f; setOnClickListener { back() } })
-            addView(c.label(26f, Ui.TEXT, bold = true).apply { text = "Shop"; setPadding(c.dp(6), 0, 0, 0) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(pill("◆  ${Shop.orbs}", Ui.TEXT, Ui.RAISED))
+            addView(LinearLayout(c).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(c.dp(6), 0, c.dp(8), 0)
+                addView(c.label(28f, Ui.TEXT, bold = true).apply { text = "Shop" })
+                addView(c.label(13f, Ui.MUTED, lines = 2).apply { text = "Spend the Orbs you earn by listening."; setPadding(0, c.dp(2), 0, 0) })
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(chip(grouped(Shop.orbs), 17f, 20, Skins.overlay(36), 40))
         }
-        body.addView(top, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        body.addView(top, matchWrap)
         val chips = LinearLayout(c).apply {
             tabs.forEach { (key, label) ->
-                addView(c.label(14f, if (tab == key) Ui.CHROME else Ui.TEXT, bold = true).apply {
+                addView(c.label(14f, if (tab == key) Ui.CHROME else Ui.MUTED, bold = true).apply {
                     text = label
                     gravity = Gravity.CENTER
-                    background = roundRect(if (tab == key) Ui.TEXT else Ui.RAISED, c.dp(18))
-                    setPadding(c.dp(16), c.dp(9), c.dp(16), c.dp(9))
+                    minimumHeight = c.dp(44)
+                    background = roundRect(if (tab == key) Ui.TEXT else Skins.overlay(26), c.dp(22))
+                    setPadding(c.dp(18), 0, c.dp(18), 0)
                     setOnClickListener { tab = key; onChange() }
-                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = c.dp(8) })
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, c.dp(44)).apply { marginEnd = c.dp(8) })
             }
         }
         body.addView(HorizontalScrollView(c).apply {
@@ -87,8 +157,7 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
             addView(chips)
             // The page is built again on every tap: keep the open tab in view.
             post { chips.getChildAt(tabs.indexOfFirst { it.first == tab })?.let { scrollTo(it.left - (width - it.width) / 2, 0) } }
-        },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = c.dp(10); bottomMargin = c.dp(6) })
+        }, matchWrap.apply { topMargin = c.dp(12); bottomMargin = c.dp(6) })
         if (tab == "quests") drawQuests(body) else drawItems(body, tab)
         body.addView(View(c), LinearLayout.LayoutParams(1, c.dp(40)))
     }
@@ -96,70 +165,88 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
     private fun drawQuests(body: LinearLayout) {
         val q = quests
         if (q == null) {
-            body.addView(c.label(14f, Ui.MUTED).apply { text = if (loading) "Loading..." else "Could not load your quests. Pull back and try again."; setPadding(0, c.dp(20), 0, 0) })
+            body.addView(c.label(14f, Ui.MUTED).apply { text = if (loading) "Loading your quests…" else "Could not load your quests. Pull back and try again."; setPadding(0, c.dp(20), 0, 0) })
             return
         }
-        val left = q.optLong("resets_in")
-        body.addView(c.label(20f, Ui.TEXT, bold = true).apply { text = "Daily quests"; setPadding(0, c.dp(12), 0, 0) })
-        body.addView(c.label(13f, Ui.MUTED, lines = 2).apply {
-            text = "Listen with Roy Music to make progress. New quests in ${left / 3600}h ${left / 60 % 60}m."
-            ellipsize = null
-            setPadding(0, c.dp(4), 0, c.dp(8))
-        })
         val list = q.optJSONArray("quests") ?: return
-        for (i in 0 until list.length()) {
-            val quest = list.getJSONObject(i)
-            val tier = quest.optString("tier")
-            if (tier == "weekly" && (i == 0 || list.getJSONObject(i - 1).optString("tier") != "weekly")) {
-                // The weekly ones come last.
-                val week = q.optLong("week_resets_in")
-                body.addView(c.label(20f, Ui.TEXT, bold = true).apply { text = "Weekly quests"; setPadding(0, c.dp(26), 0, 0) })
-                body.addView(c.label(13f, Ui.MUTED, lines = 2).apply {
-                    text = "Everything you play this week counts. New quests in ${week / 86400}d ${week / 3600 % 24}h."
-                    ellipsize = null
-                    setPadding(0, c.dp(4), 0, c.dp(8))
-                })
-            }
-            val accent = when (tier) { "easy" -> Ui.GREEN; "medium" -> 0xFFFFB84D.toInt(); "weekly" -> 0xFFA78BFA.toInt(); else -> 0xFFFF6B6B.toInt() }
-            val progress = quest.optInt("progress")
-            val target = quest.optInt("target").coerceAtLeast(1)
-            val done = quest.optBoolean("done")
-            val claimed = quest.optBoolean("claimed")
-            val bar = LinearLayout(c).apply {
-                background = roundRect(Ui.RAISED, c.dp(4))
-                addView(View(c).apply { background = roundRect(accent, c.dp(4)) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, progress.toFloat()))
-                addView(View(c), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, (target - progress).toFloat().coerceAtLeast(0f)))
-            }
-            val card = LinearLayout(c).apply {
-                orientation = LinearLayout.VERTICAL
-                background = roundRect(Ui.SURFACE, c.dp(16))
-                setPadding(c.dp(16), c.dp(14), c.dp(16), c.dp(14))
-                addView(LinearLayout(c).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    addView(c.label(11f, accent, bold = true).apply { text = tier.uppercase() }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                    addView(pill("◆  ${quest.optInt("orbs")}", Ui.TEXT, Ui.RAISED))
-                })
-                addView(c.label(16f, Ui.TEXT, bold = true, lines = 2).apply { text = quest.optString("title"); setPadding(0, c.dp(6), 0, c.dp(10)) })
-                addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, c.dp(8)))
-                addView(LinearLayout(c).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    addView(c.label(13f, Ui.MUTED).apply { text = "$progress / $target" }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                    addView(
-                        when {
-                            claimed -> button("Claimed", enabled = false) {}
-                            done -> button("Claim ◆ ${quest.optInt("orbs")}") { act("/quests/claim", JSONObject().put("id", quest.optString("id"))) { r -> quests = r; Shop.orbs = r.optInt("orbs", Shop.orbs); c.say("Orbs added") } }
-                            else -> button("Keep listening", enabled = false) {}
-                        },
-                    )
-                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = c.dp(10) })
-            }
-            body.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = c.dp(10) })
-        }
+        val all = (0 until list.length()).map { list.getJSONObject(it) }
+        val daily = all.filter { it.optString("tier") != "weekly" }
+        val weekly = all.filter { it.optString("tier") == "weekly" }
+        val day = q.optLong("resets_in")
+        val week = q.optLong("week_resets_in")
+        section(body, "Daily quests", "New quests in ${day / 3600}h ${day / 60 % 60}m", daily, 12)
+        if (weekly.isNotEmpty()) section(body, "Weekly quests", "New quests in ${week / 86400}d ${week / 3600 % 24}h", weekly, 26)
         body.addView(c.label(12f, Ui.MUTED, lines = 4).apply {
             text = "Daily quests pay once a day and weekly ones once a week. Days start at midnight in Vietnam, weeks on Monday. Orbs are earned only by listening, and they cannot be turned into money."
             ellipsize = null
-            setPadding(0, c.dp(16), 0, 0)
+            setPadding(0, c.dp(18), 0, 0)
         })
+    }
+
+    private fun section(body: LinearLayout, title: String, resets: String, quests: List<JSONObject>, gap: Int) {
+        val claimed = quests.count { it.optBoolean("claimed") }
+        body.addView(LinearLayout(c).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, c.dp(gap), 0, 0)
+            addView(c.label(20f, Ui.TEXT, bold = true).apply { text = title }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(c.label(12f, Ui.MUTED).apply { text = resets })
+        }, matchWrap)
+        body.addView(c.label(12f, Ui.MUTED, lines = 2).apply {
+            text = "$claimed of ${quests.size} claimed. Listen with Roy Music to make progress."
+            ellipsize = null
+            setPadding(0, c.dp(4), 0, c.dp(4))
+        })
+        quests.forEach { questCard(body, it) }
+    }
+
+    private fun questCard(body: LinearLayout, quest: JSONObject) {
+        val tier = quest.optString("tier")
+        val accent = when (tier) { "easy" -> Ui.GREEN; "medium" -> 0xFFFFB84D.toInt(); "weekly" -> 0xFFA78BFA.toInt(); else -> 0xFFFF6B6B.toInt() }
+        val progress = quest.optInt("progress")
+        val target = quest.optInt("target").coerceAtLeast(1)
+        val reward = quest.optInt("orbs")
+        val done = quest.optBoolean("done")
+        val claimed = quest.optBoolean("claimed")
+        val fraction = (progress.toFloat() / target).coerceIn(0f, 1f)
+        val color = if (claimed) Ui.MUTED else accent
+        val bar = LinearLayout(c).apply {
+            background = roundRect(Skins.overlay(36), c.dp(3))
+            if (fraction > 0f) addView(View(c).apply { background = roundRect(color, c.dp(3)) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, fraction))
+            addView(View(c), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f - fraction))
+        }
+        val card = LinearLayout(c).apply {
+            orientation = LinearLayout.VERTICAL
+            background = roundRect(Skins.overlay(if (claimed) 14 else 24), c.dp(16)).also { if (done && !claimed) it.setStroke(c.dp(1), (accent and 0xFFFFFF) or 0xB3000000.toInt()) }
+            setPadding(c.dp(14), c.dp(14), c.dp(14), c.dp(14))
+            addView(LinearLayout(c).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(QuestRing(c, fraction, done, color), LinearLayout.LayoutParams(c.dp(48), c.dp(48)))
+                addView(LinearLayout(c).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(c.label(16f, if (claimed) Ui.MUTED else Ui.TEXT, bold = true, lines = 2).apply { text = quest.optString("title") })
+                    addView(LinearLayout(c).apply {
+                        gravity = Gravity.CENTER_VERTICAL
+                        addView(c.label(12f, color, bold = true).apply { text = tier.uppercase() })
+                        addView(c.label(12f, Ui.MUTED).apply { text = "$progress / $target"; setPadding(c.dp(8), 0, 0, 0) })
+                    }, matchWrap.apply { topMargin = c.dp(4) })
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = c.dp(12); marginEnd = c.dp(8) })
+                addView(LinearLayout(c).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(orb(16).also { (it.layoutParams as LinearLayout.LayoutParams).marginEnd = c.dp(5) })
+                    addView(c.label(15f, Ui.TEXT, bold = true).apply { text = "+$reward" })
+                })
+            }, matchWrap)
+            addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, c.dp(5)).apply { topMargin = c.dp(12) })
+            addView(
+                when {
+                    claimed -> pill("Claimed", Kind.Off)
+                    done -> pill("Claim", Kind.Primary) { act("/quests/claim", JSONObject().put("id", quest.optString("id"))) { r -> quests = r; Shop.orbs = r.optInt("orbs", Shop.orbs); c.say("Orbs added") } }
+                    else -> pill("Keep listening", Kind.Off)
+                },
+                matchWrap.apply { topMargin = c.dp(12) },
+            )
+        }
+        body.addView(card, matchWrap.apply { topMargin = c.dp(10) })
     }
 
     private fun drawItems(body: LinearLayout, kind: String) {
@@ -174,13 +261,23 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
         list.forEachIndexed { i, item ->
             if (i % 2 == 0) {
                 row = LinearLayout(c).apply { clipChildren = false }
-                body.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = c.dp(10) })
+                body.addView(row, matchWrap.apply { topMargin = c.dp(12) })
             }
             val holder = FrameLayout(c)
             fill(holder, item)
-            row!!.addView(holder, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (i % 2 == 0) marginEnd = c.dp(5) else marginStart = c.dp(5) })
+            row!!.addView(holder, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (i % 2 == 0) marginEnd = c.dp(6) else marginStart = c.dp(6) })
         }
-        if (list.size % 2 == 1) row!!.addView(View(c), LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = c.dp(5) })
+        if (list.size % 2 == 1) row!!.addView(View(c), LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = c.dp(6) })
+    }
+
+    private fun tierColor(tier: String) = when (tier) { "rare" -> 0xFF6EB6FF.toInt(); "epic" -> 0xFFC08BFF.toInt(); else -> Ui.MUTED }
+
+    /** A small tag on a shop picture. */
+    private fun badge(text: String, color: Int) = c.label(12f, color, bold = true).apply {
+        this.text = text
+        gravity = Gravity.CENTER
+        background = roundRect(0x96000000.toInt(), c.dp(10)).also { it.setStroke(c.dp(1), (color and 0xFFFFFF) or 0x80000000.toInt()) }
+        setPadding(c.dp(8), c.dp(3), c.dp(8), c.dp(3))
     }
 
     /** One shop card. Picking a colour redraws just this card. */
@@ -200,7 +297,7 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
         val wearing = worn == key
 
         val stage = FrameLayout(c).apply {
-            background = roundRect(0xFF17171C.toInt(), c.dp(12))
+            background = roundRect(0xFF15151B.toInt(), c.dp(12))
             clipChildren = false
         }
         val h = if (item.kind == "nameplate") 84 else 150
@@ -220,8 +317,10 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
                 }
             }
             "frame" -> {
-                stage.addView(View(c).apply { background = roundRect(0xFF22222A.toInt(), c.dp(8)) }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT).apply { setMargins(c.dp(16), c.dp(16), c.dp(16), c.dp(16)) })
-                stage.addView(FrameOverlay(c).apply { show(item, variant, 28) }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT).apply { setMargins(c.dp(8), c.dp(8), c.dp(8), c.dp(8)) })
+                // A small card with the frame drawn round it, like the desktop preview.
+                val at = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT).apply { setMargins(c.dp(26), c.dp(36), c.dp(26), c.dp(18)) }
+                stage.addView(View(c).apply { background = roundRect(0xFF26262E.toInt(), c.dp(8)) }, at)
+                stage.addView(FrameOverlay(c).apply { show(item, variant, 8) }, FrameLayout.LayoutParams(at))
             }
             LyricLook.FX, LyricLook.BG -> {
                 stage.clipRounded(c.dp(12))
@@ -234,27 +333,40 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
                 stage.addView(EffectView(c).apply { show(item, variant) }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             }
         }
+        if (item.tier == "rare" || item.tier == "epic") stage.addView(badge(item.tier.uppercase(), tierColor(item.tier)), FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START).apply { setMargins(c.dp(8), c.dp(8), 0, 0) })
+        if (owns) stage.addView(object : View(c) {
+            override fun onDraw(canvas: Canvas) {
+                val d = resources.displayMetrics.density
+                val p = Paint(Paint.ANTI_ALIAS_FLAG)
+                canvas.drawCircle(width / 2f, height / 2f, width / 2f, p.apply { color = Ui.GREEN })
+                canvas.drawPath(android.graphics.Path().apply { moveTo(width / 2f - 4 * d, height / 2f); lineTo(width / 2f - d, height / 2f + 3 * d); lineTo(width / 2f + 4.5f * d, height / 2f - 3 * d) }, p.apply { style = Paint.Style.STROKE; strokeWidth = 2 * d; color = 0xFFFFFFFF.toInt() })
+            }
+        }, FrameLayout.LayoutParams(c.dp(20), c.dp(20), Gravity.TOP or Gravity.END).apply { setMargins(0, c.dp(8), c.dp(8), 0) })
 
+        // Colours: the touch cell is 44 dp tall, the dot inside it 24 dp.
         val swatches = LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
             item.variants.forEachIndexed { i, v ->
-                addView(View(c).apply {
+                addView(FrameLayout(c).apply {
                     // White ring: the colour shown; green ring: a colour you own.
-                    background = roundRect(v.color, c.dp(11)).also { if (i == index) it.setStroke(c.dp(2), Ui.TEXT) else if (has(i)) it.setStroke(c.dp(2), Ui.GREEN) }
+                    addView(View(c).apply {
+                        background = roundRect(v.color, c.dp(12)).also { if (i == index) it.setStroke(c.dp(2), Ui.TEXT) else if (has(i)) it.setStroke(c.dp(2), Ui.GREEN) }
+                        contentDescription = v.label
+                    }, FrameLayout.LayoutParams(c.dp(24), c.dp(24), Gravity.CENTER))
                     setOnClickListener { chosen[item.id] = i; fill(holder, item) }
-                }, LinearLayout.LayoutParams(c.dp(22), c.dp(22)).apply { marginEnd = c.dp(8) })
+                }, LinearLayout.LayoutParams(0, c.dp(44), 1f))
             }
         }
         val need = item.price - Shop.orbs
         val action = when {
-            lyric && owns -> button(if (wearing) "In use" else "Use", primary = !wearing) {
+            lyric && owns -> pill(if (wearing) "In use for every song" else "Use for every song", if (wearing) Kind.Off else Kind.Primary) {
                 val off = if (item.kind == LyricLook.FX) "lfx_classic:default" else "lbg_none:default"
                 if (LyricLook.choose(c, null, item.kind, if (wearing) off else key)) { if (!wearing) c.say("${item.name} is on for every song"); onChange() }
             }
-            wearing -> button("Wearing", primary = false) { act("/me/equip", JSONObject().put("kind", item.kind).put("item", JSONObject.NULL)) { Shop.apply(it) } }
-            owns -> button("Wear") { act("/me/equip", JSONObject().put("kind", item.kind).put("item", item.id).put("variant", variant.id)) { Shop.apply(it); c.say("${item.name} is on") } }
-            need > 0 -> button("◆ ${item.price}", enabled = false) {}
-            else -> button("Buy  ◆ ${item.price}") {
+            wearing -> pill("Wearing", Kind.Quiet) { act("/me/equip", JSONObject().put("kind", item.kind).put("item", JSONObject.NULL)) { Shop.apply(it) } }
+            owns -> pill("Wear", Kind.Primary) { act("/me/equip", JSONObject().put("kind", item.kind).put("item", item.id).put("variant", variant.id)) { Shop.apply(it); c.say("${item.name} is on") } }
+            need > 0 -> pill(grouped(item.price), Kind.Off, withOrb = true)
+            else -> pill(grouped(item.price), Kind.Primary, withOrb = true) {
                 (c as Activity).ask("Buy ${item.name}?", "${variant.label} for ${item.price} Orbs. You have ${Shop.orbs}.", ok = "Buy") {
                     act("/shop/buy", JSONObject().put("item", item.id).put("variant", variant.id)) { Shop.apply(it); LyricLook.take(c, it); c.say("${item.name} is yours") }
                 }
@@ -262,14 +374,14 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
         }
         val card = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
-            background = roundRect(Ui.SURFACE, c.dp(16))
-            setPadding(c.dp(10), c.dp(10), c.dp(10), c.dp(12))
+            background = roundRect(Skins.overlay(24), c.dp(16))
+            setPadding(c.dp(10), c.dp(10), c.dp(10), c.dp(10))
             clipChildren = false
             addView(stage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, c.dp(h)))
             addView(c.label(15f, Ui.TEXT, bold = true).apply { text = item.name; setPadding(c.dp(2), c.dp(10), 0, 0) })
-            addView(c.label(12f, Ui.MUTED).apply { text = item.tier.replaceFirstChar { it.uppercase() } + " · " + variant.label + if (!owns && item.variants.indices.any(::has)) " · you own another colour" else ""; setPadding(c.dp(2), c.dp(2), 0, c.dp(8)) })
-            addView(swatches, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(c.dp(2), 0, 0, c.dp(10)) })
-            addView(action, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(c.label(12f, Ui.MUTED, lines = 2).apply { text = variant.label + if (!owns && item.variants.indices.any(::has)) " · you own another colour" else ""; setPadding(c.dp(2), c.dp(2), 0, 0) })
+            addView(swatches, matchWrap)
+            addView(action, matchWrap)
         }
         holder.addView(card, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }

@@ -90,6 +90,44 @@ fn last_seen(seconds: Option<i64>) -> String {
 }
 
 impl App {
+    /// Asks before playing what a friend is listening to, then plays the best match once the search has answered.
+    fn listen_tick(&mut self, ctx: &egui::Context) {
+        if let Some((title, artist)) = self.listen_ask.clone() {
+            let mut answer = None;
+            egui::Window::new("Play this song?").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, egui::vec2(0., 0.)).show(ctx, |ui| {
+                ui.label(RichText::new(&title).bold());
+                ui.label(RichText::new(&artist).color(crate::skins::muted()));
+                ui.add_space(8.);
+                ui.horizontal(|ui| {
+                    if ui.button("Play").clicked() {
+                        answer = Some(true);
+                    }
+                    if ui.button("Cancel").clicked() {
+                        answer = Some(false);
+                    }
+                });
+            });
+            if let Some(yes) = answer {
+                self.listen_ask = None;
+                if yes {
+                    self.query = format!("{title} {artist}");
+                    self.search_source = 0;
+                    self.search();
+                    self.listen_play = Some(Instant::now());
+                }
+            }
+        }
+        if let Some(since) = self.listen_play {
+            if self.search_pending == 0 && !self.search_matches.is_empty() {
+                self.listen_play = None;
+                let track = self.search_matches[0].clone();
+                self.play(&track);
+            } else if since.elapsed() > Duration::from_secs(15) {
+                self.listen_play = None;
+            }
+        }
+    }
+
     /// Called once a frame: keeps the friends service in step with the account and with what is playing.
     pub(super) fn friends_tick(&mut self, ctx: &egui::Context) {
         let (endpoint, token) = self.roy_account.session();
@@ -130,6 +168,7 @@ impl App {
             self.friends_notice = None;
         }
         self.groups_tick(ctx);
+        self.listen_tick(ctx);
         if let Some(id) = &self.open_chat
             && self.social.loaded
             && self.social.friend(id).is_none()
@@ -487,7 +526,7 @@ impl App {
         let card = egui::Rect::from_min_max(banner.min, egui::pos2(banner.right(), ui.min_rect().bottom()));
         let worn = self.roy_account.equipped();
         shop_ui::paint_effect(ui, card, &worn);
-        shop_ui::paint_frame(ui, card, &worn, 40.);
+        shop_ui::paint_frame(ui, card, &worn, 8.);
     }
 
     /// Right panel while Friends is open: who is listening now, or the profile of the open chat.
@@ -671,10 +710,8 @@ impl App {
                         Some(listening) => {
                             self.listen_card(ui, listening, self.social.position_of(listening));
                             ui.add_space(8.);
-                            if ui.button("Find this song").clicked() {
-                                self.query = format!("{} {}", listening.title, listening.artist);
-                                self.search_source = 0;
-                                self.submit_search();
+                            if ui.button("Play this song").clicked() {
+                                self.listen_ask = Some((listening.title.clone(), listening.artist.clone()));
                             }
                         }
                         None => {
@@ -704,11 +741,12 @@ impl App {
                     ui.close();
                 }
             });
+            ui.add_space(16.);
         });
         // What they wear on the whole card: an effect drifting over it, then the frame around it.
         let card = egui::Rect::from_min_max(banner.min, egui::pos2(banner.right(), ui.min_rect().bottom()));
         shop_ui::paint_effect(ui, card, &person.equipped);
-        shop_ui::paint_frame(ui, card, &person.equipped, 40.);
+        shop_ui::paint_frame(ui, card, &person.equipped, 8.);
     }
 
     /// The main area of the Friends space: the lists, or the open conversation.

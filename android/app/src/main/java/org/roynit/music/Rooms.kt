@@ -73,7 +73,12 @@ object Rooms {
     // ---- groups ----
 
     private fun take(reply: JSONObject) {
-        reply.optJSONArray("groups")?.let { groups = it; loaded = true }
+        reply.optJSONArray("groups")?.let { groups = it; loaded = true; Snapshot.write("groups", it) }
+    }
+
+    /** The groups seen last time, shown until the first answer arrives. */
+    fun restore() {
+        if (!loaded) Snapshot.array("groups")?.let { groups = it }
     }
 
     fun load(done: (() -> Unit)? = null) {

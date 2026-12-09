@@ -1,3 +1,11 @@
+# Roy Music 0.4.7
+
+- Profile banners are no longer stretched: the picture is cropped to the banner's shape.
+- Avatar frames are now thin animated borders drawn around the card, instead of a picture laid over it, so the banner behind stays visible.
+- Nameplates are animated: stars, falling petals, circuit pulses, a breathing soundwave, a turning record and a setting sun, with a soft shine and a darker left side so the name stays readable.
+- The Orbs shop and Quests were redesigned: clearer tabs, quest cards with a progress ring, Daily and Weekly sections, and item cards with a preview, colour swatches and one button.
+- Friends: a friend's song now has a Play this song button that asks first, then plays it, instead of opening a search.
+
 # Roy Music 0.4.6
 
 - The screen no longer blinks when F11 or fullscreen lyrics open and close.

@@ -1,7 +1,7 @@
 # Roy Music for Android
 
-- Lyrics style on the phone: tap Style on the lyrics page (or open Custom) to pick how the words appear and what is behind them, for one song or for every song. The PC app uses the same choice.
-- The shop has two new tabs, Lyric effects and Lyric backgrounds, with previews. You can also buy a look right from the Style sheet.
-- More backgrounds on the phone: album art, night city, rain, starry night, meteor shower, aurora, snowfall, sakura and color smoke.
-- Your own picture: choose it in Style, and set the height and size of the words there.
-- Quests: more daily quests, and weekly quests that start again every Monday.
+- Frames are now thin animated borders instead of a picture over the profile, so the cover behind stays visible.
+- Nameplates are animated, with a different scene for each style.
+- The Orbs shop and Quests were redesigned: pill tabs, quest cards with a progress ring, Daily and Weekly sections, and item cards with previews and one button.
+- The Friends tab shows your last friends list at once and refreshes in the background, instead of loading again each time.
+- Tap a friend's song to be asked whether to play it; Yes plays it right away.
