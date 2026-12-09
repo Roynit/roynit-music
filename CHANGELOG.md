@@ -1,3 +1,9 @@
+# Roy Music 0.4.8
+
+- The Orbs shop window is now as tall as Settings, with four cards per row, so each price or Wear button is in view without scrolling.
+- Frames in the shop are shown on a small profile card with a picture and name.
+- Your own row at the bottom of Friends now shows your nameplate.
+
 # Roy Music 0.4.7
 
 - Profile banners are no longer stretched: the picture is cropped to the banner's shape.

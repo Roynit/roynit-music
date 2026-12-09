@@ -302,10 +302,10 @@ impl App {
             self.roy_account.set_equipped(equipped);
         }
         ctx.request_repaint_after(Duration::from_millis(250));
-        let top = self.dialog_top();
+        let top = 60.;
         let screen = ctx.content_rect();
-        let width = (screen.width() - 120.).clamp(520., 800.);
-        let height = (screen.height() - top - 80.).clamp(360., 760.);
+        let width = (screen.width() - 150.).clamp(560., 1040.);
+        let height = (screen.height() - top - 70.).clamp(320., 780.);
         let orbs = self.social.shop.as_ref().and_then(|s| s["orbs"].as_u64()).unwrap_or_else(|| self.roy_account.orbs());
         let mut close = Self::dialog(ctx, top, "shop", true, |ui| {
             ui.set_width(width);
@@ -331,7 +331,7 @@ impl App {
                 ui.label(RichText::new(text).color(Color32::from_rgb(255, 170, 178)));
             }
             ui.add_space(14.);
-            egui::ScrollArea::vertical().max_height(height).auto_shrink([false, false]).show(ui, |ui| {
+            egui::ScrollArea::vertical().min_scrolled_height((height - 190.).max(200.)).max_height((height - 190.).max(200.)).auto_shrink([false, false]).show(ui, |ui| {
                 // Keeps the content clear of the scroll bar.
                 ui.set_max_width((width - 16.).max(100.));
                 if self.shop_tab == "quests" {
@@ -440,7 +440,7 @@ impl App {
         let owned: Vec<String> = shop["owned"].as_array().map(|a| a.iter().map(|o| format!("{}:{}", o["item"].as_str().unwrap_or(""), o["variant"].as_str().unwrap_or(""))).collect()).unwrap_or_default();
         let equipped = equipped_of(&shop["equipped"]);
         let prices: HashMap<&str, u64> = shop["items"].as_array().map(|a| a.iter().filter_map(|i| Some((i["id"].as_str()?, i["price"].as_u64()?))).collect()).unwrap_or_default();
-        let (cols, gap) = (if width >= 700. { 3 } else { 2 }, 14.);
+        let (cols, gap) = (if width >= 900. { 4 } else if width >= 640. { 3 } else { 2 }, 14.);
         let card_width = ((width - 18. - gap * (cols - 1) as f32) / cols as f32).floor();
         let kind = self.shop_tab.clone();
         // Moving backgrounds and effects built on known motions come from the server, so new ones need no app update.
@@ -474,9 +474,11 @@ impl App {
                         ui.set_width(card_width - 24.);
                         self.preview(ui, item, variant, card_width - 24., owned.contains(&key), wearing);
                         ui.add_space(8.);
-                        ui.label(RichText::new(&item.name).size(15.).bold());
-                        ui.label(RichText::new(&variant.label).small().color(crate::skins::muted()));
-                        ui.add_space(6.);
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(&item.name).size(15.).bold());
+                            ui.label(RichText::new(&variant.label).small().color(crate::skins::muted()));
+                        });
+                        ui.add_space(4.);
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 4.;
                             for (i, v) in item.variants.iter().enumerate() {
@@ -493,7 +495,7 @@ impl App {
                                 }
                             }
                         });
-                        ui.add_space(10.);
+                        ui.add_space(8.);
                         let wide = ui.available_width();
                         if lyric && owned.contains(&key) {
                             if wearing {
@@ -532,7 +534,7 @@ impl App {
 
     /// The picture on a shop card: the item on a stand-in avatar, name, frame or card.
     fn preview(&self, ui: &mut egui::Ui, item: &Item, variant: &Variant, width: f32, owned: bool, wearing: bool) {
-        let height = if item.kind == "nameplate" { 84. } else { 142. };
+        let height = if item.kind == "nameplate" { 76. } else { 120. };
         let (stage, _) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
         ui.painter().rect_filled(stage, 12, Color32::from_rgb(0x15, 0x15, 0x1B));
         let me: HashMap<String, String> = HashMap::from([(item.kind.clone(), format!("{}:{}", item.id, variant.id))]);
@@ -555,8 +557,14 @@ impl App {
                 super::lyric_fx::preview(ui, stage, &fx, &bg, None, None, super::lyric_fx::MIDDLE);
             }
             "frame" => {
-                let card = stage.shrink2(egui::vec2(34., 28.));
+                // A little profile card: the frame goes round a picture and a name, as it will on your profile.
+                let card = stage.shrink2(egui::vec2(18., 14.));
                 ui.painter().rect_filled(card, 8, Color32::from_rgb(0x26, 0x26, 0x30));
+                let at = card.left_center() + egui::vec2(36., 0.);
+                ui.painter().circle_filled(at, 20., Color32::from_rgb(0x5C, 0x6E, 0xAA));
+                ui.painter().text(at, egui::Align2::CENTER_CENTER, "R", egui::FontId::proportional(18.), crate::skins::text());
+                ui.painter().text(at + egui::vec2(32., -8.), egui::Align2::LEFT_CENTER, "Your name", egui::FontId::proportional(14.), crate::skins::text());
+                ui.painter().text(at + egui::vec2(32., 10.), egui::Align2::LEFT_CENTER, "Online", egui::FontId::proportional(11.), crate::skins::muted());
                 paint_frame_item(ui, card, item, variant, 8.);
             }
             _ => {

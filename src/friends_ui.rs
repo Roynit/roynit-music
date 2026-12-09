@@ -383,6 +383,7 @@ impl App {
     fn own_status(&mut self, ui: &mut egui::Ui) {
         let (rect, response) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 54.), egui::Sense::click());
         ui.painter().rect_filled(rect, 10., crate::skins::overlay(if response.hovered() { 24 } else { 14 }));
+        shop_ui::paint_plate(ui, rect, &self.roy_account.equipped());
         let art = egui::Rect::from_min_size(rect.left_top() + egui::vec2(8., 9.), egui::vec2(36., 36.));
         roy_account_ui::paint_avatar(ui, &self.roy_account, art);
         shop_ui::paint_decoration(ui, art, &self.roy_account.equipped());
