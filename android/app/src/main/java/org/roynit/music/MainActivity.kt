@@ -276,7 +276,7 @@ class MainActivity : Activity(), SongHost {
             setBackgroundColor(if (Skins.seeThrough) (Ui.BG and 0xFFFFFF) or (0xD0 shl 24) else Ui.BG)
             setPadding(0, dp(8), 0, dp(6))
         }
-        listOf(Triple("Home", R.drawable.ic_home_outline, 0), Triple("Search", R.drawable.ic_search_thin, 1), Triple("Your Library", R.drawable.ic_library_outline, 2), Triple("Friends", R.drawable.ic_people_outline, 3)).forEach { (name, res, index) ->
+        listOf(Triple("Home", R.drawable.ic_home_outline, 0), Triple("Search", R.drawable.ic_search_thin, 1), Triple("Your Library", R.drawable.ic_library_outline, 2), Triple("Friends", R.drawable.ic_people_outline, 3), Triple("You", R.drawable.ic_user_outline, 4)).forEach { (name, res, index) ->
             val image = ImageView(this).apply {
                 setImageResource(res)
                 setColorFilter(Ui.MUTED)
@@ -298,19 +298,24 @@ class MainActivity : Activity(), SongHost {
     }
 
     /** Like Spotify: the page you are on is drawn filled and white, the others are thin outlines in grey. */
-    private val navActive = intArrayOf(R.drawable.ic_home, R.drawable.ic_search_bold, R.drawable.ic_library, R.drawable.ic_people)
-    private val navIdle = intArrayOf(R.drawable.ic_home_outline, R.drawable.ic_search_thin, R.drawable.ic_library_outline, R.drawable.ic_people_outline)
+    private val navActive = intArrayOf(R.drawable.ic_home, R.drawable.ic_search_bold, R.drawable.ic_library, R.drawable.ic_people, R.drawable.ic_user)
+    private val navIdle = intArrayOf(R.drawable.ic_home_outline, R.drawable.ic_search_thin, R.drawable.ic_library_outline, R.drawable.ic_people_outline, R.drawable.ic_user_outline)
 
-    private fun select(index: Int, animate: Boolean = true) {
+    /** [nav] is the button pressed; the last one, You, shows your profile on the Friends page. */
+    private fun select(nav: Int, animate: Boolean = true) {
+        val index = if (nav == 4) 3 else nav
         if (index == 1 && selected == 1) search.focusField()
         navItems.forEachIndexed { i, (image, text) ->
-            val color = if (i == index) Ui.TEXT else Ui.MUTED
-            image.setImageResource(if (i == index) navActive[i] else navIdle[i])
+            val color = if (i == nav) Ui.TEXT else Ui.MUTED
+            image.setImageResource(if (i == nav) navActive[i] else navIdle[i])
             image.setColorFilter(color)
             text.setTextColor(color)
         }
         if (index != 3 && ::groupView.isInitialized) groupView.close()
-        if (index == selected && animate) return
+        if (index == selected && animate) {
+            if (nav == 4) friends.openMe() else if (nav == 3) friends.visible(true)
+            return
+        }
         val old = pages[selected]
         val new = pages[index]
         selected = index
@@ -325,6 +330,7 @@ class MainActivity : Activity(), SongHost {
         old.animate().alpha(0f).setDuration(120).withLayer().withEndAction { if (pages[selected] !== old) old.visibility = View.GONE; old.alpha = 1f }.start()
         if (index == 0) home.load()
         friends.visible(index == 3)
+        if (nav == 4) friends.openMe()
     }
 
     @Deprecated("The picture picker answers here")

@@ -110,6 +110,7 @@ struct Snapshot {
     friends: Vec<Friend>,
     incoming: Vec<Person>,
     outgoing: Vec<Person>,
+    blend_requests: Vec<Person>,
     unread: HashMap<String, u32>,
     #[serde(default)]
     latest: HashMap<String, String>,
@@ -176,6 +177,8 @@ pub struct Social {
     pub friends: Vec<Friend>,
     pub incoming: Vec<Person>,
     pub outgoing: Vec<Person>,
+    /// Friends who asked to Blend with your music, waiting for your answer.
+    pub blend_requests: Vec<Person>,
     /// People you may know: friends of your friends.
     pub suggestions: Vec<Person>,
     /// A friend's favourite songs, fetched for Blend: the friend's name and the songs. The app takes it once.
@@ -232,6 +235,7 @@ impl Social {
             friends: Vec::new(),
             incoming: Vec::new(),
             outgoing: Vec::new(),
+            blend_requests: Vec::new(),
             suggestions: Vec::new(),
             taste: None,
             unread: HashMap::new(),
@@ -290,7 +294,7 @@ impl Social {
     }
 
     pub fn requests(&self) -> usize {
-        self.incoming.len()
+        self.incoming.len() + self.blend_requests.len()
     }
 
     /// Messages not announced yet, as (friend's name, text), skipping the chat being read. `rung` is what was
@@ -374,6 +378,12 @@ impl Social {
         let path = if accept { "/friends/accept" } else { "/friends/decline" };
         let note = if accept { "accepted" } else { "declined" };
         self.call(Tag::Act(note.into()), reqwest::Method::POST, path.into(), Some(json!({"id":id})));
+    }
+
+    /// Lets a friend (or not) blend with your music.
+    pub fn answer_blend(&mut self, id: &str, accept: bool) {
+        let note = if accept { "blend-allowed" } else { "blend-declined" };
+        self.call(Tag::Act(note.into()), reqwest::Method::POST, format!("/blend/{id}/answer"), Some(json!({"accept":accept})));
     }
 
     /// Asks for what a friend loves most, so the app can blend it with your own music.
@@ -643,6 +653,7 @@ impl Social {
                 if let Ok(snapshot) = serde_json::from_value::<Snapshot>(data) {
                     (self.friends, self.incoming, self.outgoing, self.unread, self.latest) =
                         (snapshot.friends, snapshot.incoming, snapshot.outgoing, snapshot.unread, snapshot.latest);
+                    self.blend_requests = snapshot.blend_requests;
                     self.server_now = snapshot.now;
                     self.snapshot_at = Instant::now();
                     self.loaded = true;
@@ -742,6 +753,8 @@ impl Social {
                     ("request", _) => format!("Friend request sent to {name}."),
                     ("accepted", _) => "Friend added.".to_owned(),
                     ("declined", _) => "Request removed.".to_owned(),
+                    ("blend-allowed", _) => "They can Blend with your music now.".to_owned(),
+                    ("blend-declined", _) => "Blend request removed.".to_owned(),
                     _ => "Friend removed.".to_owned(),
                 };
                 self.notice = Some((text, false));

@@ -913,15 +913,16 @@ impl App {
     }
 
     fn pending_list(&mut self, ui: &mut egui::Ui) {
-        let (incoming, outgoing) = (self.social.incoming.clone(), self.social.outgoing.clone());
-        if incoming.is_empty() && outgoing.is_empty() {
+        let (incoming, outgoing, blends) = (self.social.incoming.clone(), self.social.outgoing.clone(), self.social.blend_requests.clone());
+        if incoming.is_empty() && outgoing.is_empty() && blends.is_empty() {
             ui.add_space(30.);
             ui.label(RichText::new("No pending requests.").size(16.).color(crate::skins::muted()));
             return;
         }
         egui::ScrollArea::vertical().id_salt("pending-rows").auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 2.;
-            for (title, people, mine) in [("Incoming", &incoming, false), ("Sent", &outgoing, true)] {
+            for (title, people, mine) in [("Incoming", &incoming, false), ("Sent", &outgoing, true), ("Want to Blend with your music", &blends, false)] {
+                let blend = title.starts_with("Want");
                 if people.is_empty() {
                     continue;
                 }
@@ -935,11 +936,11 @@ impl App {
                             .max_rect(rect.shrink2(egui::vec2(10., 0.)))
                             .layout(egui::Layout::right_to_left(egui::Align::Center)),
                     );
-                    if actions.button(if mine { "Cancel" } else { "Decline" }).clicked() {
-                        self.social.answer(&person.id, false);
+                    if actions.button(if mine { "Cancel" } else if blend { "Not now" } else { "Decline" }).clicked() {
+                        if blend { self.social.answer_blend(&person.id, false) } else { self.social.answer(&person.id, false) }
                     }
-                    if !mine && actions.button(RichText::new("Accept").bold()).clicked() {
-                        self.social.answer(&person.id, true);
+                    if !mine && actions.button(RichText::new(if blend { "Allow" } else { "Accept" }).bold()).clicked() {
+                        if blend { self.social.answer_blend(&person.id, true) } else { self.social.answer(&person.id, true) }
                     }
                 }
                 ui.add_space(10.);

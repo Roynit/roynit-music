@@ -1,3 +1,7 @@
+# Roy Music 0.4.9
+
+- Blend is now private by default. A friend who wants to Blend with your music sends a request; it shows under Pending as "Want to Blend with your music" and nothing is shared until you press Allow.
+
 # Roy Music 0.4.8
 
 - The Orbs shop window is now as tall as Settings, with four cards per row, so each price or Wear button is in view without scrolling.

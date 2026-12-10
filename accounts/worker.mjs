@@ -11,9 +11,9 @@ const now = () => Math.floor(Date.now() / 1000);
 const hex = (bytes) => Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
 const random = () => hex(crypto.getRandomValues(new Uint8Array(32)));
 const digest = async (text) => hex(await crypto.subtle.digest("SHA-256", encoder.encode(text)));
-const publicUser = ({id, email, username, display_name, google_subject, password, orbs, share_taste, email_verified, bio, birthday, equipped, avatar_set, avatar_version, banner_set, banner_version, created_at}, base) => ({
+const publicUser = ({id, email, username, display_name, google_subject, password, orbs, taste_open, email_verified, bio, birthday, equipped, avatar_set, avatar_version, banner_set, banner_version, created_at}, base) => ({
   id, email, username, display_name, provider: google_subject ? "google" : "password",
-  has_password: !!password, has_google: !!google_subject, orbs: orbs || 0, share_taste: share_taste !== 0, email_verified: !!email_verified,
+  has_password: !!password, has_google: !!google_subject, orbs: orbs || 0, share_taste: taste_open === 1, email_verified: !!email_verified,
   bio: bio || "", birthday: birthday || "", equipped: equippedOf(equipped), created_at,
   // The version in the URL changes with every upload, so browsers and the app can cache it forever.
   avatar_url: avatar_set ? base + "/avatar/" + id + "?v=" + avatar_version : null,
@@ -623,7 +623,10 @@ async function socialSnapshot(env, user) {
     const fresh = await env.DB.prepare(`SELECT sender,body FROM messages WHERE id IN (${ids.map(() => "?").join(",")})`).bind(...ids).all();
     for (const row of fresh.results) latest[row.sender] = row.body.slice(0, 140);
   }
-  const out = {now:stamp, friends:[], incoming:[], outgoing:[], unread, latest};
+  const asks = await env.DB.prepare(
+    "SELECT u.id,u.username,u.display_name,u.bio,u.equipped,u.avatar_set,u.avatar_version,u.banner_set,u.banner_version FROM blend_requests b JOIN users u ON u.id=b.asker WHERE b.owner=? AND b.status='pending' ORDER BY b.created_at DESC LIMIT 20"
+  ).bind(user.id).all();
+  const out = {now:stamp, friends:[], incoming:[], outgoing:[], blend_requests:asks.results.map(person), unread, latest};
   for (const row of results) {
     if (row.status === "accepted") {
       const online = !row.invisible && row.seen_at > stamp - ONLINE_FOR;
@@ -799,13 +802,30 @@ async function socialRoute(request, env, user, path, url) {
     const relation = other === user.id ? "me" : !link ? "none" : link.status === "accepted" ? "friend" : link.requester === user.id ? "outgoing" : "incoming";
     return reply({...person(row), joined: row.created_at, friends_since: relation === "friend" ? link.created_at : null, relation, mutual: shared.map(person)});
   }
+  // The owner of the taste answers a Blend request: accept lets that friend blend with them, otherwise it is dropped.
+  const answer = path.match(/^\/blend\/([0-9a-f-]{36})\/answer$/);
+  if (answer && request.method === "POST") {
+    await rate(env, request, "blend", 60, user.id);
+    await requireFriend(env, user.id, answer[1]);
+    if ((await json(request, 1024)).accept === true) await env.DB.prepare("UPDATE blend_requests SET status='accepted' WHERE owner=? AND asker=?").bind(user.id, answer[1]).run();
+    else await env.DB.prepare("DELETE FROM blend_requests WHERE owner=? AND asker=?").bind(user.id, answer[1]).run();
+    return reply({ok:true});
+  }
   const taste = path.match(/^\/friends\/([0-9a-f-]{36})\/taste$/);
   if (taste && request.method === "GET") {
     // Blend: a friend's most-loved songs, so the app can mix them with yours. Friends only, and only when they allow it.
     await rate(env, request, "taste", 60, user.id);
     await requireFriend(env, user.id, taste[1]);
-    const row = await env.DB.prepare("SELECT u.share_taste,u.display_name,m.snapshot FROM users u LEFT JOIN music m ON m.user_id=u.id WHERE u.id=?").bind(taste[1]).first();
-    if (!row || row.share_taste === 0) throw new HttpError(403, "They keep their taste private.");
+    const row = await env.DB.prepare("SELECT u.taste_open,u.display_name,m.snapshot FROM users u LEFT JOIN music m ON m.user_id=u.id WHERE u.id=?").bind(taste[1]).first();
+    if (!row) throw new HttpError(404, "Not found.");
+    // Private unless they opened it to every friend or accepted this friend's request; asking sends the request.
+    if (row.taste_open !== 1) {
+      const ok = await env.DB.prepare("SELECT status FROM blend_requests WHERE owner=? AND asker=?").bind(taste[1], user.id).first();
+      if (ok?.status !== "accepted") {
+        if (!ok) await env.DB.prepare("INSERT INTO blend_requests(owner,asker,status,created_at) VALUES (?,?,'pending',?)").bind(taste[1], user.id, now()).run();
+        throw new HttpError(403, "You asked " + row.display_name + " to Blend. They need to accept first.");
+      }
+    }
     const snapshot = row.snapshot ? JSON.parse(row.snapshot) : {tracks:{}, favorites:[], history:[]};
     const score = new Map();
     for (const id of snapshot.favorites || []) score.set(id, (score.get(id) || 0) + 5);
@@ -1008,7 +1028,7 @@ async function route(request, env, ctx) {
       sets.push("display_name=?"); values.push(name);
     }
     if ("share_taste" in body) {
-      sets.push("share_taste=?"); values.push(body.share_taste === true ? 1 : 0);
+      sets.push("taste_open=?"); values.push(body.share_taste === true ? 1 : 0);
     }
     if ("bio" in body) {
       const bio = str(body.bio).replace(/\s+/g," ").trim();

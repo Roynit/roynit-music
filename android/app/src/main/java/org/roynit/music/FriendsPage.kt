@@ -96,6 +96,47 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
         }
     }
 
+    /** Shows your own profile (the You button). */
+    fun openMe() {
+        mode = Mode.Profile
+        render()
+        if (Account.signedIn) Thread { Account.refresh(); ui.post { if (mode == Mode.Profile) render() } }.start()
+    }
+
+    // The artists you play most, with their pictures asked for once.
+    private val artistPics = HashMap<String, String?>()
+    private val artistAsked = HashSet<String>()
+
+    private fun topArtists(): List<Pair<String, Int>> = Library.events.takeLast(250).map { it.song.artist.trim() }.filter { it.isNotEmpty() }
+        .groupingBy { it }.eachCount().entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).take(6).map { it.key to it.value }
+
+    private fun artistCard(artists: List<Pair<String, Int>>) {
+        artists.forEach { (artist, _) ->
+            val name = artist.substringBefore(',').trim()
+            if (artistAsked.add(name)) Thread {
+                val found = runCatching {
+                    JSONObject(Core.searchKind(name, "artists")).optJSONArray("items")?.let { a -> (0 until a.length()).mapNotNull { Item.fromJson(a.getJSONObject(it)) }.firstOrNull { it.kind == "artist" }?.cover }
+                }.getOrNull()
+                if (found != null) ui.post { artistPics[name] = found; if (mode == Mode.Profile) render() }
+            }.start()
+        }
+        val row = LinearLayout(c)
+        artists.forEach { (artist, count) ->
+            val name = artist.substringBefore(',').trim()
+            row.addView(LinearLayout(c).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                background = pressable()
+                addView(avatar(name, artistPics[name], 72, null), LinearLayout.LayoutParams(c.dp(72), c.dp(72)))
+                addView(c.label(13f, Ui.TEXT, bold = true).apply { text = artist; gravity = Gravity.CENTER; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, c.dp(6), 0, 0) })
+                addView(c.label(12f, Ui.MUTED).apply { text = "$count " + if (count == 1) "play" else "plays"; gravity = Gravity.CENTER })
+                setOnClickListener { host.openArtist(name) }
+            }, LinearLayout.LayoutParams(c.dp(88), ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        card(c.label(14f, Ui.MUTED, bold = true).apply { text = "Top artists lately"; setPadding(0, 0, 0, c.dp(10)) },
+            android.widget.HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(row) })
+    }
+
     /** Back button: leaves the profile or the shop first. */
     fun back(): Boolean {
         if (mode == Mode.Friends) return false
@@ -358,6 +399,12 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
         if (incoming != null && incoming.length() > 0) {
             section("Requests")
             for (i in 0 until incoming.length()) request(incoming.getJSONObject(i))
+        }
+        // Friends asking to Blend with your music: nothing is shared until you allow it.
+        val blends = social.optJSONArray("blend_requests")
+        if (blends != null && blends.length() > 0) {
+            section("Want to Blend with your music")
+            for (i in 0 until blends.length()) blendRequest(blends.getJSONObject(i))
         }
         val friends = social.optJSONArray("friends")
         section("Your friends")
@@ -720,6 +767,21 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
         row(person, "@" + person.optString("username"), buttons).apply { foreground = pressable(); setOnClickListener { openPerson(person) } }
     }
 
+    private fun blendRequest(person: JSONObject) {
+        val reply = { accept: Boolean ->
+            Thread {
+                Account.call("POST", "/blend/${person.optString("id")}/answer", JSONObject().put("accept", accept))
+                ui.post { c.say(if (accept) "They can Blend with your music now" else "Blend request removed") }
+                loadFriends()
+            }.start()
+        }
+        val buttons = LinearLayout(c).apply {
+            addView(button("Allow", true) { reply(true) })
+            addView(button("Not now") { reply(false) }, side(8))
+        }
+        row(person, "@" + person.optString("username"), buttons).apply { foreground = pressable(); setOnClickListener { openPerson(person) } }
+    }
+
     /** Someone your friends know: one tap sends the request. */
     private fun suggestion(person: JSONObject) {
         val mutual = person.optInt("mutual")
@@ -841,6 +903,8 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
         }, c.label(12f, Ui.MUTED, lines = 2).apply { text = "Earn Orbs with daily listening quests and spend them on looks for your profile."; ellipsize = null; setPadding(0, c.dp(8), 0, c.dp(4)) },
             action("Open the shop and quests") { openShop() })
 
+        topArtists().takeIf { it.isNotEmpty() }?.let(::artistCard)
+
         val bio = me.optString("bio")
         card(
             c.label(14f, Ui.MUTED, bold = true).apply { text = "About me" },
@@ -901,7 +965,7 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
             LinearLayout(c).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(0, c.dp(6), 0, c.dp(6))
-                addView(c.label(15f, Ui.TEXT).apply { text = "Let friends Blend with my music" }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(c.label(15f, Ui.TEXT).apply { text = "Let every friend Blend with my music" }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 addView(share)
             },
             LinearLayout(c).apply {
