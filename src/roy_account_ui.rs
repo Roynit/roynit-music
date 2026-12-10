@@ -1576,54 +1576,62 @@ impl App {
         let modal = egui::Modal::new(egui::Id::new("edit-profile"))
             .frame(frame)
             .show(ctx, |ui| {
-                ui.set_width(440.);
-                ui.label(RichText::new("Profile details").size(24.).bold());
-                ui.add_space(18.);
+                ui.set_width(480.);
+                ui.label(RichText::new("Profile details").size(22.).bold());
+                ui.add_space(12.);
+                let room = (ctx.content_rect().height() - 190.).max(240.);
                 ui.add_enabled_ui(account.pending.is_none(), |ui| {
-                    let (cover, response) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 110.), egui::Sense::click());
-                    ui.painter().rect_filled(cover, 10, tint_for(account.name()));
+                    egui::ScrollArea::vertical().max_height(room).auto_shrink([false, true]).show(ui, |ui| {
+                    let (cover, response) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 104.), egui::Sense::click());
+                    ui.painter().rect_filled(cover, 12, tint_for(account.name()));
                     if let Some(uri) = account.banner_uri() {
-                        App::paint_cover(ui, cover, &uri, 10);
+                        App::paint_cover(ui, cover, &uri, 12);
                     }
                     let hover = ui.ctx().animate_bool_with_time(response.id.with("hover"), response.hovered(), 0.15);
-                    ui.painter().rect_filled(cover, 10, Color32::from_black_alpha((120. * hover) as u8));
-                    ui.painter().text(
-                        cover.center(),
-                        egui::Align2::CENTER_CENTER,
-                        "Change cover",
-                        egui::FontId::proportional(15.),
-                        crate::skins::overlay((255. * hover) as u8),
-                    );
+                    ui.painter().rect_filled(cover, 12, Color32::from_black_alpha((70. * hover) as u8));
                     if response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                         account.choose_banner(ctx);
                     }
-                    if account.banner_uri().is_some() && ui.small_button("Remove cover").clicked() {
+                    // The cover's two actions sit on it as small pills, so nothing hangs below it.
+                    let mut pills = ui.new_child(
+                        egui::UiBuilder::new().max_rect(cover.shrink(10.)).layout(egui::Layout::right_to_left(egui::Align::Min)),
+                    );
+                    pills.spacing_mut().item_spacing.x = 6.;
+                    let pill = |text: &str| egui::Button::new(RichText::new(text).small().bold().color(Color32::WHITE)).fill(Color32::from_black_alpha(150)).corner_radius(14);
+                    if account.banner_uri().is_some() && pills.add(pill("Remove")).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                         account.request(Action::BannerRemove, Value::Null);
                     }
-                    ui.add_space(8.);
-                    ui.horizontal(|ui| {
-                        if avatar(ui, account, 128., true).clicked() {
-                            account.choose_avatar(ctx);
+                    if pills.add(pill("Change cover")).on_hover_text("JPEG, PNG or WebP").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                        account.choose_banner(ctx);
+                    }
+                    // The picture overlaps the cover; a small x on it removes the photo.
+                    let ring = egui::Rect::from_min_size(cover.left_bottom() + egui::vec2(16., -44.), egui::vec2(96., 96.));
+                    ui.painter().circle_filled(ring.center(), 48., ui.visuals().window_fill());
+                    let photo = ring.shrink(4.);
+                    if ui.scope_builder(egui::UiBuilder::new().max_rect(photo), |ui| avatar(ui, account, 88., true)).inner.clicked() {
+                        account.choose_avatar(ctx);
+                    }
+                    if account.avatar_uri().is_some() {
+                        let x = egui::Rect::from_center_size(ring.right_top() + egui::vec2(-10., 14.), egui::vec2(24., 24.));
+                        let r = ui.interact(x, ui.id().with("avatar-remove"), egui::Sense::click()).on_hover_text("Remove photo").on_hover_cursor(egui::CursorIcon::PointingHand);
+                        ui.painter().circle_filled(x.center(), 12., if r.hovered() { Color32::from_rgb(200, 70, 75) } else { Color32::from_black_alpha(200) });
+                        ui.painter().text(x.center(), egui::Align2::CENTER_CENTER, "×", egui::FontId::proportional(18.), Color32::WHITE);
+                        if r.clicked() {
+                            account.request(Action::AvatarRemove, Value::Null);
                         }
-                        ui.add_space(8.);
-                        ui.vertical(|ui| {
-                            ui.add_space(22.);
-                            if ui.button("Choose photo").clicked() {
-                                account.choose_avatar(ctx);
-                            }
-                            if account.avatar_uri().is_some() && ui.button("Remove photo").clicked()
-                            {
-                                account.request(Action::AvatarRemove, Value::Null);
-                            }
-                            muted(ui, "JPEG, PNG or WebP");
+                    }
+                    // Beside the picture, under the cover: the handle and the way into security.
+                    ui.allocate_ui(egui::vec2(ui.available_width(), 52.), |ui| {
+                        ui.horizontal(|ui| {
+                            ui.add_space(128.);
+                            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                                ui.add_space(4.);
+                                ui.label(RichText::new(format!("@{}", account.username())).strong());
+                                if ui.add(egui::Button::new(RichText::new("Username & password").small()).corner_radius(12)).clicked() {
+                                    open_security = true;
+                                }
+                            });
                         });
-                    });
-                    ui.add_space(12.);
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new(format!("@{}", account.username())).color(crate::skins::muted()));
-                        if ui.small_button("Username & password").clicked() {
-                            open_security = true;
-                        }
                     });
                     ui.add_space(4.);
                     field(ui, "Name", &mut account.display_name, false, 48);
@@ -1631,7 +1639,7 @@ impl App {
                     ui.add(
                         egui::TextEdit::multiline(&mut account.bio)
                             .char_limit(160)
-                            .desired_rows(3)
+                            .desired_rows(2)
                             .desired_width(f32::INFINITY)
                             .margin(egui::vec2(12., 9.)),
                     );
@@ -1642,6 +1650,7 @@ impl App {
                     );
                     ui.add_space(6.);
                     field(ui, "Birthday (year-month-day, only you see it)", &mut account.birthday, false, 10);
+                    });
                 });
                 if !account.status.is_empty() {
                     let color = if account.error {
@@ -2025,40 +2034,34 @@ impl App {
         });
         if !artists.is_empty() {
             ui.add_space(26.);
-            ui.label(RichText::new("Top artists lately").size(22.).bold());
-            ui.add_space(8.);
-            ui.horizontal_wrapped(|ui| {
-                for (artist, count) in artists.iter() {
-                    ui.vertical(|ui| {
-                        ui.set_width(128.);
-                        let (rect, _) =
-                            ui.allocate_exact_size(egui::vec2(120., 120.), egui::Sense::hover());
-                        let key = artist.split(',').next().unwrap_or(artist).trim();
-                        match self.artist_pics.get(key).filter(|cover| !cover.is_empty()) {
-                            Some(cover) => Self::paint_cover(ui, rect, cover, 60.),
-                            None => {
-                                ui.painter().circle_filled(rect.center(), 60., tint_for(artist));
-                                ui.painter().text(
-                                    rect.center(),
-                                    egui::Align2::CENTER_CENTER,
-                                    initials(artist),
-                                    egui::FontId::proportional(40.),
-                                    crate::skins::overlay(220),
-                                );
-                            }
+            ui.scope(|ui| {
+                ui.set_max_width(640.);
+                card(ui).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.label(RichText::new("Top artists lately").size(19.).bold());
+                    muted(ui, "From your last 250 plays");
+                    ui.add_space(12.);
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing = egui::vec2(10., 14.);
+                        for (artist, count) in artists.iter() {
+                            ui.vertical(|ui| {
+                                ui.set_width(92.);
+                                let (rect, _) = ui.allocate_exact_size(egui::vec2(92., 92.), egui::Sense::hover());
+                                let key = artist.split(',').next().unwrap_or(artist).trim();
+                                ui.painter().circle_filled(rect.center(), 46., tint_for(artist));
+                                match self.artist_pics.get(key).filter(|cover| !cover.is_empty()) {
+                                    Some(cover) => Self::paint_cover(ui, rect, cover, 46.),
+                                    None => {
+                                        ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, initials(artist), egui::FontId::proportional(32.), crate::skins::overlay(220));
+                                    }
+                                }
+                                ui.add_space(2.);
+                                ui.add(egui::Label::new(RichText::new(artist.as_str()).bold()).truncate());
+                                ui.label(RichText::new(format!("{count} {}", if *count == 1 { "play" } else { "plays" })).small().color(crate::skins::muted()));
+                            });
                         }
-                        ui.add(egui::Label::new(RichText::new(artist.as_str()).bold()).truncate());
-                        ui.label(
-                            RichText::new(format!(
-                                "{count} {}",
-                                if *count == 1 { "play" } else { "plays" }
-                            ))
-                            .small()
-                            .color(crate::skins::muted()),
-                        );
                     });
-                    ui.add_space(8.);
-                }
+                });
             });
         }
         ui.add_space(26.);

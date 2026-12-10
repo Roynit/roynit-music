@@ -1,3 +1,9 @@
+# Roy Music 0.5.0
+
+- Edit profile was redesigned: Change cover and Remove sit on the cover as small buttons, the picture overlaps the cover with a small x to remove it, and the window fits small screens.
+- A friend's profile card shows the dates side by side, with Blend our music as the main button.
+- Top artists lately is now one tidy card with six round pictures.
+
 # Roy Music 0.4.9
 
 - Blend is now private by default. A friend who wants to Blend with your music sends a request; it shows under Pending as "Want to Blend with your music" and nothing is shared until you press Allow.

@@ -1,5 +1,4 @@
 # Roy Music for Android
 
-- New You tab in the bottom bar opens your own profile.
-- Your profile shows Top artists lately, with their pictures, like on the PC.
-- Blend is private by default: a friend asks first, and you allow or decline it in the Friends tab.
+- Edit profile is simpler: Change cover and Remove are small buttons on the cover, tap your picture to change it, and a small x removes it.
+- A friend's profile shows Member since and Friends since side by side.

@@ -686,16 +686,19 @@ impl App {
                     ui.label(RichText::new(format!("{} mutual friend{}", mutual.len(), if mutual.len() == 1 { "" } else { "s" })).small().bold());
                     ui.label(RichText::new(format!("{shown}{more}")).small().color(crate::skins::muted()));
                 }
-                let date = |key: &str| info[key].as_i64().and_then(|s| Local.timestamp_opt(s, 0).single()).map(|d| d.format("%d %B %Y").to_string());
-                ui.add_space(8.);
-                if let Some(since) = date("friends_since") {
-                    ui.label(RichText::new("FRIENDS SINCE").small().bold().color(crate::skins::muted()));
-                    ui.label(RichText::new(since).small());
-                }
-                if let Some(joined) = date("joined") {
-                    ui.add_space(4.);
-                    ui.label(RichText::new("MEMBER SINCE").small().bold().color(crate::skins::muted()));
-                    ui.label(RichText::new(joined).small());
+                let date = |key: &str| info[key].as_i64().and_then(|s| Local.timestamp_opt(s, 0).single()).map(|d| d.format("%d %b %Y").to_string());
+                let facts: Vec<(&str, String)> = [("FRIENDS SINCE", date("friends_since")), ("MEMBER SINCE", date("joined"))].into_iter().filter_map(|(k, v)| v.map(|v| (k, v))).collect();
+                if !facts.is_empty() {
+                    ui.add_space(12.);
+                    egui::Frame::new().fill(crate::skins::overlay(10)).corner_radius(10).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.columns(facts.len(), |cols| {
+                            for (col, (key, value)) in cols.iter_mut().zip(&facts) {
+                                col.label(RichText::new(*key).small().bold().color(crate::skins::muted()));
+                                col.label(RichText::new(value).strong());
+                            }
+                        });
+                    });
                 }
             }
             ui.add_space(12.);
@@ -721,13 +724,16 @@ impl App {
                     }
                 });
             ui.add_space(12.);
-            ui.menu_button("More", |ui| {
-                super::menu_style(ui);
-                if ui.button("Blend our music").clicked() {
+            let accent = ui.visuals().selection.bg_fill;
+            let on_accent = ui.visuals().selection.stroke.color;
+            ui.horizontal(|ui| {
+                let blend = egui::Button::new(RichText::new("Blend our music").bold().color(on_accent)).fill(accent).corner_radius(18).min_size(egui::vec2(140., 34.));
+                if ui.add(blend).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                     self.social.fetch_taste(&person.id, &person.display_name);
                     self.friends_notice = Some((format!("Blending with {}…", person.display_name), false, Instant::now()));
-                    ui.close();
                 }
+            ui.menu_button("More", |ui| {
+                super::menu_style(ui);
                 if ui.button("Remove friend").clicked() {
                     let sure = rfd::MessageDialog::new()
                         .set_title("Remove friend?")
@@ -741,6 +747,7 @@ impl App {
                     }
                     ui.close();
                 }
+            });
             });
             ui.add_space(16.);
         });

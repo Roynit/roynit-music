@@ -646,13 +646,18 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
         val facts = ArrayList<View>()
         facts += c.label(14f, Ui.MUTED, bold = true).apply { text = "About me" }
         facts += c.label(15f, Ui.TEXT, lines = 10).apply { text = bio.ifEmpty { "Nothing here yet." }; ellipsize = null; setPadding(0, c.dp(6), 0, c.dp(12)) }
-        if (info != null && info.optLong("joined") > 0) {
-            facts += c.label(14f, Ui.MUTED, bold = true).apply { text = "Member since" }
-            facts += c.label(15f, Ui.TEXT).apply { text = date(info.optLong("joined")); setPadding(0, c.dp(6), 0, c.dp(12)) }
-        }
-        if (info != null && !info.isNull("friends_since") && info.optLong("friends_since") > 0) {
-            facts += c.label(14f, Ui.MUTED, bold = true).apply { text = "Friends since" }
-            facts += c.label(15f, Ui.TEXT).apply { text = date(info.optLong("friends_since")); setPadding(0, c.dp(6), 0, 0) }
+        val dates = listOfNotNull(
+            info?.optLong("joined")?.takeIf { it > 0 }?.let { "Member since" to date(it) },
+            if (info != null && !info.isNull("friends_since")) info.optLong("friends_since").takeIf { it > 0 }?.let { "Friends since" to date(it) } else null,
+        )
+        if (dates.isNotEmpty()) facts += LinearLayout(c).apply {
+            dates.forEachIndexed { i, (label, value) ->
+                addView(LinearLayout(c).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(c.label(13f, Ui.MUTED, bold = true).apply { text = label })
+                    addView(c.label(15f, Ui.TEXT, bold = true).apply { text = value; setPadding(0, c.dp(4), 0, 0) })
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (i > 0) marginStart = c.dp(12) })
+            }
         }
         card(*facts.toTypedArray())
         body.addView(View(c), LinearLayout.LayoutParams(1, c.dp(24)))
@@ -853,6 +858,18 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
                 background = roundRect(0x99000000.toInt(), c.dp(20))
                 setOnClickListener { back() }
             }, LayoutParams(c.dp(40), c.dp(40), Gravity.TOP or Gravity.START).apply { setMargins(c.dp(inset), c.dp(inset), 0, 0) })
+            // The cover's own actions sit on it as small pills.
+            fun pill(label: String, run: () -> Unit) = c.label(12f, 0xFFFFFFFF.toInt(), bold = true).apply {
+                text = label
+                gravity = Gravity.CENTER
+                background = roundRect(0xB3000000.toInt(), c.dp(16))
+                setPadding(c.dp(12), c.dp(7), c.dp(12), c.dp(7))
+                setOnClickListener { run() }
+            }
+            addView(LinearLayout(c).apply {
+                addView(pill("Change cover") { pick(12) })
+                if (link(me, "banner_url") != null) addView(pill("Remove") { removeImage("/me/banner") }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = c.dp(6) })
+            }, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply { setMargins(0, c.dp(inset), c.dp(inset), 0) })
         }
         body.addView(top, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
@@ -865,11 +882,18 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
             addView(View(c).apply {
                 background = roundRect(if (Account.invisible) 0xFF80848E.toInt() else 0xFF23A55A.toInt(), c.dp(10)).also { it.setStroke(c.dp(3), Ui.BG) }
             }, LayoutParams(c.dp(24), c.dp(24), Gravity.BOTTOM or Gravity.END))
+            setOnClickListener { pick(11) }
+            if (link(me, "avatar_url") != null) addView(c.label(16f, 0xFFFFFFFF.toInt(), bold = true).apply {
+                text = "×"
+                gravity = Gravity.CENTER
+                background = roundRect(0xE6000000.toInt(), c.dp(12)).also { it.setStroke(c.dp(2), Ui.BG) }
+                setOnClickListener { removeImage("/me/avatar") }
+            }, LayoutParams(c.dp(26), c.dp(26), Gravity.TOP or Gravity.END))
         }
         body.addView(ring, LinearLayout.LayoutParams(c.dp(96), c.dp(96)).apply { topMargin = -c.dp(46); marginStart = c.dp(if (Shop.worn(me.optJSONObject("equipped"), "decoration") != null) 40 else 14) })
 
         body.addView(c.label(25f, Ui.TEXT, bold = true).apply { text = Account.name; setPadding(c.dp(18), c.dp(if (Shop.worn(me.optJSONObject("equipped"), "decoration") != null) 30 else 8), c.dp(18), 0) })
-        body.addView(c.label(14f, Ui.MUTED).apply { text = "@${Account.username}"; setPadding(c.dp(18), c.dp(2), c.dp(18), 0) })
+        body.addView(c.label(14f, Ui.MUTED).apply { text = "@${Account.username}  ·  tap your picture to change it"; setPadding(c.dp(18), c.dp(2), c.dp(18), 0) })
         body.addView(c.label(15f, Ui.CHROME, bold = true).apply {
             text = "Edit profile"
             gravity = Gravity.CENTER
@@ -935,15 +959,6 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
                 addView(hidden, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = c.dp(6) })
                 setPadding(0, c.dp(10), 0, 0)
             },
-        )
-
-        card(
-            action("Change profile picture") { pick(11) },
-            action("Change cover") { pick(12) },
-            *listOfNotNull(
-                if (link(me, "avatar_url") != null) action("Remove profile picture", 0xFFFF6B6B.toInt()) { removeImage("/me/avatar") } else null,
-                if (link(me, "banner_url") != null) action("Remove cover", 0xFFFF6B6B.toInt()) { removeImage("/me/banner") } else null,
-            ).toTypedArray(),
         )
 
         val share = android.widget.Switch(c).apply {
