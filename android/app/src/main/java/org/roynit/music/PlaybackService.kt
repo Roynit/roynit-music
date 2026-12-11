@@ -31,6 +31,7 @@ import java.io.IOException
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private var loadingMore = false
+    private var failures = 0
     private val main = Handler(Looper.getMainLooper())
 
     override fun onCreate() {
@@ -103,6 +104,7 @@ class PlaybackService : MediaSessionService() {
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying) failures = 0
                 Widgets.refresh(applicationContext)
                 if (!isPlaying) saveQueue(player)
                 announce(player)
@@ -111,10 +113,18 @@ class PlaybackService : MediaSessionService() {
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                if (player.hasNextMediaItem()) {
+                // The song you chose gets one more try; after that at most two songs are skipped, so a bad
+                // connection or server cannot run through the whole queue.
+                failures++
+                if (failures == 1) {
+                    player.prepare()
+                    player.play()
+                } else if (failures <= 3 && player.hasNextMediaItem()) {
                     player.seekToNextMediaItem()
                     player.prepare()
                     player.play()
+                } else {
+                    failures = 0
                 }
             }
         })

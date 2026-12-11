@@ -90,6 +90,8 @@ pub struct Engine {
     next_audio_job: Option<String>,
     preview_audio_job: Option<(String, String)>,
     recovery_attempts: u8,
+    /// Songs skipped in a row because they would not play; a manual play or a finished song starts it over.
+    auto_skips: u8,
     checkpoint: std::time::Instant,
     cache_checkpoint: std::time::Instant,
     track_revision: u64,
@@ -109,6 +111,8 @@ struct PendingPlayback {
     select_queue: bool,
     position: f64,
     cursor_before: Option<QueueCursor>,
+    /// Chosen by the queue running on, not by a tap: a song that fails is skipped.
+    automatic: bool,
     record_history: bool,
     paused: bool,
 }
@@ -212,6 +216,7 @@ impl Engine {
             preview_audio_job: None,
             search_cache: Default::default(),
             recovery_attempts: 0,
+            auto_skips: 0,
             checkpoint: std::time::Instant::now(),
             cache_checkpoint: std::time::Instant::now(),
             track_revision: 0,
@@ -558,6 +563,23 @@ impl Engine {
                         json!({"event":"playback_recovering","attempt":self.recovery_attempts,"player":self.snapshot()}),
                     ));
                 }
+                if self.auto_skips < 3 {
+                    self.auto_skips += 1;
+                    let cursor = QueueCursor {
+                        index: self.store.data.queue.index,
+                        back_stack: self.store.data.queue.back_stack.clone(),
+                    };
+                    if let Some(id) = self.advance_queue(true) {
+                        self.request_playback(&id, false, 0.)?;
+                        if let Some(pending) = self.pending_play.as_mut() {
+                            pending.cursor_before = Some(cursor);
+                    pending.automatic = true;
+                        }
+                        return Ok(Some(
+                            json!({"event":"track_changed","player":self.player.snapshot(),"queue":self.store.data.queue}),
+                        ));
+                    }
+                }
                 self.player.stop();
                 return Ok(Some(json!({"event":"playback_error","error":decoder})));
             }
@@ -573,6 +595,7 @@ impl Engine {
             {
                 return Ok(None);
             }
+            self.auto_skips = 0;
             let cursor = QueueCursor {
                 index: self.store.data.queue.index,
                 back_stack: self.store.data.queue.back_stack.clone(),
@@ -582,6 +605,7 @@ impl Engine {
                 self.request_playback(&id, false, 0.)?;
                 if let Some(pending) = self.pending_play.as_mut() {
                     pending.cursor_before = Some(cursor);
+                    pending.automatic = true;
                 }
             } else {
                 self.player.stop();
@@ -593,6 +617,33 @@ impl Engine {
         }
         Ok(None)
     }
+    /// The song that was about to play could not be opened and the queue is back on the one before it: go past the
+    /// bad one, but give up after three in a row so a lost connection does not run through the whole queue.
+    fn skip_failed_track(&mut self) {
+        if self.auto_skips >= 3 {
+            self.auto_skips = 0;
+            self.player.stop();
+            return;
+        }
+        self.auto_skips += 1;
+        let _ = self.advance_queue(true);
+        let cursor = QueueCursor {
+            index: self.store.data.queue.index,
+            back_stack: self.store.data.queue.back_stack.clone(),
+        };
+        match self.advance_queue(true) {
+            Some(id) if self.request_playback(&id, false, 0.).is_ok() => {
+                if let Some(pending) = self.pending_play.as_mut() {
+                    pending.cursor_before = Some(cursor);
+                    pending.automatic = true;
+                }
+            }
+            _ => {
+                self.restore_cursor(cursor);
+                self.player.stop();
+            }
+        }
+    }
     fn poll_jobs(&mut self) {
         for mut job in self.jobs.drain() {
             let transition_cursor = self
@@ -600,6 +651,7 @@ impl Engine {
                 .as_ref()
                 .filter(|p| p.job == job.id)
                 .and_then(|p| p.cursor_before.clone());
+            let automatic = self.pending_play.as_ref().is_some_and(|p| p.job == job.id && p.automatic);
             let apply = (|| -> Result<()> {
                 if self
                     .preview_audio_job
@@ -921,6 +973,9 @@ impl Engine {
                 if let Err(error) = self.store.save() {
                     job.result = Err(error);
                 }
+                if automatic {
+                    self.skip_failed_track();
+                }
             }
             if job.operation == "lastfm.auto"
                 && let Err(e) = &job.result
@@ -1209,6 +1264,7 @@ impl Engine {
             record_history: true,
             paused: false,
             cursor_before: None,
+            automatic: false,
         });
         Ok(result)
     }
@@ -1242,6 +1298,7 @@ impl Engine {
     }
     fn play_id(&mut self, id: &str) -> Result<()> {
         self.recovery_attempts = 0;
+        self.auto_skips = 0;
         self.load_id(id, true)
     }
     fn current_token(&mut self, provider: &str) -> Result<String> {
@@ -2733,6 +2790,7 @@ mod transition_tests {
             position: 0.,
             record_history: true,
             paused: false,
+            automatic: false,
             cursor_before: Some(QueueCursor {
                 index: Some(0),
                 back_stack: vec![],
