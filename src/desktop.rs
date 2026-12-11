@@ -5712,7 +5712,7 @@ impl App {
                             });
                         ui.add_space(12.);
                         ui.spacing_mut().item_spacing.y = 4.;
-                        for (index, (icon, name, _)) in Self::SETTINGS_GROUPS.iter().enumerate() {
+                        for (index, (icon, name, _)) in Self::SETTINGS_GROUPS.iter().take(6).enumerate() {
                             let active = self.settings_query.trim().is_empty() && self.settings_group == index;
                             if Self::settings_pill(ui, icon, tr(name), active).clicked() {
                                 self.settings_group = index;
@@ -5869,52 +5869,52 @@ impl App {
         ui.label(RichText::new(title).size(20.).bold());
         ui.add_space(2.);
     }
-    const SETTINGS_GROUPS: [(&'static str, &'static str, &'static str); 9] = [
+    /// The first six are the sidebar; "Import music" is only reached from the app menu.
+    const SETTINGS_GROUPS: [(&'static str, &'static str, &'static str); 7] = [
         (
             "▶",
             "Playback",
-            "output device speaker headphones sleep timer autoplay crossfade normalize volume media keys tray mini player fullscreen lyrics yt-dlp audio tools",
-        ),
-        (
-            "⬇",
-            "Downloads & storage",
-            "download format opus mp3 flac m4a wav cache limit clear storage disk folder",
+            "output device speaker headphones sleep timer autoplay crossfade normalize volume media keys tray start with windows startup close",
         ),
         (
             "🎨",
             "Appearance",
-            "theme dark light accent colour color text size font reduce motion animation visualizer",
+            "language theme dark light accent colour color text size font reduce motion animation visualizer custom skin theme background effect lyrics style glitch rise neon city rain picture translation",
         ),
         (
             "👤",
             "Accounts",
-            "google youtube spotify cookie sign in login oauth client discord last.fm lastfm scrobble account",
+            "roynit id username password google youtube spotify sign in login discord status presence account",
+        ),
+        (
+            "⬇",
+            "Downloads & data",
+            "download format opus mp3 flac m4a wav cache limit clear storage disk folder backup restore import export data folder diagnostics report logs",
+        ),
+        (
+            "↑",
+            "Updates",
+            "install update version release check download automatic restart rollback previous",
+        ),
+        (
+            "🔧",
+            "Advanced",
+            "ffmpeg yt-dlp media engine audio tools cookie file browser cookies proxy socks http network connection themes plugins native extensions last.fm lastfm scrobble oauth client id secret api key release source github start menu shortcut",
         ),
         (
             "+",
             "Import music",
             "import playlist link spotify youtube soundcloud apple deezer yandex tiktok vk favorites",
         ),
-        (
-            "🌐",
-            "Network",
-            "proxy socks http connection test browser cookies",
-        ),
-        (
-            "★",
-            "Extensions",
-            "themes plugins import export native warnings",
-        ),
-        (
-            "💾",
-            "Data & updates",
-            "backup restore import export data folder diagnostics report install update version release rollback",
-        ),        (
-            "✨",
-            "Custom",
-            "custom skin theme colours colors dark light green ocean latte coffee snow sakura meteor starry aurora smoke album pop paper lilac lemon bubblegum sky mint night grape background effect lyrics style glitch rise neon city rain picture",
-        ),
     ];
+    /// A small label that starts a block of rows; hidden while searching, when rows are shown without their page.
+    fn section(ui: &mut egui::Ui, q: &str, title: &str) {
+        if q.is_empty() {
+            ui.add_space(14.);
+            ui.label(RichText::new(title).size(13.).strong().color(crate::skins::muted()));
+            ui.add_space(6.);
+        }
+    }
     /// The settings rows for the chosen group, or for every group that matches the search.
     fn settings_body(&mut self, ui: &mut egui::Ui) {
         let query = self.settings_query.clone();
@@ -5937,14 +5937,35 @@ impl App {
             let q = rows.as_str();
             ui.push_id(name, |ui| match index {
                 0 => self.settings_playback(ui, q),
-                1 => self.settings_storage(ui, q),
-                2 => self.settings_appearance(ui, q),
-                3 => self.settings_accounts(ui, q),
-                4 => self.settings_import(ui, q),
-                5 => self.settings_network(ui, q),
-                6 => self.settings_extensions(ui, q),
-                7 => self.settings_data(ui, q),
-                _ => self.settings_custom(ui, q),
+                1 => {
+                    self.settings_appearance(ui, q);
+                    Self::section(ui, q, tr("Custom"));
+                    self.settings_custom(ui, q);
+                }
+                2 => self.settings_accounts(ui, q),
+                3 => {
+                    Self::section(ui, q, tr("Downloads"));
+                    self.settings_storage(ui, q);
+                    Self::section(ui, q, tr("Your data"));
+                    self.settings_data(ui, q);
+                }
+                4 => self.settings_updates(ui, q),
+                5 => {
+                    if q.is_empty() {
+                        ui.label(RichText::new(tr("For fixing problems. Most people never need these.")).color(crate::skins::muted()));
+                    }
+                    Self::section(ui, q, tr("Playback helpers"));
+                    self.settings_tools(ui, q);
+                    Self::section(ui, q, tr("Connection"));
+                    self.settings_network(ui, q);
+                    Self::section(ui, q, tr("Add-ons"));
+                    self.settings_extensions(ui, q);
+                    Self::section(ui, q, tr("Connected services"));
+                    self.settings_services(ui, q);
+                    Self::section(ui, q, tr("Windows"));
+                    self.settings_system(ui, q);
+                }
+                _ => self.settings_import(ui, q),
             });
         }
         if shown == 0 {
@@ -5990,6 +6011,7 @@ impl App {
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_owned();
+        Self::section(ui, q, tr("Listening"));
         Self::row(ui, q, tr("Output"), "", "device speaker headphones", |ui| {
             if Self::icon_button(ui, "🔄", tr("Refresh devices"), false).clicked() {
                 self.send("devices", "player.devices", json!({}));
@@ -6099,6 +6121,7 @@ impl App {
                 }
             },
         );
+        Self::section(ui, q, tr("Windows"));
         if self.startup_supported {
             self.refresh_startup_state();
             let code = self.startup_state.load(Ordering::Relaxed);
@@ -6144,18 +6167,8 @@ impl App {
                 },
             );
         }
-        Self::row(ui, q, tr("Mini player"), "", "compact small window", |ui| {
-            if ui.button(tr("Open")).clicked() {
-                self.set_fullscreen(ui.ctx(), false, false);
-                    Self::set_mini(ui.ctx(), &mut self.compact, true);
-            }
-        });
-        Self::row(ui, q, tr("Fullscreen lyrics"), "", "karaoke", |ui| {
-            if ui.button(tr("Open")).clicked() {
-                self.settings_open = false;
-                self.show_fullscreen_lyrics(ui.ctx(), true);
-            }
-        });
+    }
+    fn settings_tools(&mut self, ui: &mut egui::Ui, q: &str) {
         Self::row(
             ui,
             q,
@@ -6181,6 +6194,228 @@ impl App {
                 if ui.button(tr("Check")).clicked() {
                     self.send("tools", "tools.status", json!({}));
                 }
+            },
+        );
+    }
+    fn settings_services(&mut self, ui: &mut egui::Ui, q: &str) {
+        Self::row(
+            ui,
+            q,
+            tr("YouTube Music session"),
+            tr("Optional cookie file for age-restricted or members-only tracks. Google / YouTube below does not need it"),
+            "cookie netscape youtube music",
+            |ui| {
+                if ui.button(tr("Remove")).clicked() {
+                    self.send("cookies-cleared", "cookies.clear", json!({}));
+                }
+                if ui.button(tr("Choose file…")).clicked()
+                    && let Some(path) = rfd::FileDialog::new().pick_file()
+                {
+                    self.send("cookies", "cookies.set", json!({"path":path}));
+                    self.status = tr("YouTube cookie file configured for this session.").into();
+                }
+            },
+        );
+        let lastfm = if self.lastfm_status["signed_in"] == true {
+            trf("Connected as {}", &[&(self.lastfm_status["username"].as_str().unwrap_or(""))])
+        } else {
+            tr("Not connected").to_owned()
+        };
+        Self::row(
+            ui,
+            q,
+            "Last.fm",
+            tr("Scrobbles after enough real listening time"),
+            "scrobble lastfm",
+            |ui| {
+                ui.menu_button("•••", |ui| {
+                    menu_style(ui);
+                    if ui.button(tr("Authorize")).clicked() {
+                        self.send(
+                            "authorize",
+                            "lastfm.authorize",
+                            json!({"api_key":self.lastfm_key,"api_secret":self.lastfm_secret}),
+                        );
+                        ui.close();
+                    }
+                    if ui.button(tr("Finish authorization")).clicked() {
+                        self.send("lastfm-status", "lastfm.finish", json!({}));
+                        ui.close();
+                    }
+                    if ui.button(tr("Pause scrobbling")).clicked() {
+                        self.send("lastfm-status", "lastfm.enable", json!({"enabled":false}));
+                        ui.close();
+                    }
+                    ui.separator();
+                    if ui.button(tr("Disconnect")).clicked() {
+                        self.send("lastfm-status", "lastfm.disconnect", json!({}));
+                        ui.close();
+                    }
+                });
+                ui.label(RichText::new(&lastfm).small().color(crate::skins::muted()));
+            },
+        );
+        if Self::matches(
+            q,
+            &["advanced oauth client id secret callback api key application"],
+        ) {
+            ui.add_space(6.);
+            egui::CollapsingHeader::new(RichText::new(tr("App credentials")).color(crate::skins::muted())).show(ui, |ui| {
+                ui.label(
+                    RichText::new(tr("Use your own app credentials. OAuth callback: http://127.0.0.1:8751/callback"))
+                        .small()
+                        .color(crate::skins::muted()),
+                );
+                egui::Grid::new("account-advanced").num_columns(2).spacing([12., 8.]).show(ui, |ui| {
+                    ui.label(tr("Sign-in provider"));
+                    egui::ComboBox::from_id_salt("oauth-provider")
+                        .selected_text(if self.oauth_provider == 0 { "Google" } else { "Spotify" })
+                        .show_ui(ui, |ui| {
+                            menu_style(ui);
+                            ui.selectable_value(&mut self.oauth_provider, 0, "Google");
+                            ui.selectable_value(&mut self.oauth_provider, 1, "Spotify");
+                        });
+                    ui.end_row();
+                    ui.label("Client ID");
+                    ui.text_edit_singleline(&mut self.oauth_client);
+                    ui.end_row();
+                    ui.label("Client secret");
+                    ui.add(egui::TextEdit::singleline(&mut self.oauth_secret).password(true));
+                    ui.end_row();
+                    ui.label("Last.fm API key");
+                    ui.text_edit_singleline(&mut self.lastfm_key);
+                    ui.end_row();
+                    ui.label("Last.fm secret");
+                    ui.add(egui::TextEdit::singleline(&mut self.lastfm_secret).password(true));
+                    ui.end_row();
+                    ui.label("Discord app ID");
+                    ui.text_edit_singleline(&mut self.discord_id);
+                    ui.end_row();
+                });
+            });
+        }
+    }
+    fn settings_updates(&mut self, ui: &mut egui::Ui, q: &str) {
+        let current = env!("CARGO_PKG_VERSION");
+        let latest = self.update_info["version"].as_str().map(str::to_owned);
+        let hint = match (&latest, self.update_info["reason"].as_str()) {
+            (Some(v), _) => trf("Installed {} · latest {}", &[&current, &v]),
+            (None, Some(reason)) => trf("Installed {} · {}", &[&current, &reason]),
+            (None, None) => trf("Installed {}", &[&current]),
+        };
+        Self::row(
+            ui,
+            q,
+            tr("Updates"),
+            &hint,
+            "version release check download",
+            |ui| {
+                ui.menu_button("•••", |ui| {
+                    menu_style(ui);
+                    if ui.button(tr("Prepare previous version")).clicked() {
+                        self.send("update", "updates.rollback", json!({}));
+                        ui.close();
+                    }
+                });
+                if self.update_info["available"] == true && ui.button(tr("Download")).clicked() {
+                    self.send("update", "updates.stage", json!({}));
+                }
+                if ui.button(tr("Check")).clicked() {
+                    self.send("update", "updates.check", json!({}));
+                }
+            },
+        );
+        if let Some(path) = self.update_info["staged_path"].as_str().map(str::to_owned) {
+            let hint = if self.update_info["rollback"] == true {
+                tr("Previous version verified; restarting keeps your library")
+            } else {
+                tr("Downloaded and SHA-256 verified; Roynit will restart")
+            };
+            Self::row(ui, q, tr("Ready to install"), hint, "update restart", |ui| {
+                if ui.button(tr("Restart and apply")).clicked() {
+                    match riff_core::tools::command(&path)
+                        .args([
+                            "--install",
+                            "--wait-pid",
+                            &std::process::id().to_string(),
+                            "--launch",
+                            "--data-dir",
+                        ])
+                        .arg(&self.data_root)
+                        .spawn()
+                    {
+                        Ok(_) => {
+                            self.shutdown.store(true, Ordering::Relaxed);
+                            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                        }
+                        Err(e) => self.error = Some(format!("Couldn't start the update: {e}")),
+                    }
+                }
+            });
+        }
+        let mut install = self.library.settings.get("auto_update_install") != Some(&json!(false));
+        Self::row(
+            ui,
+            q,
+            tr("Install updates automatically"),
+            tr("Downloads a new version in the background and installs it the next time you open Roy Music"),
+            "automatic update install",
+            |ui| {
+                if Self::toggle(ui, &mut install, tr("Install updates automatically")).changed() {
+                    self.send("preferences", "settings.set", json!({"auto_update_install":install}));
+                }
+            },
+        );
+        let mut automatic = self.library.settings.get("auto_update_check") != Some(&json!(false));
+        Self::row(ui, q, tr("Check on start"), "", "automatic update", |ui| {
+            if Self::toggle(ui, &mut automatic, "Check for updates on start").changed() {
+                self.send(
+                    "preferences",
+                    "settings.set",
+                    json!({"auto_update_check":automatic}),
+                );
+            }
+        });
+    }
+    fn settings_system(&mut self, ui: &mut egui::Ui, q: &str) {
+        Self::row(
+            ui,
+            q,
+            tr("Start menu shortcut"),
+            tr("Library and account data stay where they are"),
+            "install",
+            |ui| {
+                if ui.button(tr("Install")).clicked() {
+                    self.send("install", "app.install", json!({}));
+                }
+            },
+        );
+        let saved_repo = self
+            .library
+            .settings
+            .get("release_repo")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned();
+        Self::row(
+            ui,
+            q,
+            tr("Release source"),
+            tr("GitHub repository; leave empty to turn checks off"),
+            "github repo",
+            |ui| {
+                if self.release_repo != saved_repo && ui.button(tr("Save")).clicked() {
+                    self.send(
+                        "preferences",
+                        "updates.configure",
+                        json!({"repo":self.release_repo}),
+                    );
+                }
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.release_repo)
+                        .hint_text("Roynit/roynit-music")
+                        .desired_width(200.),
+                );
             },
         );
     }
@@ -6340,7 +6575,7 @@ impl App {
                 self.send("appearance", "appearance.set", json!(self.appearance));
             }
         });
-        // Appearance previews live; Save persists it, and only shows while there are changes.
+        // A change is kept as soon as the mouse is let go, so there is no Save button to forget.
         let saved = self
             .library
             .settings
@@ -6348,17 +6583,12 @@ impl App {
             .cloned()
             .and_then(|v| riff_core::appearance::Appearance::from_tokens(v).ok())
             .unwrap_or_default();
-        if saved != self.appearance && Self::matches(q, &["appearance save revert"]) {
-            ui.add_space(8.);
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(tr("Unsaved changes")).color(crate::skins::muted()));
-                if ui.button(tr("Save")).clicked() {
-                    self.send("appearance", "appearance.set", json!(self.appearance));
-                }
-                if ui.button(tr("Revert")).clicked() {
-                    self.appearance = saved;
-                }
-            });
+        let sent_id = ui.id().with("appearance-sent");
+        let now = serde_json::to_string(&self.appearance).unwrap_or_default();
+        let sent: String = ui.data(|d| d.get_temp(sent_id)).unwrap_or_default();
+        if saved != self.appearance && now != sent && !ui.input(|i| i.pointer.any_down()) {
+            ui.data_mut(|d| d.insert_temp(sent_id, now));
+            self.send("appearance", "appearance.set", json!(self.appearance));
         }
     }
     fn account_row(&mut self, ui: &mut egui::Ui, q: &str, provider: usize) {
@@ -6467,6 +6697,7 @@ impl App {
     }
     fn settings_accounts(&mut self, ui: &mut egui::Ui, q: &str) {
         if !self.roy_account.is_signed_out() {
+            Self::section(ui, q, tr("Your account"));
             let username = format!("@{}", self.roy_account.username());
             Self::row(ui, q, tr("Username"), &username, "username name change id", |ui| {
                 if ui.button(tr("Change…")).clicked() {
@@ -6485,24 +6716,7 @@ impl App {
                 }
             });
         }
-        Self::row(
-            ui,
-            q,
-            tr("YouTube Music session"),
-            tr("Optional cookie file for age-restricted or members-only tracks. Google / YouTube below does not need it"),
-            "cookie netscape youtube music",
-            |ui| {
-                if ui.button(tr("Remove")).clicked() {
-                    self.send("cookies-cleared", "cookies.clear", json!({}));
-                }
-                if ui.button(tr("Choose file…")).clicked()
-                    && let Some(path) = rfd::FileDialog::new().pick_file()
-                {
-                    self.send("cookies", "cookies.set", json!({"path":path}));
-                    self.status = tr("YouTube cookie file configured for this session.").into();
-                }
-            },
-        );
+        Self::section(ui, q, tr("Connected services"));
         self.account_row(ui, q, 0);
         for playlist in self.google_playlists.clone() {
             let name = playlist["snippet"]["title"]
@@ -6519,45 +6733,6 @@ impl App {
                 }
             });
         }
-        let lastfm = if self.lastfm_status["signed_in"] == true {
-            trf("Connected as {}", &[&(self.lastfm_status["username"].as_str().unwrap_or(""))])
-        } else {
-            tr("Not connected").to_owned()
-        };
-        Self::row(
-            ui,
-            q,
-            "Last.fm",
-            tr("Scrobbles after enough real listening time"),
-            "scrobble lastfm",
-            |ui| {
-                ui.menu_button("•••", |ui| {
-                    menu_style(ui);
-                    if ui.button(tr("Authorize")).clicked() {
-                        self.send(
-                            "authorize",
-                            "lastfm.authorize",
-                            json!({"api_key":self.lastfm_key,"api_secret":self.lastfm_secret}),
-                        );
-                        ui.close();
-                    }
-                    if ui.button(tr("Finish authorization")).clicked() {
-                        self.send("lastfm-status", "lastfm.finish", json!({}));
-                        ui.close();
-                    }
-                    if ui.button(tr("Pause scrobbling")).clicked() {
-                        self.send("lastfm-status", "lastfm.enable", json!({"enabled":false}));
-                        ui.close();
-                    }
-                    ui.separator();
-                    if ui.button(tr("Disconnect")).clicked() {
-                        self.send("lastfm-status", "lastfm.disconnect", json!({}));
-                        ui.close();
-                    }
-                });
-                ui.label(RichText::new(&lastfm).small().color(crate::skins::muted()));
-            },
-        );
         Self::row(
             ui,
             q,
@@ -6577,45 +6752,6 @@ impl App {
                 }
             },
         );
-        if Self::matches(
-            q,
-            &["advanced oauth client id secret callback api key application"],
-        ) {
-            ui.add_space(6.);
-            egui::CollapsingHeader::new(RichText::new(tr("Advanced")).color(crate::skins::muted())).show(ui, |ui| {
-                ui.label(
-                    RichText::new(tr("Use your own app credentials. OAuth callback: http://127.0.0.1:8751/callback"))
-                        .small()
-                        .color(crate::skins::muted()),
-                );
-                egui::Grid::new("account-advanced").num_columns(2).spacing([12., 8.]).show(ui, |ui| {
-                    ui.label(tr("Sign-in provider"));
-                    egui::ComboBox::from_id_salt("oauth-provider")
-                        .selected_text(if self.oauth_provider == 0 { "Google" } else { "Spotify" })
-                        .show_ui(ui, |ui| {
-                            menu_style(ui);
-                            ui.selectable_value(&mut self.oauth_provider, 0, "Google");
-                            ui.selectable_value(&mut self.oauth_provider, 1, "Spotify");
-                        });
-                    ui.end_row();
-                    ui.label("Client ID");
-                    ui.text_edit_singleline(&mut self.oauth_client);
-                    ui.end_row();
-                    ui.label("Client secret");
-                    ui.add(egui::TextEdit::singleline(&mut self.oauth_secret).password(true));
-                    ui.end_row();
-                    ui.label("Last.fm API key");
-                    ui.text_edit_singleline(&mut self.lastfm_key);
-                    ui.end_row();
-                    ui.label("Last.fm secret");
-                    ui.add(egui::TextEdit::singleline(&mut self.lastfm_secret).password(true));
-                    ui.end_row();
-                    ui.label("Discord app ID");
-                    ui.text_edit_singleline(&mut self.discord_id);
-                    ui.end_row();
-                });
-            });
-        }
     }
     fn settings_network(&mut self, ui: &mut egui::Ui, q: &str) {
         let configured = self.network_info["proxy"].as_str().map(str::to_owned);
@@ -6836,126 +6972,6 @@ impl App {
                 self.send("support", "support.export", json!({"path":path}));
             }
         });
-        Self::row(
-            ui,
-            q,
-            tr("Start menu shortcut"),
-            tr("Library and account data stay where they are"),
-            "install",
-            |ui| {
-                if ui.button(tr("Install")).clicked() {
-                    self.send("install", "app.install", json!({}));
-                }
-            },
-        );
-        let current = env!("CARGO_PKG_VERSION");
-        let latest = self.update_info["version"].as_str().map(str::to_owned);
-        let hint = match (&latest, self.update_info["reason"].as_str()) {
-            (Some(v), _) => trf("Installed {} · latest {}", &[&current, &v]),
-            (None, Some(reason)) => trf("Installed {} · {}", &[&current, &reason]),
-            (None, None) => trf("Installed {}", &[&current]),
-        };
-        Self::row(
-            ui,
-            q,
-            tr("Updates"),
-            &hint,
-            "version release check download",
-            |ui| {
-                ui.menu_button("•••", |ui| {
-                    menu_style(ui);
-                    if ui.button(tr("Prepare previous version")).clicked() {
-                        self.send("update", "updates.rollback", json!({}));
-                        ui.close();
-                    }
-                });
-                if self.update_info["available"] == true && ui.button(tr("Download")).clicked() {
-                    self.send("update", "updates.stage", json!({}));
-                }
-                if ui.button(tr("Check")).clicked() {
-                    self.send("update", "updates.check", json!({}));
-                }
-            },
-        );
-        if let Some(path) = self.update_info["staged_path"].as_str().map(str::to_owned) {
-            let hint = if self.update_info["rollback"] == true {
-                tr("Previous version verified; restarting keeps your library")
-            } else {
-                tr("Downloaded and SHA-256 verified; Roynit will restart")
-            };
-            Self::row(ui, q, tr("Ready to install"), hint, "update restart", |ui| {
-                if ui.button(tr("Restart and apply")).clicked() {
-                    match riff_core::tools::command(&path)
-                        .args([
-                            "--install",
-                            "--wait-pid",
-                            &std::process::id().to_string(),
-                            "--launch",
-                            "--data-dir",
-                        ])
-                        .arg(&self.data_root)
-                        .spawn()
-                    {
-                        Ok(_) => {
-                            self.shutdown.store(true, Ordering::Relaxed);
-                            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-                        }
-                        Err(e) => self.error = Some(format!("Couldn't start the update: {e}")),
-                    }
-                }
-            });
-        }
-        let mut install = self.library.settings.get("auto_update_install") != Some(&json!(false));
-        Self::row(
-            ui,
-            q,
-            tr("Install updates automatically"),
-            tr("Downloads a new version in the background and installs it the next time you open Roy Music"),
-            "automatic update install",
-            |ui| {
-                if Self::toggle(ui, &mut install, tr("Install updates automatically")).changed() {
-                    self.send("preferences", "settings.set", json!({"auto_update_install":install}));
-                }
-            },
-        );
-        let mut automatic = self.library.settings.get("auto_update_check") != Some(&json!(false));
-        Self::row(ui, q, tr("Check on start"), "", "automatic update", |ui| {
-            if Self::toggle(ui, &mut automatic, "Check for updates on start").changed() {
-                self.send(
-                    "preferences",
-                    "settings.set",
-                    json!({"auto_update_check":automatic}),
-                );
-            }
-        });
-        let saved_repo = self
-            .library
-            .settings
-            .get("release_repo")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_owned();
-        Self::row(
-            ui,
-            q,
-            tr("Release source"),
-            tr("GitHub repository; leave empty to turn checks off"),
-            "github repo",
-            |ui| {
-                if self.release_repo != saved_repo && ui.button(tr("Save")).clicked() {
-                    self.send(
-                        "preferences",
-                        "updates.configure",
-                        json!({"repo":self.release_repo}),
-                    );
-                }
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.release_repo)
-                        .hint_text("Roynit/roynit-music")
-                        .desired_width(200.),
-                );
-            },
-        );
     }
     fn apply_appearance(&mut self, ctx: &egui::Context) {
         self.analysis.store(self.appearance.visualizer != "hidden", Ordering::Relaxed);

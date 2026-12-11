@@ -1083,5 +1083,15 @@
  "Play {} songs by the same artist this week": "Höre diese Woche {} Songs desselben Künstlers",
  "Listen for {} minutes on {} days this week": "Höre diese Woche {} Minuten an {} Tagen",
  "Claim {} daily quests this week": "Hole diese Woche {} tägliche Quests ab",
- "Report a wrong translation": "Übersetzungsfehler melden"
+ "Report a wrong translation": "Übersetzungsfehler melden",
+ "Downloads & data": "Downloads und Daten",
+ "Listening": "Beim Hören",
+ "Windows": "Windows",
+ "Your account": "Dein Konto",
+ "Your data": "Deine Daten",
+ "Playback helpers": "Wiedergabe-Helfer",
+ "Connection": "Verbindung",
+ "Add-ons": "Erweiterungen",
+ "For fixing problems. Most people never need these.": "Zum Beheben von Problemen. Die meisten brauchen das nie.",
+ "App credentials": "Eigene App-Zugangsdaten"
 }

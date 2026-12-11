@@ -2086,7 +2086,7 @@ impl App {
             });
         });
         if connected {
-            self.settings_group = 3;
+            self.settings_group = 2;
             self.settings_query.clear();
             self.open_settings();
         }

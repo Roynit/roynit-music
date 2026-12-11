@@ -1083,5 +1083,15 @@
  "Play {} songs by the same artist this week": "本周播放同一位歌手的 {} 首歌",
  "Listen for {} minutes on {} days this week": "本周有 {2} 天各听歌 {1} 分钟",
  "Claim {} daily quests this week": "本周领取 {} 个每日任务",
- "Report a wrong translation": "报告翻译错误"
+ "Report a wrong translation": "报告翻译错误",
+ "Downloads & data": "下载与数据",
+ "Listening": "收听",
+ "Windows": "Windows",
+ "Your account": "你的账号",
+ "Your data": "你的数据",
+ "Playback helpers": "播放工具",
+ "Connection": "连接",
+ "Add-ons": "附加组件",
+ "For fixing problems. Most people never need these.": "用于排查问题。大多数人用不到这些。",
+ "App credentials": "自己的应用凭据"
 }

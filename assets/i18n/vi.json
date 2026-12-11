@@ -1083,5 +1083,15 @@
  "hard": "khó",
  "weekly": "hằng tuần",
  "Artist • {} song{}": "Nghệ sĩ • {1} bài",
- "Report a wrong translation": "Báo câu dịch sai"
+ "Report a wrong translation": "Báo câu dịch sai",
+ "Downloads & data": "Tải xuống và dữ liệu",
+ "Listening": "Nghe nhạc",
+ "Windows": "Windows",
+ "Your account": "Tài khoản của bạn",
+ "Your data": "Dữ liệu của bạn",
+ "Playback helpers": "Công cụ phát nhạc",
+ "Connection": "Kết nối",
+ "Add-ons": "Tiện ích thêm",
+ "For fixing problems. Most people never need these.": "Dùng khi gặp sự cố. Phần lớn người dùng không cần đến.",
+ "App credentials": "Thông tin ứng dụng riêng"
 }

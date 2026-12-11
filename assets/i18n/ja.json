@@ -1083,5 +1083,15 @@
  "Play {} songs by the same artist this week": "今週、同じアーティストの曲を {} 曲再生する",
  "Listen for {} minutes on {} days this week": "今週、{2} 日間 {1} 分ずつ聴く",
  "Claim {} daily quests this week": "今週、デイリークエストを {} 個受け取る",
- "Report a wrong translation": "翻訳の間違いを報告"
+ "Report a wrong translation": "翻訳の間違いを報告",
+ "Downloads & data": "ダウンロードとデータ",
+ "Listening": "聴く",
+ "Windows": "Windows",
+ "Your account": "あなたのアカウント",
+ "Your data": "あなたのデータ",
+ "Playback helpers": "再生ツール",
+ "Connection": "接続",
+ "Add-ons": "アドオン",
+ "For fixing problems. Most people never need these.": "問題が起きたときのための設定です。ほとんどの人は使いません。",
+ "App credentials": "自分のアプリの認証情報"
 }

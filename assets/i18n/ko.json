@@ -1083,5 +1083,15 @@
  "Play {} songs by the same artist this week": "이번 주에 같은 아티스트 노래 {}곡 듣기",
  "Listen for {} minutes on {} days this week": "이번 주에 {2}일 동안 {1}분씩 듣기",
  "Claim {} daily quests this week": "이번 주에 일일 퀘스트 {}개 받기",
- "Report a wrong translation": "잘못된 번역 신고"
+ "Report a wrong translation": "잘못된 번역 신고",
+ "Downloads & data": "다운로드 및 데이터",
+ "Listening": "감상",
+ "Windows": "Windows",
+ "Your account": "내 계정",
+ "Your data": "내 데이터",
+ "Playback helpers": "재생 도구",
+ "Connection": "연결",
+ "Add-ons": "부가 기능",
+ "For fixing problems. Most people never need these.": "문제를 해결할 때 쓰는 설정이에요. 대부분은 필요하지 않아요.",
+ "App credentials": "내 앱 인증 정보"
 }

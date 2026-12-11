@@ -294,7 +294,7 @@ impl App {
             // Back or Cancel returns to Settings → Import music, where the dialog was opened.
             if !started && std::mem::take(&mut self.import_return) {
                 self.settings_open = true;
-                self.settings_group = 4;
+                self.settings_group = 6;
             }
         }
     }
@@ -368,7 +368,7 @@ impl App {
     pub(super) fn open_import(&mut self) {
         self.import_source = None;
         self.settings_query.clear();
-        self.settings_group = 4;
+        self.settings_group = 6;
         self.open_settings();
     }
 }
