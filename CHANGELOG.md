@@ -1,3 +1,9 @@
+# Roy Music 0.5.2
+
+- Settings is simpler: six groups (Playback, Appearance, Accounts, Downloads & data, Updates, Advanced). Rarely needed tools like the media engine, proxy, plugins and Last.fm moved to Advanced, and Appearance now includes skins and lyric styles.
+- Appearance changes save by themselves; the Save and Revert bar is gone.
+- When a song cannot be played, Roy Music skips it and carries on with the queue, up to three in a row, instead of stopping or trying the same song again.
+
 # Roy Music 0.5.1
 
 - Roy Music now speaks Vietnamese, and in Beta: German, Korean, Japanese and Simplified Chinese. Pick one in Settings, Appearance, Language; it follows your account to your other devices.
