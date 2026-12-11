@@ -12,9 +12,12 @@ android {
         // The Rust core links Android's AAudio, which arrived with Android 8.
         minSdk = 26
         targetSdk = 35
-        versionCode = 24
-        versionName = "0.3.1"
+        versionCode = 25
+        versionName = "0.3.2"
     }
+
+    // The translations, shared with the PC app.
+    sourceSets["main"].assets.srcDir("../../assets/i18n")
 
     // Phones are arm64; the x86_64 build is only for emulators. One small APK per CPU.
     splits { abi { isEnable = gradle.startParameter.taskNames.any { it.contains("Release") }; reset(); include("arm64-v8a", "x86_64"); isUniversalApk = false } }

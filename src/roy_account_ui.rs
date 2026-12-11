@@ -1,3 +1,4 @@
+use riff_core::i18n::{tr, trf};
 use reqwest::{StatusCode, blocking::Client};
 use riff_core::{account_music::Snapshot, model::Library, vault};
 use serde_json::{Value, json};
@@ -46,8 +47,8 @@ impl Provider {
 
     fn hint(self) -> &'static str {
         match self {
-            Self::Google => "YouTube likes and playlists, and the history that shapes your Mixes",
-            Self::Spotify => "Import your liked songs and playlists",
+            Self::Google => tr("YouTube likes and playlists, and the history that shapes your Mixes"),
+            Self::Spotify => tr("Import your liked songs and playlists"),
         }
     }
 }
@@ -412,7 +413,7 @@ impl State {
     }
 
     pub fn name(&self) -> &str {
-        self.profile["display_name"].as_str().unwrap_or("Listener")
+        self.profile["display_name"].as_str().unwrap_or(tr("Listener"))
     }
 
     fn notice(&mut self, text: impl Into<String>, error: bool) {
@@ -493,12 +494,12 @@ impl State {
                 }
                 let response = request
                     .send()
-                    .map_err(|_| (None, "Could not reach Roynit ID.".to_owned()))?;
+                    .map_err(|_| (None, tr("Could not reach Roynit ID.").to_owned()))?;
                 let status = response.status();
                 let data: Value = response.json().map_err(|_| {
                     (
                         Some(status),
-                        "Roynit ID is unavailable at this address.".to_owned(),
+                        tr("Roynit ID is unavailable at this address.").to_owned(),
                     )
                 })?;
                 if status.is_success() {
@@ -508,7 +509,7 @@ impl State {
                         Some(status),
                         data["error"]
                             .as_str()
-                            .unwrap_or("Roynit ID request failed.")
+                            .unwrap_or(tr("Roynit ID request failed."))
                             .to_owned(),
                     ))
                 }
@@ -531,12 +532,12 @@ impl State {
         self.editing = false;
         if self.path.is_file() && std::fs::remove_file(&self.path).is_err() {
             self.notice(
-                "Signed out. The local session file could not be removed.",
+                tr("Signed out. The local session file could not be removed."),
                 true,
             );
             return;
         }
-        self.notice("Signed out.", false);
+        self.notice(tr("Signed out."), false);
     }
 
     /// The edit boxes always start from what the server last said.
@@ -578,13 +579,13 @@ impl State {
     /// Pick a picture for a playlist, crop it square, and keep it on the account.
     pub(super) fn choose_playlist_cover(&mut self, ctx: &egui::Context, id: &str) {
         if self.profile.is_null() {
-            self.notice("Sign in with your Roy account to give a playlist its own picture.", true);
+            self.notice(tr("Sign in with your Roy account to give a playlist its own picture."), true);
             return;
         }
         let Some(path) = rfd::FileDialog::new().add_filter("Pictures", &["jpg", "jpeg", "png", "webp"]).pick_file() else {
             return;
         };
-        match super::crop_ui::Cropper::new(ctx, &path, false, (512, 512), "Crop the playlist picture") {
+        match super::crop_ui::Cropper::new(ctx, &path, false, (512, 512), tr("Crop the playlist picture")) {
             Ok(cropper) => {
                 self.cover_target = Some(id.to_owned());
                 self.cropper = Some((cropper, Action::PlaylistCover));
@@ -615,9 +616,9 @@ impl State {
             return;
         };
         let (circle, size, title, action) = if avatar {
-            (true, (256, 256), "Crop your profile picture", Action::Avatar)
+            (true, (256, 256), tr("Crop your profile picture"), Action::Avatar)
         } else {
-            (false, (960, 320), "Crop your cover", Action::Banner)
+            (false, (960, 320), tr("Crop your cover"), Action::Banner)
         };
         match super::crop_ui::Cropper::new(ctx, &path, circle, size, title) {
             Ok(cropper) => self.cropper = Some((cropper, action)),
@@ -657,7 +658,7 @@ impl State {
             self.token = Some(token.to_owned());
             if vault::save(&self.path, &json!({"endpoint":self.endpoint,"token":token})).is_err() {
                 self.notice(
-                    "Signed in for this session. Windows could not save the sign-in.",
+                    tr("Signed in for this session. Windows could not save the sign-in."),
                     true,
                 );
             }
@@ -696,18 +697,18 @@ impl State {
                                     self.deadline = Instant::now() + Duration::from_secs(600);
                                     self.next_poll = Instant::now() + POLL_INTERVAL;
                                     self.notice(
-                                        "Finish signing in with Google in your browser.",
+                                        tr("Finish signing in with Google in your browser."),
                                         false,
                                     );
                                 } else {
-                                    self.notice("Could not open Google sign-in.", true);
+                                    self.notice(tr("Could not open Google sign-in."), true);
                                 }
                             }
                             Action::PlaylistCover | Action::PlaylistCoverRemove => {
                                 if let Some(id) = self.cover_target.take() {
                                     self.events.push(Event::PlaylistCover { id, version: data["version"].as_i64().unwrap_or(0) });
                                 }
-                                self.notice(if action == Action::PlaylistCover { "Playlist picture updated." } else { "Playlist picture removed." }, false);
+                                self.notice(if action == Action::PlaylistCover { tr("Playlist picture updated.") } else { tr("Playlist picture removed.") }, false);
                             }
                             Action::Save
                             | Action::Avatar
@@ -721,11 +722,11 @@ impl State {
                                 }
                                 self.notice(
                                     match action {
-                                        Action::Save => "Profile updated.",
-                                        Action::Avatar => "Profile picture updated.",
-                                        Action::Banner => "Cover picture updated.",
-                                        Action::BannerRemove => "Cover picture removed.",
-                                        _ => "Profile picture removed.",
+                                        Action::Save => tr("Profile updated."),
+                                        Action::Avatar => tr("Profile picture updated."),
+                                        Action::Banner => tr("Cover picture updated."),
+                                        Action::BannerRemove => tr("Cover picture removed."),
+                                        _ => tr("Profile picture removed."),
                                     },
                                     false,
                                 );
@@ -734,12 +735,12 @@ impl State {
                                 self.profile = data["account"].clone();
                                 if action == Action::Username {
                                     self.name_state = NameState::Own;
-                                    let text = format!("Your username is now @{}.", self.username());
+                                    let text = trf("Your username is now @{}.", &[&self.username()]);
                                     self.notice(text, false);
                                 } else {
                                     (self.current_password, self.new_password, self.confirm_password) =
                                         Default::default();
-                                    self.notice("Password saved. Your other devices were signed out.", false);
+                                    self.notice(tr("Password saved. Your other devices were signed out."), false);
                                 }
                             }
                             Action::Verify | Action::SetEmail => {
@@ -748,23 +749,23 @@ impl State {
                                 self.changing_email = false;
                                 self.notice(
                                     if action == Action::Verify {
-                                        "Email verified. Welcome to Roy Music!"
+                                        tr("Email verified. Welcome to Roy Music!")
                                     } else {
-                                        "We sent a new code to that address."
+                                        tr("We sent a new code to that address.")
                                     },
                                     false,
                                 );
                             }
-                            Action::Resend => self.notice("A new code is on its way.", false),
+                            Action::Resend => self.notice(tr("A new code is on its way."), false),
                             Action::Forgot => {
                                 self.reset = ResetStage::Entering;
-                                self.notice("If an account matches, a code is on its way to its email.", false);
+                                self.notice(tr("If an account matches, a code is on its way to its email."), false);
                             }
                             Action::Reset => {
                                 self.reset = ResetStage::Off;
                                 self.reset_code.clear();
                                 self.accept_account(data);
-                                self.notice("Password reset. You are signed in.", false);
+                                self.notice(tr("Password reset. You are signed in."), false);
                             }
                             Action::CheckName => {
                                 if data["username"].as_str() == Some(self.new_username.as_str()) {
@@ -783,7 +784,7 @@ impl State {
                                     self.adopted.remove(&provider);
                                     self.events.push(Event::Drop(provider));
                                     self.link_message(
-                                        format!("{} unlinked.", provider.title()),
+                                        trf("{} unlinked.", &[&provider.title()]),
                                         false,
                                     );
                                 }
@@ -792,7 +793,7 @@ impl State {
                                 {
                                     self.linking = None;
                                     self.link_message(
-                                        format!("{} linked.", provider.title()),
+                                        trf("{} linked.", &[&provider.title()]),
                                         false,
                                     );
                                     self.todo.push_back(Action::LinkToken(provider));
@@ -833,14 +834,11 @@ impl State {
                                         now + POLL_INTERVAL,
                                     ));
                                     self.link_message(
-                                        format!(
-                                            "Finish linking {} in your browser.",
-                                            provider.title()
-                                        ),
+                                        trf("Finish linking {} in your browser.", &[&provider.title()]),
                                         false,
                                     );
                                 } else {
-                                    self.link_message("Could not open the sign-in page.", true);
+                                    self.link_message(tr("Could not open the sign-in page."), true);
                                 }
                             }
                             Action::LinkToken(provider) => {
@@ -875,7 +873,7 @@ impl State {
                                     self.events.push(Event::Base(snapshot));
                                 }
                                 self.cloud = data;
-                                self.notice("Music library synced.", false);
+                                self.notice(tr("Music library synced."), false);
                             }
                         },
                         Err((_, _)) if action == Action::CheckName => {
@@ -935,7 +933,7 @@ impl State {
                                     );
                             self.notice(
                                 if unsupported {
-                                    "This Roynit ID server does not support profile pictures yet."
+                                    tr("This Roynit ID server does not support profile pictures yet.")
                                         .into()
                                 } else {
                                     error
@@ -948,7 +946,7 @@ impl State {
                 Err(mpsc::TryRecvError::Empty) => return,
                 Err(mpsc::TryRecvError::Disconnected) => {
                     self.pending = None;
-                    self.notice("Account request stopped.", true);
+                    self.notice(tr("Account request stopped."), true);
                 }
             }
         }
@@ -964,7 +962,7 @@ impl State {
             if let Some((provider, deadline, next)) = self.linking {
                 if Instant::now() >= deadline {
                     self.linking = None;
-                    self.link_message(format!("Linking {} timed out.", provider.title()), true);
+                    self.link_message(trf("Linking {} timed out.", &[&provider.title()]), true);
                 } else if Instant::now() >= next {
                     self.linking = Some((provider, deadline, Instant::now() + POLL_INTERVAL));
                     self.request(Action::Links, Value::Null);
@@ -986,7 +984,7 @@ impl State {
         if let Some(pickup) = self.pickup.clone() {
             if Instant::now() >= self.deadline {
                 self.pickup = None;
-                self.notice("Google sign-in expired.", true);
+                self.notice(tr("Google sign-in expired."), true);
             } else if Instant::now() >= self.next_poll {
                 self.next_poll = Instant::now() + POLL_INTERVAL;
                 self.request(Action::Pickup, json!({"pickup":pickup}));
@@ -1043,7 +1041,7 @@ impl State {
         }
         self.hold_sync = false;
         self.next_read = Instant::now();
-        self.notice("Signed in. This device now shows this account's library.", false);
+        self.notice(tr("Signed in. This device now shows this account's library."), false);
     }
 
     fn upload(&mut self, library: &Library, force: bool) {
@@ -1072,7 +1070,7 @@ fn encode_avatar(square: &image::RgbImage) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 88)
         .encode_image(square)
-        .map_err(|_| "Could not prepare that picture.".to_owned())?;
+        .map_err(|_| tr("Could not prepare that picture.").to_owned())?;
     Ok(out)
 }
 
@@ -1082,12 +1080,12 @@ fn encode_cover(square: &image::RgbImage) -> Result<Vec<u8>, String> {
         let mut out = Vec::new();
         image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality)
             .encode_image(square)
-            .map_err(|_| "Could not prepare that picture.".to_owned())?;
+            .map_err(|_| tr("Could not prepare that picture.").to_owned())?;
         if out.len() <= 240_000 {
             return Ok(out);
         }
     }
-    Err("That picture is too detailed. Try a simpler one.".into())
+    Err(tr("That picture is too detailed. Try a simpler one.").into())
 }
 
 /// A cropped cover strip, saved as a JPEG that fits the server's limit.
@@ -1096,28 +1094,28 @@ fn encode_banner(strip: &image::RgbImage) -> Result<Vec<u8>, String> {
         let mut out = Vec::new();
         image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality)
             .encode_image(strip)
-            .map_err(|_| "Could not prepare that picture.".to_owned())?;
+            .map_err(|_| tr("Could not prepare that picture.").to_owned())?;
         if out.len() <= 380_000 {
             return Ok(out);
         }
     }
-    Err("That picture is too detailed. Try a simpler one.".into())
+    Err(tr("That picture is too detailed. Try a simpler one.").into())
 }
 
 #[cfg(test)]
 fn prepare_avatar(path: &std::path::Path) -> Result<Vec<u8>, String> {
     if std::fs::metadata(path)
-        .map_err(|_| "Could not read that file.")?
+        .map_err(|_| tr("Could not read that file."))?
         .len()
         > 25_000_000
     {
-        return Err("Choose a picture under 25 MB.".into());
+        return Err(tr("Choose a picture under 25 MB.").into());
     }
     let picture =
-        image::open(path).map_err(|_| "That file is not a supported picture.".to_owned())?;
+        image::open(path).map_err(|_| tr("That file is not a supported picture.").to_owned())?;
     let side = picture.width().min(picture.height());
     if side == 0 {
-        return Err("That picture is empty.".into());
+        return Err(tr("That picture is empty.").into());
     }
     let square = picture
         .crop_imm(
@@ -1131,20 +1129,20 @@ fn prepare_avatar(path: &std::path::Path) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 88)
         .encode_image(&square)
-        .map_err(|_| "Could not prepare that picture.".to_owned())?;
+        .map_err(|_| tr("Could not prepare that picture.").to_owned())?;
     Ok(out)
 }
 
 /// Crop to a wide 3:1 strip, shrink to 960 px and re-encode, so the cover stays small and fits any card.
 #[cfg(test)]
 fn prepare_banner(path: &std::path::Path) -> Result<Vec<u8>, String> {
-    if std::fs::metadata(path).map_err(|_| "Could not read that file.")?.len() > 25_000_000 {
-        return Err("Choose a picture under 25 MB.".into());
+    if std::fs::metadata(path).map_err(|_| tr("Could not read that file."))?.len() > 25_000_000 {
+        return Err(tr("Choose a picture under 25 MB.").into());
     }
-    let picture = image::open(path).map_err(|_| "That file is not a supported picture.".to_owned())?;
+    let picture = image::open(path).map_err(|_| tr("That file is not a supported picture.").to_owned())?;
     let (w, h) = (picture.width(), picture.height());
     if w == 0 || h == 0 {
-        return Err("That picture is empty.".into());
+        return Err(tr("That picture is empty.").into());
     }
     let (cw, ch) = if w > h * 3 { (h * 3, h) } else { (w, w / 3) };
     let strip = picture
@@ -1155,12 +1153,12 @@ fn prepare_banner(path: &std::path::Path) -> Result<Vec<u8>, String> {
         let mut out = Vec::new();
         image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality)
             .encode_image(&strip)
-            .map_err(|_| "Could not prepare that picture.".to_owned())?;
+            .map_err(|_| tr("Could not prepare that picture.").to_owned())?;
         if out.len() <= 380_000 {
             return Ok(out);
         }
     }
-    Err("That picture is too detailed. Try a simpler one.".into())
+    Err(tr("That picture is too detailed. Try a simpler one.").into())
 }
 
 /// A steady colour per name, used behind initials and in the profile header.
@@ -1226,7 +1224,7 @@ fn avatar(ui: &mut egui::Ui, account: &State, size: f32, editable: bool) -> egui
     );
     let name = account.profile["display_name"]
         .as_str()
-        .unwrap_or("Listener");
+        .unwrap_or(tr("Listener"));
     ui.painter()
         .circle_filled(rect.center(), size / 2., tint_for(name));
     ui.painter().text(
@@ -1252,7 +1250,7 @@ fn avatar(ui: &mut egui::Ui, account: &State, size: f32, editable: bool) -> egui
             ui.painter().text(
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
-                "Choose photo",
+                tr("Choose photo"),
                 egui::FontId::proportional((size * 0.11).max(12.)),
                 crate::skins::overlay((255. * t) as u8),
             );
@@ -1320,10 +1318,10 @@ fn month_year(secs: i64) -> String {
 fn services_card(ui: &mut egui::Ui, account: &mut State) {
     card(ui).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        ui.label(RichText::new("Connected services").size(19.).bold());
+        ui.label(RichText::new(tr("Connected services")).size(19.).bold());
         muted(
             ui,
-            "Link an account once and Roy Music uses it for likes, playlists, Mixes and imports. Roynit ID keeps the access; this device only gets short-lived tokens.",
+            tr("Link an account once and Roy Music uses it for likes, playlists, Mixes and imports. Roynit ID keeps the access; this device only gets short-lived tokens."),
         );
         ui.add_space(8.);
         for provider in Provider::SHOWN {
@@ -1335,8 +1333,8 @@ fn services_card(ui: &mut egui::Ui, account: &mut State) {
                     ui.set_max_width((ui.available_width() - 190.).max(160.));
                     ui.label(RichText::new(provider.title()).bold());
                     let detail = match &linked {
-                        Some(label) if !label.is_empty() => format!("Linked as {label}"),
-                        Some(_) => "Linked".to_owned(),
+                        Some(label) if !label.is_empty() => trf("Linked as {}", &[&label]),
+                        Some(_) => tr("Linked").to_owned(),
                         None => provider.hint().to_owned(),
                     };
                     ui.add(egui::Label::new(RichText::new(detail).small().color(crate::skins::muted())).truncate());
@@ -1344,19 +1342,19 @@ fn services_card(ui: &mut egui::Ui, account: &mut State) {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.add_enabled_ui(account.pending.is_none() || working, |ui| {
                         if working {
-                            if ui.button("Cancel").clicked() {
+                            if ui.button(tr("Cancel")).clicked() {
                                 account.linking = None;
-                                account.notice("Linking cancelled.", false);
+                                account.notice(tr("Linking cancelled."), false);
                             }
                             ui.spinner();
                         } else if linked.is_some() {
-                            if outline_button(ui, "Unlink").clicked() {
+                            if outline_button(ui, tr("Unlink")).clicked() {
                                 account.unlink(provider);
                             }
                         } else if ui
-                            .add_enabled(ready, egui::Button::new(RichText::new("Link").bold().color(crate::skins::shade(0)))
+                            .add_enabled(ready, egui::Button::new(RichText::new(tr("Link")).bold().color(crate::skins::shade(0)))
                                 .fill(crate::skins::text()).corner_radius(18).min_size(egui::vec2(96., 34.)))
-                            .on_disabled_hover_text("This server has not been set up for linking yet.")
+                            .on_disabled_hover_text(tr("This server has not been set up for linking yet."))
                             .clicked()
                         {
                             account.connect(provider);
@@ -1418,7 +1416,7 @@ impl App {
     pub(super) fn roynit_profile(&mut self, ui: &mut egui::Ui) {
         ui.add_space(18.);
         if self.roy_account.profile.is_null() && self.roy_account.token.is_none() {
-            muted(ui, "Sign in to see your profile.");
+            muted(ui, tr("Sign in to see your profile."));
         } else if self.roy_account.profile.is_null() {
             self.roynit_sign_in(ui);
         } else {
@@ -1449,7 +1447,7 @@ impl App {
             .frame(frame)
             .show(ctx, |ui| {
                 ui.set_width(440.);
-                ui.label(RichText::new("Username & password").size(24.).bold());
+                ui.label(RichText::new(tr("Username & password")).size(24.).bold());
                 ui.add_space(14.);
                 let room = (ctx.content_rect().height() - 230.).max(240.);
                 egui::ScrollArea::vertical().max_height(room).auto_shrink([false, true]).show(ui, |ui| {
@@ -1463,7 +1461,7 @@ impl App {
                         .min_size(egui::vec2(96., 34.))
                 };
 
-                ui.label(RichText::new("Username").bold());
+                ui.label(RichText::new(tr("Username")).bold());
                 let before = account.new_username.clone();
                 ui.add(
                     egui::TextEdit::singleline(&mut account.new_username)
@@ -1477,42 +1475,42 @@ impl App {
                 }
                 let typed = account.new_username.clone();
                 let (note, color) = match account.name_state {
-                    NameState::Own => ("This is your username now.".to_owned(), crate::skins::muted()),
-                    NameState::Waiting | NameState::Checking => ("Checking…".to_owned(), crate::skins::muted()),
-                    NameState::Free => (format!("@{typed} is available."), green),
-                    NameState::Taken => (format!("@{typed} is already taken. Try another."), red),
-                    NameState::Invalid => ("Use 3–24 letters, numbers or underscores.".to_owned(), red),
+                    NameState::Own => (tr("This is your username now.").to_owned(), crate::skins::muted()),
+                    NameState::Waiting | NameState::Checking => (tr("Checking…").to_owned(), crate::skins::muted()),
+                    NameState::Free => (trf("@{} is available.", &[&typed]), green),
+                    NameState::Taken => (trf("@{} is already taken. Try another.", &[&typed]), red),
+                    NameState::Invalid => (tr("Use 3–24 letters, numbers or underscores.").to_owned(), red),
                 };
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(note).small().color(color));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let free = account.name_state == NameState::Free && !busy;
-                        if ui.add_enabled(free, button("Change")).clicked() {
+                        if ui.add_enabled(free, button(tr("Change"))).clicked() {
                             account.request(Action::Username, json!({"username":typed}));
                         }
                     });
                 });
-                muted(ui, "Each username belongs to one person. Friends find you by it.");
+                muted(ui, tr("Each username belongs to one person. Friends find you by it."));
 
                 ui.add_space(16.);
                 ui.separator();
                 ui.add_space(10.);
                 let has_password = account.profile["has_password"] == true;
-                ui.label(RichText::new(if has_password { "Change password" } else { "Set a password" }).bold());
+                ui.label(RichText::new(if has_password { tr("Change password") } else { tr("Set a password") }).bold());
                 if has_password {
-                    field(ui, "Current password", &mut account.current_password, true, 128);
+                    field(ui, tr("Current password"), &mut account.current_password, true, 128);
                 } else {
-                    muted(ui, "You signed in with Google. A password lets you also sign in with your email or username.");
+                    muted(ui, tr("You signed in with Google. A password lets you also sign in with your email or username."));
                     ui.add_space(4.);
                 }
-                field(ui, "New password", &mut account.new_password, true, 128);
-                field(ui, "Confirm new password", &mut account.confirm_password, true, 128);
+                field(ui, tr("New password"), &mut account.new_password, true, 128);
+                field(ui, tr("Confirm new password"), &mut account.confirm_password, true, 128);
                 let long = account.new_password.chars().count() >= 6;
                 let same = account.new_password == account.confirm_password;
                 let hint = if !account.new_password.is_empty() && !long {
-                    Some(("Use at least 6 characters.", red))
+                    Some((tr("Use at least 6 characters."), red))
                 } else if !account.confirm_password.is_empty() && !same {
-                    Some(("The two passwords do not match.", red))
+                    Some((tr("The two passwords do not match."), red))
                 } else {
                     None
                 };
@@ -1525,7 +1523,7 @@ impl App {
                             && same
                             && !busy
                             && (!has_password || !account.current_password.is_empty());
-                        if ui.add_enabled(ready, button(if has_password { "Change" } else { "Set" })).clicked() {
+                        if ui.add_enabled(ready, button(if has_password { tr("Change") } else { tr("Set") })).clicked() {
                             account.request(
                                 Action::Password,
                                 json!({"current":account.current_password,"password":account.new_password}),
@@ -1539,10 +1537,10 @@ impl App {
                 ui.add_space(10.);
                 ui.label(RichText::new("Google").bold());
                 if account.profile["has_google"] == true {
-                    ui.label(RichText::new("You can sign in with Google.").color(green));
+                    ui.label(RichText::new(tr("You can sign in with Google.")).color(green));
                 } else {
-                    muted(ui, "Link Google to sign in with it, and to use your YouTube likes and playlists.");
-                    if ui.button("Link Google").clicked() {
+                    muted(ui, tr("Link Google to sign in with it, and to use your YouTube likes and playlists."));
+                    if ui.button(tr("Link Google")).clicked() {
                         account.connect(Provider::Google);
                     }
                 }
@@ -1554,7 +1552,7 @@ impl App {
                 });
                 ui.add_space(12.);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.add(egui::Button::new("Done").frame(false)).clicked() {
+                    if ui.add(egui::Button::new(tr("Done")).frame(false)).clicked() {
                         close = true;
                     }
                 });
@@ -1577,7 +1575,7 @@ impl App {
             .frame(frame)
             .show(ctx, |ui| {
                 ui.set_width(480.);
-                ui.label(RichText::new("Profile details").size(22.).bold());
+                ui.label(RichText::new(tr("Profile details")).size(22.).bold());
                 ui.add_space(12.);
                 let room = (ctx.content_rect().height() - 190.).max(240.);
                 ui.add_enabled_ui(account.pending.is_none(), |ui| {
@@ -1598,10 +1596,10 @@ impl App {
                     );
                     pills.spacing_mut().item_spacing.x = 6.;
                     let pill = |text: &str| egui::Button::new(RichText::new(text).small().bold().color(Color32::WHITE)).fill(Color32::from_black_alpha(150)).corner_radius(14);
-                    if account.banner_uri().is_some() && pills.add(pill("Remove")).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    if account.banner_uri().is_some() && pills.add(pill(tr("Remove"))).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                         account.request(Action::BannerRemove, Value::Null);
                     }
-                    if pills.add(pill("Change cover")).on_hover_text("JPEG, PNG or WebP").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    if pills.add(pill(tr("Change cover"))).on_hover_text(tr("JPEG, PNG or WebP")).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                         account.choose_banner(ctx);
                     }
                     // The picture overlaps the cover; a small x on it removes the photo.
@@ -1613,7 +1611,7 @@ impl App {
                     }
                     if account.avatar_uri().is_some() {
                         let x = egui::Rect::from_center_size(ring.right_top() + egui::vec2(-10., 14.), egui::vec2(24., 24.));
-                        let r = ui.interact(x, ui.id().with("avatar-remove"), egui::Sense::click()).on_hover_text("Remove photo").on_hover_cursor(egui::CursorIcon::PointingHand);
+                        let r = ui.interact(x, ui.id().with("avatar-remove"), egui::Sense::click()).on_hover_text(tr("Remove photo")).on_hover_cursor(egui::CursorIcon::PointingHand);
                         ui.painter().circle_filled(x.center(), 12., if r.hovered() { Color32::from_rgb(200, 70, 75) } else { Color32::from_black_alpha(200) });
                         ui.painter().text(x.center(), egui::Align2::CENTER_CENTER, "×", egui::FontId::proportional(18.), Color32::WHITE);
                         if r.clicked() {
@@ -1627,15 +1625,15 @@ impl App {
                             ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
                                 ui.add_space(4.);
                                 ui.label(RichText::new(format!("@{}", account.username())).strong());
-                                if ui.add(egui::Button::new(RichText::new("Username & password").small()).corner_radius(12)).clicked() {
+                                if ui.add(egui::Button::new(RichText::new(tr("Username & password")).small()).corner_radius(12)).clicked() {
                                     open_security = true;
                                 }
                             });
                         });
                     });
                     ui.add_space(4.);
-                    field(ui, "Name", &mut account.display_name, false, 48);
-                    ui.label(RichText::new("Bio").bold());
+                    field(ui, tr("Name"), &mut account.display_name, false, 48);
+                    ui.label(RichText::new(tr("Bio")).bold());
                     ui.add(
                         egui::TextEdit::multiline(&mut account.bio)
                             .char_limit(160)
@@ -1649,7 +1647,7 @@ impl App {
                             .color(crate::skins::muted()),
                     );
                     ui.add_space(6.);
-                    field(ui, "Birthday (year-month-day, only you see it)", &mut account.birthday, false, 10);
+                    field(ui, tr("Birthday (year-month-day, only you see it)"), &mut account.birthday, false, 10);
                     });
                 });
                 if !account.status.is_empty() {
@@ -1672,7 +1670,7 @@ impl App {
                             .add_enabled(
                                 ready,
                                 egui::Button::new(
-                                    RichText::new("Save").bold().color(crate::skins::shade(0)),
+                                    RichText::new(tr("Save")).bold().color(crate::skins::shade(0)),
                                 )
                                 .fill(crate::skins::text())
                                 .corner_radius(18)
@@ -1685,7 +1683,7 @@ impl App {
                             json!({"display_name":account.display_name.trim(),"bio":account.bio,"birthday":account.birthday.trim()}),
                         );
                         }
-                        if ui.add(egui::Button::new("Cancel").frame(false)).clicked() {
+                        if ui.add(egui::Button::new(tr("Cancel")).frame(false)).clicked() {
                             close = true;
                         }
                     });
@@ -1745,39 +1743,39 @@ impl App {
                     .fit_to_exact_size(egui::vec2(52., 52.)),
             );
             ui.vertical(|ui| {
-                ui.label(RichText::new("Check your email").size(25.).bold());
-                muted(ui, "One last step");
+                ui.label(RichText::new(tr("Check your email")).size(25.).bold());
+                muted(ui, tr("One last step"));
             });
         });
         ui.add_space(16.);
         let address = account.profile["email"].as_str().unwrap_or_default().to_owned();
         ui.add_enabled_ui(account.pending.is_none(), |ui| {
             if account.changing_email {
-                muted(ui, "Type the right address and we will send a new code there.");
+                muted(ui, tr("Type the right address and we will send a new code there."));
                 ui.add_space(8.);
                 field(ui, "Email", &mut account.new_email, false, 254);
                 ui.horizontal_wrapped(|ui| {
-                    if primary(ui, "Send code").clicked() && !account.new_email.trim().is_empty() {
+                    if primary(ui, tr("Send code")).clicked() && !account.new_email.trim().is_empty() {
                         account.request(Action::SetEmail, json!({"email":account.new_email}));
                         account.notice("", false);
                     }
-                    if ui.add(egui::Button::new("Cancel").frame(false)).clicked() {
+                    if ui.add(egui::Button::new(tr("Cancel")).frame(false)).clicked() {
                         account.changing_email = false;
                     }
                 });
             } else {
-                muted(ui, format!("We sent a 6-digit code to {address}. Enter it to finish creating your account."));
+                muted(ui, trf("We sent a 6-digit code to {}. Enter it to finish creating your account.", &[&address]));
                 ui.add_space(8.);
                 ui.label(
-                    RichText::new("Can't find it? Look in your Spam or Junk folder too. It can take a minute to arrive.")
+                    RichText::new(tr("Can't find it? Look in your Spam or Junk folder too. It can take a minute to arrive."))
                         .small()
                         .color(crate::skins::muted()),
                 );
                 ui.add_space(4.);
-                field(ui, "6-digit code", &mut account.verify_code, false, 6);
+                field(ui, tr("6-digit code"), &mut account.verify_code, false, 6);
                 ui.horizontal_wrapped(|ui| {
                     let ready = account.verify_code.trim().len() == 6;
-                    let verify = egui::Button::new(RichText::new("Verify").bold().color(crate::skins::shade(0)))
+                    let verify = egui::Button::new(RichText::new(tr("Verify")).bold().color(crate::skins::shade(0)))
                         .fill(crate::skins::text())
                         .corner_radius(18)
                         .min_size(egui::vec2(110., 36.));
@@ -1785,17 +1783,17 @@ impl App {
                         account.request(Action::Verify, json!({"code":account.verify_code.trim()}));
                         account.notice("", false);
                     }
-                    if ui.button("Send a new code").clicked() {
+                    if ui.button(tr("Send a new code")).clicked() {
                         account.request(Action::Resend, Value::Null);
                         account.notice("", false);
                     }
                 });
                 ui.horizontal_wrapped(|ui| {
-                    if ui.add(egui::Button::new(RichText::new("Wrong email?").small().color(crate::skins::muted())).frame(false)).clicked() {
+                    if ui.add(egui::Button::new(RichText::new(tr("Wrong email?")).small().color(crate::skins::muted())).frame(false)).clicked() {
                         account.changing_email = true;
                         account.new_email = address.clone();
                     }
-                    if ui.add(egui::Button::new(RichText::new("Sign out").small().color(crate::skins::muted())).frame(false)).clicked() {
+                    if ui.add(egui::Button::new(RichText::new(tr("Sign out")).small().color(crate::skins::muted())).frame(false)).clicked() {
                         account.sign_out();
                     }
                 });
@@ -1816,7 +1814,7 @@ impl App {
             ui.vertical(|ui| {
                 ui.label(
                     RichText::new(if gate {
-                        "Welcome to Roy Music"
+                        tr("Welcome to Roy Music")
                     } else {
                         "Roynit ID"
                     })
@@ -1826,9 +1824,9 @@ impl App {
                 muted(
                     ui,
                     if gate {
-                        "Sign in to continue"
+                        tr("Sign in to continue")
                     } else {
-                        "One account for the Roynit ecosystem"
+                        tr("One account for the Roynit ecosystem")
                     },
                 );
             });
@@ -1838,10 +1836,10 @@ impl App {
             if account.pending.is_some() {
                 ui.spinner();
             } else {
-                if ui.button("Retry session").clicked() {
+                if ui.button(tr("Retry session")).clicked() {
                     account.request(Action::Check, Value::Null);
                 }
-                if ui.button("Sign out on this device").clicked() {
+                if ui.button(tr("Sign out on this device")).clicked() {
                     account.clear_session();
                 }
             }
@@ -1849,51 +1847,51 @@ impl App {
         }
         if account.pickup.is_some() {
             ui.spinner();
-            if ui.button("Cancel").clicked() {
+            if ui.button(tr("Cancel")).clicked() {
                 account.pickup = None;
                 if account.pending.is_some() {
                     account.pending = None;
                 }
-                account.notice("Google sign-in cancelled.", false);
+                account.notice(tr("Google sign-in cancelled."), false);
             }
             return;
         }
         if account.reset != ResetStage::Off {
             ui.add_enabled_ui(account.pending.is_none(), |ui| {
-                ui.label(RichText::new("Reset your password").size(20.).bold());
+                ui.label(RichText::new(tr("Reset your password")).size(20.).bold());
                 ui.add_space(6.);
                 if account.reset == ResetStage::Asking {
-                    muted(ui, "Enter the email or username of your account. We will email a 6-digit code to the address on it.");
+                    muted(ui, tr("Enter the email or username of your account. We will email a 6-digit code to the address on it."));
                     ui.add_space(8.);
-                    field(ui, "Email or username", &mut account.email, false, 254);
+                    field(ui, tr("Email or username"), &mut account.email, false, 254);
                     ui.horizontal_wrapped(|ui| {
-                        if primary(ui, "Send code").clicked() && !account.email.trim().is_empty() {
+                        if primary(ui, tr("Send code")).clicked() && !account.email.trim().is_empty() {
                             account.request(Action::Forgot, json!({"login":account.email}));
                             account.notice("", false);
                         }
-                        if ui.add(egui::Button::new("Back to sign in").frame(false)).clicked() {
+                        if ui.add(egui::Button::new(tr("Back to sign in")).frame(false)).clicked() {
                             account.reset = ResetStage::Off;
                         }
                     });
                 } else {
-                    muted(ui, "Enter the code we emailed to the account (it works for 15 minutes), then choose a new password. Check your Spam or Junk folder if it does not show up.");
+                    muted(ui, tr("Enter the code we emailed to the account (it works for 15 minutes), then choose a new password. Check your Spam or Junk folder if it does not show up."));
                     ui.add_space(8.);
-                    field(ui, "6-digit code", &mut account.reset_code, false, 6);
-                    field(ui, "New password", &mut account.password, true, 128);
-                    muted(ui, "Use at least 6 characters.");
+                    field(ui, tr("6-digit code"), &mut account.reset_code, false, 6);
+                    field(ui, tr("New password"), &mut account.password, true, 128);
+                    muted(ui, tr("Use at least 6 characters."));
                     ui.add_space(8.);
                     ui.horizontal_wrapped(|ui| {
                         let ready = account.reset_code.trim().len() == 6 && account.password.chars().count() >= 6;
-                        let go = ui.add_enabled(ready, egui::Button::new(RichText::new("Reset password").bold().color(crate::skins::shade(0))).fill(crate::skins::text()).corner_radius(18).min_size(egui::vec2(140., 36.)));
+                        let go = ui.add_enabled(ready, egui::Button::new(RichText::new(tr("Reset password")).bold().color(crate::skins::shade(0))).fill(crate::skins::text()).corner_radius(18).min_size(egui::vec2(140., 36.)));
                         if go.clicked() {
                             let password = std::mem::take(&mut account.password);
                             account.request(Action::Reset, json!({"login":account.email,"code":account.reset_code.trim(),"password":password}));
                             account.notice("", false);
                         }
-                        if ui.button("Send a new code").clicked() {
+                        if ui.button(tr("Send a new code")).clicked() {
                             account.request(Action::Forgot, json!({"login":account.email}));
                         }
-                        if ui.add(egui::Button::new("Back").frame(false)).clicked() {
+                        if ui.add(egui::Button::new(tr("Back")).frame(false)).clicked() {
                             account.reset = ResetStage::Off;
                             account.password.clear();
                         }
@@ -1903,12 +1901,12 @@ impl App {
         } else {
         ui.add_enabled_ui(account.pending.is_none(), |ui| {
                 ui.horizontal(|ui| {
-                    if App::filter_chip(ui, "Sign in", !account.register).clicked() {
+                    if App::filter_chip(ui, tr("Sign in"), !account.register).clicked() {
                         account.register = false;
                         account.email.clear();
                         account.notice("",false);
                     }
-                    if App::filter_chip(ui, "Create account", account.register).clicked() {
+                    if App::filter_chip(ui, tr("Create account"), account.register).clicked() {
                         account.register = true;
                         account.email.clear();
                         account.notice("",false);
@@ -1917,21 +1915,21 @@ impl App {
                 ui.add_space(10.);
                 if account.register {
                     field(ui,"Email",&mut account.email,false,254);
-                    field(ui,"Username",&mut account.username,false,24);
+                    field(ui,tr("Username"),&mut account.username,false,24);
                 } else {
-                    field(ui,"Email or username",&mut account.email,false,254);
+                    field(ui,tr("Email or username"),&mut account.email,false,254);
                 }
-                field(ui,"Password",&mut account.password,true,128);
+                field(ui,tr("Password"),&mut account.password,true,128);
                 if account.register {
-                    muted(ui, "Use at least 6 characters.");
-                } else if ui.add(egui::Button::new(RichText::new("Forgot password?").small().color(crate::skins::muted())).frame(false)).clicked() {
+                    muted(ui, tr("Use at least 6 characters."));
+                } else if ui.add(egui::Button::new(RichText::new(tr("Forgot password?")).small().color(crate::skins::muted())).frame(false)).clicked() {
                     account.reset = ResetStage::Asking;
                     account.password.clear();
                     account.notice("", false);
                 }
                 ui.add_space(8.);
                 ui.horizontal_wrapped(|ui| {
-                    let label = if account.register {"Create account"} else {"Sign in"};
+                    let label = if account.register {tr("Create account")} else {tr("Sign in")};
                     if primary(ui,label).clicked() {
                         let password = std::mem::take(&mut account.password);
                         if account.register {
@@ -1941,7 +1939,7 @@ impl App {
                         }
                         account.notice("",false);
                     }
-                    if ui.button("Continue with Google").clicked() {
+                    if ui.button(tr("Continue with Google")).clicked() {
                         account.password.clear();
                         account.request(Action::Google, Value::Null);
                         account.notice("",false);
@@ -1959,14 +1957,14 @@ impl App {
         let text = |key: &str, fallback: &str| {
             account.profile[key].as_str().unwrap_or(fallback).to_owned()
         };
-        let name = text("display_name", "Listener");
+        let name = text("display_name", tr("Listener"));
         let bio = text("bio", "");
         let username = text("username", "listener");
         let email = text("email", "");
         let provider = if account.profile["provider"] == "google" {
             "Google"
         } else {
-            "Password"
+            tr("Password")
         };
         let joined = account.profile["created_at"]
             .as_i64()
@@ -1999,18 +1997,13 @@ impl App {
             ui.vertical(|ui| {
                 ui.set_width(ui.available_width());
                 ui.add_space(24.);
-                ui.label(RichText::new("Profile").size(13.).color(crate::skins::text()));
+                ui.label(RichText::new(tr("Profile")).size(13.).color(crate::skins::text()));
                 ui.add(egui::Label::new(RichText::new(&name).size(54.).bold()).truncate());
                 if !bio.is_empty() {
                     ui.add(egui::Label::new(RichText::new(&bio).color(crate::skins::muted())).wrap());
                 }
                 ui.label(
-                    RichText::new(format!(
-                        "{} plays  ·  {} liked  ·  {} playlists",
-                        self.library.history.len(),
-                        self.library.favorites.len(),
-                        self.library.playlists.len()
-                    ))
+                    RichText::new(trf("{} plays  ·  {} liked  ·  {} playlists", &[&self.library.history.len(), &self.library.favorites.len(), &self.library.playlists.len()]))
                     .color(crate::skins::muted()),
                 );
             });
@@ -2018,11 +2011,11 @@ impl App {
         let mut connected = false;
         ui.add_space(18.);
         ui.horizontal(|ui| {
-            if outline_button(ui, "Edit profile").clicked() {
+            if outline_button(ui, tr("Edit profile")).clicked() {
                 account.editing = true;
             }
             ui.add_enabled_ui(account.pending.is_none(), |ui| {
-                if outline_button(ui, "Sign out").clicked() {
+                if outline_button(ui, tr("Sign out")).clicked() {
                     account.request(Action::SignOut, Value::Null);
                 }
             });
@@ -2038,8 +2031,8 @@ impl App {
                 ui.set_max_width(640.);
                 card(ui).show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.label(RichText::new("Top artists lately").size(19.).bold());
-                    muted(ui, "From your last 250 plays");
+                    ui.label(RichText::new(tr("Top artists lately")).size(19.).bold());
+                    muted(ui, tr("From your last 250 plays"));
                     ui.add_space(12.);
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing = egui::vec2(10., 14.);
@@ -2069,25 +2062,25 @@ impl App {
             ui.set_max_width(640.);
             card(ui).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(RichText::new("Music sync").size(19.).bold());
-                muted(ui,"Sync online tracks from listening history, liked songs and playlists. History helps shape your mixes.");
-                muted(ui,"Your library follows your account on every device, and is kept in step automatically.");
+                ui.label(RichText::new(tr("Music sync")).size(19.).bold());
+                muted(ui,tr("Sync online tracks from listening history, liked songs and playlists. History helps shape your mixes."));
+                muted(ui,tr("Your library follows your account on every device, and is kept in step automatically."));
                 if account.pending.is_some() { ui.spinner(); }
             });
             ui.add_space(12.);
             card(ui).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(RichText::new("Account").size(19.).bold());
+                ui.label(RichText::new(tr("Account")).size(19.).bold());
                 ui.add_space(4.);
                 egui::Grid::new("account-details").num_columns(2).spacing([24., 6.]).show(ui, |ui| {
-                    for (label, value) in [("Email", &email), ("Username", &format!("@{username}")), ("Sign-in", &provider.to_owned()), ("Member since", &joined)] {
+                    for (label, value) in [("Email", &email), (tr("Username"), &format!("@{username}")), (tr("Sign-in"), &provider.to_owned()), (tr("Member since"), &joined)] {
                         ui.label(RichText::new(label).color(crate::skins::muted()));
                         ui.add(egui::Label::new(value.as_str()).truncate());
                         ui.end_row();
                     }
                 });
                 ui.add_space(8.);
-                if ui.button("Music connections").clicked() {
+                if ui.button(tr("Music connections")).clicked() {
                     connected = true;
                 }
             });
@@ -2102,7 +2095,7 @@ impl App {
     pub(super) fn roynit_merge_complete(&mut self) {
         self.roy_account.revision = self.roy_account.cloud["revision"].as_u64();
         self.roy_account
-            .notice("Cloud music merged into this device.", false);
+            .notice(tr("Cloud music merged into this device."), false);
         self.reset_mixes();
     }
 }

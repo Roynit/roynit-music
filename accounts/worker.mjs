@@ -276,7 +276,7 @@ function musicSnapshot(input) {
   // The skin picked in Settings → Custom, shared by every device on the account; the newest pick wins.
   const p = input.prefs;
   const prefs = p && typeof p === "object" && typeof p.skin === "string" && /^[a-z-]{1,24}$/.test(p.skin) && Number.isSafeInteger(p.at)
-    ? {skin:p.skin, effects:p.effects !== false, at:p.at} : undefined;
+    ? {skin:p.skin, effects:p.effects !== false, at:p.at, ...(typeof p.lang === "string" && /^[a-z]{0,2}$/.test(p.lang) ? {lang:p.lang} : {})} : undefined;
   return {prefs,tracks,playlists,favorites:input.favorites.filter((id)=>typeof id==="string" && tracks[id]),
     dislikes:(Array.isArray(input.dislikes) ? input.dislikes : []).filter((id)=>typeof id==="string" && tracks[id]).slice(0,2000),
     history:input.history.filter((event)=>event && typeof event.track_id==="string" && tracks[event.track_id] && Number.isSafeInteger(event.started_at))

@@ -184,7 +184,7 @@ object Rooms {
         offset = reply.optLong("now_ms") - System.currentTimeMillis()
         if (!reply.optBoolean("present")) {
             if (!reply.isNull("replaced")) {
-                say?.invoke("You joined a voice channel on another device, so this phone left it.")
+                say?.invoke(tr("You joined a voice channel on another device, so this phone left it."))
                 stepOut(true)
             } else {
                 // Dropped for being quiet too long (no network for a while): take the place back.
@@ -226,7 +226,7 @@ object Rooms {
 
     fun control(action: String, songs: List<Song> = emptyList(), extra: JSONObject = JSONObject()) {
         val ch = channel ?: return
-        if (songs.isNotEmpty() && songs.none { trackOf(it) != null }) { say?.invoke("Only YouTube Music songs can be played in a voice channel."); return }
+        if (songs.isNotEmpty() && songs.none { trackOf(it) != null }) { say?.invoke(tr("Only YouTube Music songs can be played in a voice channel.")); return }
         val body = extra.put("action", action).put("tracks", tracksOf(songs))
         Thread {
             val reply = Account.call("POST", "/voice/$ch/control?device=$device", body)
@@ -236,10 +236,10 @@ object Rooms {
 
     fun request(song: Song) {
         val ch = channel ?: return
-        val track = trackOf(song) ?: run { say?.invoke("Only YouTube Music songs can be played in a voice channel."); return }
+        val track = trackOf(song) ?: run { say?.invoke(tr("Only YouTube Music songs can be played in a voice channel.")); return }
         Thread {
             val reply = Account.call("POST", "/voice/$ch/requests?device=$device", JSONObject().put("track", track))
-            main.post { if (channel == ch && !failed(reply)) { say?.invoke("Asked the host to play ${song.title}"); apply(reply) } }
+            main.post { if (channel == ch && !failed(reply)) { say?.invoke(tr("Asked the host to play {}", song.title)); apply(reply) } }
         }.start()
     }
 
@@ -289,7 +289,7 @@ object Rooms {
             localPause = false
             played += song.id
             ourMove = now
-            Playback.sourceName = groupName.ifEmpty { "Voice channel" } + " · " + channelName
+            Playback.sourceName = groupName.ifEmpty { tr("Voice channel") } + " · " + channelName
             c.setMediaItems(listOf(song.toItem()), 0, expected)
             c.prepare()
             c.playWhenReady = !paused

@@ -100,7 +100,7 @@ object Sync {
             return
         }
         running = true
-        status = "Syncing..."
+        status = tr("Syncing...")
         val first = pullFirst
         Thread {
             var note: String? = if (first) pull() else null
@@ -115,7 +115,7 @@ object Sync {
             }
             main.post {
                 running = false
-                status = note ?: "Library synced"
+                status = note ?: tr("Library synced")
                 if (again) {
                     again = false
                     later()
@@ -138,7 +138,7 @@ object Sync {
                 val p = snapshot.optJSONObject("prefs")
                 val c = context
                 if (p != null && c != null && p.optLong("at") > Skins.savedAt(c) && p.optString("skin").isNotEmpty()) {
-                    Skins.adopt(c, p.optString("skin"), p.optBoolean("effects", true), p.optLong("at"))
+                    Skins.adopt(c, p.optString("skin"), p.optBoolean("effects", true), p.optLong("at"), if (p.has("lang")) p.optString("lang") else null)
                     Skins.changed?.invoke()
                 }
             }
@@ -155,7 +155,7 @@ object Sync {
             latch.countDown()
         }
         latch.await()
-        val mine = box[0] ?: return "Could not read the library"
+        val mine = box[0] ?: return tr("Could not read the library")
         val reply = Account.call("PUT", "/music", JSONObject().put("revision", revision).put("snapshot", mine))
         if (reply.has("error")) return reply.getString("error")
         revision = reply.optInt("revision")
@@ -245,7 +245,7 @@ object Sync {
 
         val snapshot = JSONObject().put("tracks", tracks).put("playlists", playlists).put("favorites", favorites).put("dislikes", dislikes).put("history", history)
         // The skin picked in Custom travels with the library; the newest pick wins on every device.
-        context?.let { c -> Skins.savedAt(c).takeIf { it > 0 }?.let { at -> snapshot.put("prefs", JSONObject().put("skin", Skins.current.id).put("effects", Skins.effects).put("at", at)) } }
+        context?.let { c -> Skins.savedAt(c).takeIf { it > 0 }?.let { at -> snapshot.put("prefs", JSONObject().put("skin", Skins.current.id).put("effects", Skins.effects).put("lang", Skins.language(c)).put("at", at)) } }
         return snapshot
     }
 }

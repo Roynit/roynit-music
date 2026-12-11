@@ -1,5 +1,6 @@
 //! Choose which part of a picture to keep for a profile picture or a cover: drag to move, scroll or use the slider to
 //! zoom, and what shows inside the window (a circle, or a wide strip) is exactly what is saved.
+use riff_core::i18n::tr;
 use super::Weight;
 
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Stroke, Vec2};
@@ -35,12 +36,12 @@ impl Cropper {
         out: (u32, u32),
         title: &'static str,
     ) -> Result<Self, String> {
-        if std::fs::metadata(path).map_err(|_| "Could not read that file.")?.len() > 25_000_000 {
-            return Err("Choose a picture under 25 MB.".into());
+        if std::fs::metadata(path).map_err(|_| tr("Could not read that file."))?.len() > 25_000_000 {
+            return Err(tr("Choose a picture under 25 MB.").into());
         }
-        let full = image::open(path).map_err(|_| "That file is not a supported picture.".to_owned())?;
+        let full = image::open(path).map_err(|_| tr("That file is not a supported picture.").to_owned())?;
         if full.width() == 0 || full.height() == 0 {
-            return Err("That picture is empty.".into());
+            return Err(tr("That picture is empty.").into());
         }
         // Everything works on a screen-sized copy: it is plenty for pictures that end up at most 960 px wide.
         let picture = if full.width().max(full.height()) > 1600 {
@@ -78,7 +79,7 @@ impl Cropper {
             .show(ctx, |ui| {
                 ui.set_width(REGION.x);
                 ui.label(RichText::new(self.title).size(22.).bold());
-                ui.label(RichText::new("Drag to move. Scroll or use the slider to zoom.").color(crate::skins::muted()));
+                ui.label(RichText::new(tr("Drag to move. Scroll or use the slider to zoom.")).color(crate::skins::muted()));
                 ui.add_space(12.);
                 let (region, response) = ui.allocate_exact_size(REGION, egui::Sense::drag());
                 let window = self.window().translate(region.min.to_vec2());
@@ -143,7 +144,7 @@ impl Cropper {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
                             .add(
-                                egui::Button::new(RichText::new("Apply").bold().color(Color32::BLACK))
+                                egui::Button::new(RichText::new(tr("Apply")).bold().color(Color32::BLACK))
                                     .fill(Color32::WHITE)
                                     .corner_radius(18)
                                     .min_size(egui::vec2(96., 36.)),
@@ -152,7 +153,7 @@ impl Cropper {
                         {
                             outcome = Outcome::Done(self.result(window, picture, scale));
                         }
-                        if ui.add(egui::Button::new("Cancel").frame(false)).clicked() {
+                        if ui.add(egui::Button::new(tr("Cancel")).frame(false)).clicked() {
                             outcome = Outcome::Cancel;
                         }
                     });

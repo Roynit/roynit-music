@@ -3,6 +3,7 @@
 //! A voice channel is a listening room: the first one in hosts and picks the music, and everyone hears it in step. The
 //! room is followed with a long poll on its own thread; the playback in step is worked out by the app from the room's
 //! clock (see `groups_ui`).
+use riff_core::i18n::{tr, trf};
 use super::friends::Person;
 use reqwest::blocking::Client;
 use serde::Deserialize;
@@ -270,7 +271,7 @@ impl Groups {
             // This account joined from another device: this PC steps out.
             self.replaced = true;
             self.room = None;
-            self.notice = Some(("You joined the voice channel from another device.".into(), false));
+            self.notice = Some((tr("You joined the voice channel from another device.").into(), false));
             self.refresh();
             return;
         }
@@ -326,7 +327,7 @@ impl Groups {
         std::thread::spawn(move || {
             let join = request(&client, &token, reqwest::Method::POST, &format!("{endpoint}/voice/{id}/join?device={device}"), Some(json!({})));
             let mut version = -1;
-            match join.and_then(|v| serde_json::from_value::<RoomState>(v).map_err(|_| "Roynit ID is unavailable right now.".to_owned())) {
+            match join.and_then(|v| serde_json::from_value::<RoomState>(v).map_err(|_| tr("Roynit ID is unavailable right now.").to_owned())) {
                 Ok(state) => {
                     version = state.version;
                     if tx.send(Ok(state)).is_err() {
@@ -394,7 +395,7 @@ impl Groups {
     pub fn request_song(&mut self, track: &RoomTrack) {
         let Some(channel) = self.room.as_ref().map(|r| r.channel.clone()) else { return };
         self.call(Tag::Voice(channel.clone()), reqwest::Method::POST, format!("/voice/{channel}/requests?device={}", self.device), Some(json!({"track":track})));
-        self.notice = Some((format!("Asked the host to play {}.", track.title), false));
+        self.notice = Some((trf("Asked the host to play {}.", &[&track.title]), false));
     }
 
     pub fn answer(&mut self, request: i64, accept: bool) {
@@ -408,8 +409,8 @@ fn request(client: &Client, token: &str, method: reqwest::Method, address: &str,
     if let Some(body) = body {
         request = request.json(&body);
     }
-    let response = request.send().map_err(|_| "Could not reach Roynit ID.".to_owned())?;
+    let response = request.send().map_err(|_| tr("Could not reach Roynit ID.").to_owned())?;
     let status = response.status();
-    let data: Value = response.json().map_err(|_| "Roynit ID is unavailable right now.".to_owned())?;
-    if status.is_success() { Ok(data) } else { Err(data["error"].as_str().unwrap_or("That did not work.").to_owned()) }
+    let data: Value = response.json().map_err(|_| tr("Roynit ID is unavailable right now.").to_owned())?;
+    if status.is_success() { Ok(data) } else { Err(data["error"].as_str().unwrap_or(tr("That did not work.")).to_owned()) }
 }

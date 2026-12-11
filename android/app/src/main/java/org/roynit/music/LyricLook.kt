@@ -68,7 +68,7 @@ object LyricLook {
 
     /** The looks this app draws itself, as in the PC app's lyric_fx.rs. An effect's `anim` is the motion that draws it. */
     private val builtIn = listOf(
-        look("lfx_classic", "Classic", "free", 0, plain),
+        look("lfx_classic", tr("Classic"), "free", 0, plain),
         look("lfx_glitch", "Glitch", "epic", 900, listOf(v("white", "White", 0xF4F4F4), v("ice", "Ice", 0xBFEFFF), v("rose", "Rose", 0xFFC6DA))),
         look("lfx_rise", "Rise", "rare", 600, listOf(v("white", "White", 0xF7F7F2), v("gold", "Gold", 0xFFD98A), v("mint", "Mint", 0xA8F0CF))),
         look("lfx_glow", "Neon glow", "rare", 700, listOf(v("violet", "Violet", 0xC9A2FF), v("cyan", "Cyan", 0x7FE8FF), v("pink", "Pink", 0xFF8FCB))),
@@ -95,7 +95,7 @@ object LyricLook {
         val prices = saved(context, "lyric_prices")
         val own = builtIn.filter { it.kind == kind }.onEach { it.price = prices.optInt(it.id, it.price) }
         val more = if (kind == BG) list(context, "scenes").map { o ->
-            look(o.optString("id"), o.optString("name"), o.optString("tier"), o.optInt("price"), listOf(v("default", "Moving picture", 0xE8B070)))
+            look(o.optString("id"), o.optString("name"), o.optString("tier"), o.optInt("price"), listOf(v("default", tr("Moving picture"), 0xE8B070)))
         } else list(context, "lyric_effects").mapNotNull { o ->
             val motion = when (o.optString("motion")) { "glitch" -> "lfx_glitch"; "rise" -> "lfx_rise"; "glow" -> "lfx_glow"; else -> return@mapNotNull null }
             val colors = o.optJSONArray("variants") ?: return@mapNotNull null
@@ -166,7 +166,7 @@ object LyricLook {
         val who = account()
         // Saving before this account's looks arrived would replace all of them with this one change.
         if (who != null && prefs(context).getString(STYLES_OF, null) != who) {
-            android.widget.Toast.makeText(context, "Your lyrics styles are still loading. Try again in a moment.", android.widget.Toast.LENGTH_LONG).show()
+            android.widget.Toast.makeText(context, tr("Your lyrics styles are still loading. Try again in a moment."), android.widget.Toast.LENGTH_LONG).show()
             sync(context) {}
             return false
         }
@@ -293,7 +293,7 @@ object LyricLook {
 
     /** The scene's clip on this phone, downloading it first if needed; [changed] runs on the main thread as it goes. */
     fun clip(context: Context, scene: Scene, changed: () -> Unit): Clip {
-        val who = account() ?: return Clip.Failed("Sign in first")
+        val who = account() ?: return Clip.Failed(tr("Sign in first"))
         val dir = File(context.filesDir, "scenes/$who").apply { mkdirs() }
         val file = File(dir, "${scene.id}-${scene.sha.take(12)}.mp4")
         if (file.length() == scene.bytes && scene.bytes > 0) return Clip.Ready(file)
@@ -309,8 +309,8 @@ object LyricLook {
                 val pct = (got * 100 / scene.bytes.coerceAtLeast(1)).toInt()
                 if (pct >= last + 5) { last = pct; main.post { loading[key] = pct / 100f; changed() } }
             }
-            if (error == null && (part.length() != scene.bytes || sha256(part) != scene.sha)) error = "The download was damaged; trying again soon"
-            if (error == null && !part.renameTo(file)) error = "Could not save the background"
+            if (error == null && (part.length() != scene.bytes || sha256(part) != scene.sha)) error = tr("The download was damaged; trying again soon")
+            if (error == null && !part.renameTo(file)) error = tr("Could not save the background")
             if (error != null) part.delete()
             main.post {
                 loading.remove(key)

@@ -182,7 +182,7 @@ object Library {
     }
 
     fun createPlaylist(name: String): Playlist {
-        val p = Playlist(name.trim().ifEmpty { "New playlist" })
+        val p = Playlist(name.trim().ifEmpty { tr("New playlist") })
         playlists += p
         changed()
         return p

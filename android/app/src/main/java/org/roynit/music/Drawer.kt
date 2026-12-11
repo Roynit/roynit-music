@@ -50,7 +50,7 @@ class DrawerView(private val activity: Activity, private val go: (Int) -> Unit, 
         val signed = Account.signedIn
         val mine = Account.profile.optString("avatar_url")
         if (signed && mine.isNotEmpty() && mine != "null") Images.load(avatar, mine, activity.dp(56))
-        val name = if (signed) Account.name.ifEmpty { "You" } else "Not signed in"
+        val name = if (signed) Account.name.ifEmpty { tr("You") } else tr("Not signed in")
         panel.addView(LinearLayout(activity).apply {
             gravity = Gravity.CENTER_VERTICAL
             background = roundRect(Ui.RAISED, activity.dp(12))
@@ -59,17 +59,28 @@ class DrawerView(private val activity: Activity, private val go: (Int) -> Unit, 
             addView(LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(activity.label(19f, Ui.TEXT, bold = true).apply { text = name })
-                addView(activity.label(14f, Ui.MUTED).apply { text = if (signed) "View profile" else "Sign in" })
+                addView(activity.label(14f, Ui.MUTED).apply { text = if (signed) tr("View profile") else tr("Sign in") })
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = activity.dp(14) })
             setOnClickListener { close(); go(3) }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = activity.dp(8) })
-        panel.addView(row(R.drawable.ic_add, "Add account") { go(3) })
-        panel.addView(row(R.drawable.ic_grid, "Orbs shop and quests") { shop() })
-        panel.addView(row(R.drawable.ic_stats, "Listening stats") { stats() })
-        panel.addView(row(R.drawable.ic_recent, "Recents") { recents() })
-        panel.addView(row(R.drawable.ic_palette, "Custom") { CustomScreen.show(activity) })
-        panel.addView(row(R.drawable.ic_megaphone, "What's new") { updates() })
-        panel.addView(row(R.drawable.ic_settings, "Settings and privacy") { go(3) })
+        panel.addView(row(R.drawable.ic_add, tr("Add account")) { go(3) })
+        panel.addView(row(R.drawable.ic_grid, tr("Orbs shop and quests")) { shop() })
+        panel.addView(row(R.drawable.ic_stats, tr("Listening stats")) { stats() })
+        panel.addView(row(R.drawable.ic_recent, tr("Recents")) { recents() })
+        panel.addView(row(R.drawable.ic_palette, tr("Custom")) { CustomScreen.show(activity) })
+        panel.addView(row(R.drawable.ic_globe, tr("Language")) { languages() })
+        panel.addView(row(R.drawable.ic_megaphone, tr("What's new")) { updates() })
+        panel.addView(row(R.drawable.ic_settings, tr("Settings and privacy")) { go(3) })
+    }
+
+    private fun languages() {
+        val chosen = Skins.language(activity)
+        Sheet.show(activity, tr("Language"), "", null, (listOf("" to tr("Follow the phone")) + I18n.LANGUAGES).map { (code, name) ->
+            Sheet.Option(name, color = if (code == chosen) Ui.GREEN else Ui.TEXT) { Skins.chooseLanguage(activity, code); activity.recreate() }
+        } + if (I18n.code in setOf("en", "vi")) emptyList() else listOf(Sheet.Option(tr("Report a wrong translation"), R.drawable.ic_edit) {
+            val page = "https://github.com/Roynit/roynit-music/issues/new?title=Wrong%20translation%20-%20" + I18n.code
+            runCatching { activity.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(page))) }
+        }))
     }
 
     fun open() {
@@ -93,25 +104,25 @@ class DrawerView(private val activity: Activity, private val go: (Int) -> Unit, 
         val artist = events.groupingBy { it.song.artist.substringBefore(",").trim() }.eachCount().filterKeys { it.isNotEmpty() }.maxByOrNull { it.value }
         val song = events.groupingBy { it.song.id }.eachCount().maxByOrNull { it.value }?.let { top -> events.first { it.song.id == top.key }.song to top.value }
         val rows = ArrayList<Sheet.Option>()
-        rows += Sheet.Option("${events.size} plays, about ${seconds / 3600}h ${seconds / 60 % 60}m listened") {}
-        rows += Sheet.Option("${Library.favorites.size} liked songs, ${Library.playlists.size} playlists") {}
-        if (artist != null) rows += Sheet.Option("Top artist: ${artist.key} (${artist.value} plays)") {}
-        if (song != null) rows += Sheet.Option("Top song: ${song.first.title} (${song.second} plays)") {}
-        if (events.isEmpty()) rows += Sheet.Option("Play a few songs and your stats appear here.") {}
-        Sheet.show(activity, "Listening stats", "From what you have played", null, rows)
+        rows += Sheet.Option(tr("{} plays, about {}h {}m listened", events.size, seconds / 3600, seconds / 60 % 60)) {}
+        rows += Sheet.Option(tr("{} liked songs, {} playlists", Library.favorites.size, Library.playlists.size)) {}
+        if (artist != null) rows += Sheet.Option(tr("Top artist: {} ({} plays)", artist.key, artist.value)) {}
+        if (song != null) rows += Sheet.Option(tr("Top song: {} ({} plays)", song.first.title, song.second)) {}
+        if (events.isEmpty()) rows += Sheet.Option(tr("Play a few songs and your stats appear here.")) {}
+        Sheet.show(activity, tr("Listening stats"), tr("From what you have played"), null, rows)
     }
 
     private fun updates() {
-        activity.say("Checking for updates...")
+        activity.say(tr("Checking for updates..."))
         Thread {
             val current = activity.packageManager.getPackageInfo(activity.packageName, 0).versionName.orEmpty()
             val release = Updater.check(current)
             activity.runOnUiThread {
                 if (release == null) {
-                    activity.say("You have the latest version ($current).")
+                    activity.say(tr("You have the latest version ({}).", current))
                 } else {
-                    Sheet.show(activity, "Update ${release.version} is out", "You have $current", null, listOf(Sheet.Option("Download and install", R.drawable.ic_download) {
-                        activity.say("Downloading...")
+                    Sheet.show(activity, tr("Update {} is out", release.version), tr("You have {}", current), null, listOf(Sheet.Option(tr("Download and install"), R.drawable.ic_download) {
+                        activity.say(tr("Downloading..."))
                         Thread {
                             val problem = Updater.install(activity, release)
                             if (problem != null) activity.runOnUiThread { activity.say(problem) }

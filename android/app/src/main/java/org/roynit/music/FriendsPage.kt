@@ -133,7 +133,7 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
                 setOnClickListener { host.openArtist(name) }
             }, LinearLayout.LayoutParams(c.dp(88), ViewGroup.LayoutParams.WRAP_CONTENT))
         }
-        card(c.label(14f, Ui.MUTED, bold = true).apply { text = "Top artists lately"; setPadding(0, 0, 0, c.dp(10)) },
+        card(c.label(14f, Ui.MUTED, bold = true).apply { text = tr("Top artists lately"); setPadding(0, 0, 0, c.dp(10)) },
             android.widget.HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(row) })
     }
 
@@ -232,17 +232,17 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
     }
 
     private fun signInForm() {
-        body.addView(title("Friends"))
-        body.addView(note("Sign in with your Roy account to see your friends and what they are listening to. It is the same account as on the PC app, and your library follows you."))
-        val login = input(if (creating) "Username" else "Email or username")
+        body.addView(title(tr("Friends")))
+        body.addView(note(tr("Sign in with your Roy account to see your friends and what they are listening to. It is the same account as on the PC app, and your library follows you.")))
+        val login = input(if (creating) tr("Username") else tr("Email or username"))
         val email = input("Email").takeIf { creating }
-        val password = input("Password", password = true)
+        val password = input(tr("Password"), password = true)
         val error = c.label(13f, 0xFFFF6B6B.toInt(), lines = 4)
         body.addView(login, wide())
         email?.let { body.addView(it, wide()) }
         body.addView(password, wide())
         body.addView(error, wide())
-        body.addView(button(if (creating) "Create account" else "Sign in", true) {
+        body.addView(button(if (creating) tr("Create account") else tr("Sign in"), true) {
             if (busy) return@button
             busy = true
             error.text = ""
@@ -255,13 +255,13 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
                 }
             }.start()
         }, wide())
-        if (!creating) body.addView(button("Continue with Google") { google(error) }, wide())
-        body.addView(button(if (creating) "I already have an account" else "Create an account") {
+        if (!creating) body.addView(button(tr("Continue with Google")) { google(error) }, wide())
+        body.addView(button(if (creating) tr("I already have an account") else tr("Create an account")) {
             creating = !creating
             render()
         }, wide())
         if (!creating) body.addView(c.label(13f, Ui.MUTED).apply {
-            text = "Forgot your password?"
+            text = tr("Forgot your password?")
             setPadding(0, c.dp(16), 0, 0)
             setOnClickListener { forgot(login.text.toString().trim()) }
         })
@@ -278,14 +278,14 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
     private fun google(error: TextView) {
         if (busy) return
         busy = true
-        error.text = "Opening Google..."
+        error.text = tr("Opening Google...")
         Thread {
             val start = Account.googleStart()
             if (start == null) {
-                ui.post { busy = false; error.text = "Google sign-in is not available right now." }
+                ui.post { busy = false; error.text = tr("Google sign-in is not available right now.") }
                 return@Thread
             }
-            ui.post { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(start.first)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); error.text = "Finish signing in with Google in your browser, then come back here." }
+            ui.post { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(start.first)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); error.text = tr("Finish signing in with Google in your browser, then come back here.") }
             val until = System.currentTimeMillis() + 10 * 60_000
             while (System.currentTimeMillis() < until) {
                 Thread.sleep(2_000)
@@ -296,13 +296,13 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
                 }
                 return@Thread
             }
-            ui.post { busy = false; error.text = "Google sign-in expired. Try again." }
+            ui.post { busy = false; error.text = tr("Google sign-in expired. Try again.") }
         }.start()
     }
 
     private fun forgot(login: String) {
-        val field = input("Your email or username", text = login)
-        dialog("Reset password", field, "Send code") {
+        val field = input(tr("Your email or username"), text = login)
+        dialog(tr("Reset password"), field, tr("Send code")) {
             val email = field.text.toString().trim()
             Thread {
                 val reply = Account.call("POST", "/password/forgot", JSONObject().put("login", email))
@@ -312,18 +312,18 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
     }
 
     private fun resetPassword(email: String) {
-        val code = input("6-digit code").apply { inputType = InputType.TYPE_CLASS_NUMBER }
-        val password = input("New password", password = true)
+        val code = input(tr("6-digit code")).apply { inputType = InputType.TYPE_CLASS_NUMBER }
+        val password = input(tr("New password"), password = true)
         val column = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
-            addView(note("We emailed a code to $email. Check Spam or Junk if you do not see it."))
+            addView(note(tr("We emailed a code to {}. Check Spam or Junk if you do not see it.", email)))
             addView(code, wide())
             addView(password, wide())
         }
-        dialog("Enter the code", column, "Change password") {
+        dialog(tr("Enter the code"), column, tr("Change password")) {
             Thread {
                 val reply = Account.call("POST", "/password/reset", JSONObject().put("login", email).put("code", code.text.toString().trim()).put("password", password.text.toString()))
-                ui.post { if (!failed(reply)) c.say("Password changed. Sign in with it now.") }
+                ui.post { if (!failed(reply)) c.say(tr("Password changed. Sign in with it now.")) }
             }.start()
         }
     }
@@ -372,7 +372,7 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
     }
 
     private fun drawFriends() {
-        body.addView(title("Friends"))
+        body.addView(title(tr("Friends")))
         val me = Account.profile
         val card = LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -382,13 +382,13 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
             addView(LinearLayout(c).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(c.label(15f, Ui.TEXT, bold = true).apply { text = Account.name })
-                addView(c.label(13f, Ui.MUTED).apply { text = (if (Account.invisible) "Invisible" else "Online") + "  -  ${Account.orbs} Orbs" })
+                addView(c.label(13f, Ui.MUTED).apply { text = (if (Account.invisible) tr("Invisible") else tr("Online")) + "  -  ${Account.orbs} Orbs" })
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = c.dp(12) })
             setOnClickListener { mode = Mode.Profile; render() }
         }
         body.addView(card, wide(12))
         val actions = LinearLayout(c)
-        actions.addView(button("Add friend", true) { addFriend() })
+        actions.addView(button(tr("Add friend"), true) { addFriend() })
         body.addView(actions, wide(12))
         if (social.has("error")) {
             body.addView(note(social.getString("error")))
@@ -397,36 +397,36 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
         drawGroups()
         val incoming = social.optJSONArray("incoming")
         if (incoming != null && incoming.length() > 0) {
-            section("Requests")
+            section(tr("Requests"))
             for (i in 0 until incoming.length()) request(incoming.getJSONObject(i))
         }
         // Friends asking to Blend with your music: nothing is shared until you allow it.
         val blends = social.optJSONArray("blend_requests")
         if (blends != null && blends.length() > 0) {
-            section("Want to Blend with your music")
+            section(tr("Want to Blend with your music"))
             for (i in 0 until blends.length()) blendRequest(blends.getJSONObject(i))
         }
         val friends = social.optJSONArray("friends")
-        section("Your friends")
+        section(tr("Your friends"))
         if (friends == null || friends.length() == 0) {
-            body.addView(note("No friends yet. Add one by username."))
+            body.addView(note(tr("No friends yet. Add one by username.")))
         } else {
             (0 until friends.length()).map { friends.getJSONObject(it) }.sortedByDescending { it.optBoolean("online") }.forEach(::friend)
         }
         if (suggestions.isNotEmpty()) {
-            section("People you may know")
+            section(tr("People you may know"))
             suggestions.forEach(::suggestion)
         }
         val outgoing = social.optJSONArray("outgoing")
         if (outgoing != null && outgoing.length() > 0) {
-            section("Waiting for an answer")
-            for (i in 0 until outgoing.length()) outgoing.getJSONObject(i).let { p -> row(p, "Request sent").apply { foreground = pressable(); setOnClickListener { openPerson(p) } } }
+            section(tr("Waiting for an answer"))
+            for (i in 0 until outgoing.length()) outgoing.getJSONObject(i).let { p -> row(p, tr("Request sent")).apply { foreground = pressable(); setOnClickListener { openPerson(p) } } }
         }
     }
 
     /** Groups, like Discord servers: each opens its channels; the voice channel you are in is shown on top. */
     private fun drawGroups() {
-        section("Groups")
+        section(tr("Groups"))
         Rooms.channel?.let {
             body.addView(LinearLayout(c).apply {
                 gravity = Gravity.CENTER_VERTICAL
@@ -435,10 +435,10 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
                 addView(c.icon(R.drawable.ic_volume, Ui.GREEN, 32, 4))
                 addView(LinearLayout(c).apply {
                     orientation = LinearLayout.VERTICAL
-                    addView(c.label(14f, Ui.GREEN, bold = true).apply { text = "Voice connected" })
+                    addView(c.label(14f, Ui.GREEN, bold = true).apply { text = tr("Voice connected") })
                     addView(c.label(13f, Ui.MUTED).apply { text = Rooms.channelName + " / " + Rooms.groupName })
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = c.dp(10) })
-                addView(button("Leave") { Rooms.leave(); render() })
+                addView(button(tr("Leave")) { Rooms.leave(); render() })
                 foreground = pressable()
                 setOnClickListener { Rooms.show?.invoke(null) }
             }, wide(4))
@@ -459,16 +459,16 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
                 addView(LinearLayout(c).apply {
                     orientation = LinearLayout.VERTICAL
                     addView(c.label(15f, Ui.TEXT, bold = true).apply { text = g.optString("name") })
-                    addView(c.label(13f, if (listening > 0) Ui.GREEN else Ui.MUTED).apply { text = "$members member" + (if (members == 1) "" else "s") + if (listening > 0) "  -  $listening listening" else "" })
+                    addView(c.label(13f, if (listening > 0) Ui.GREEN else Ui.MUTED).apply { text = "$members member" + (if (members == 1) "" else "s") + if (listening > 0) tr("  -  {} listening", listening) else "" })
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = c.dp(12) })
                 setOnClickListener { Rooms.show?.invoke(g.optString("id")) }
             }, wide(0))
         }
-        if (Rooms.loaded && groups.isEmpty()) body.addView(note("Make a group with your friends: chat in its channels, and listen together in its voice channels."))
+        if (Rooms.loaded && groups.isEmpty()) body.addView(note(tr("Make a group with your friends: chat in its channels, and listen together in its voice channels.")))
         body.addView(LinearLayout(c).apply {
-            addView(button("New group") {
-                val field = input("Group name").apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES }
-                dialog("New group", field, "Create") {
+            addView(button(tr("New group")) {
+                val field = input(tr("Group name")).apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES }
+                dialog(tr("New group"), field, tr("Create")) {
                     val name = field.text.toString().trim()
                     if (name.isNotEmpty()) Rooms.change("POST", "/groups", JSONObject().put("name", name)) { reply -> render(); Rooms.show?.invoke(reply.optString("created")) }
                 }
@@ -505,9 +505,9 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
     private fun friend(person: JSONObject) {
         val listening = person.optJSONObject("listening")
         val line = when {
-            listening != null -> (if (listening.optBoolean("playing")) "Listening to " else "Paused: ") + listening.optString("title") + " - " + listening.optString("artist")
-            person.optBoolean("online") -> "Online"
-            else -> "Offline"
+            listening != null -> (if (listening.optBoolean("playing")) tr("Listening to ") else tr("Paused: ")) + listening.optString("title") + " - " + listening.optString("artist")
+            person.optBoolean("online") -> tr("Online")
+            else -> tr("Offline")
         }
         val unread = social.optJSONObject("unread")?.optInt(person.optString("id")) ?: 0
         row(person, line, badge = unread).apply {
@@ -590,18 +590,18 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
         fun put(view: View) = actions.addView(view, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (actions.childCount > 0) marginStart = c.dp(10) })
         when (relation) {
             "friend" -> {
-                put(wideButton("Message", true) { host.openChat(person) })
+                put(wideButton(tr("Message"), true) { host.openChat(person) })
                 put(wideButton("Blend", false) { Blend.make(c as Activity, host, id, name) })
             }
             "incoming" -> {
-                put(wideButton("Accept", true) { answer(person, "accept"); mode = Mode.Friends; render() })
-                put(wideButton("Decline", false) { answer(person, "decline"); mode = Mode.Friends; render() })
+                put(wideButton(tr("Accept"), true) { answer(person, "accept"); mode = Mode.Friends; render() })
+                put(wideButton(tr("Decline"), false) { answer(person, "decline"); mode = Mode.Friends; render() })
             }
-            "outgoing" -> put(wideButton("Request sent", false) {})
-            "none" -> put(wideButton("Add friend", true) {
+            "outgoing" -> put(wideButton(tr("Request sent"), false) {})
+            "none" -> put(wideButton(tr("Add friend"), true) {
                 Thread {
                     val reply = Account.call("POST", "/friends/request", JSONObject().put("username", person.optString("username")))
-                    ui.post { if (!failed(reply)) c.say(if (reply.optBoolean("accepted")) "You are now friends" else "Request sent to $name"); loadFriends(); openPerson(person) }
+                    ui.post { if (!failed(reply)) c.say(if (reply.optBoolean("accepted")) tr("You are now friends") else tr("Request sent to {}", name)); loadFriends(); openPerson(person) }
                 }.start()
             })
         }
@@ -624,12 +624,12 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
                 background = pressable()
                 addView(faces)
                 addView(c.label(15f, Ui.TEXT, bold = true).apply {
-                    text = if (people.size == 1) "1 mutual friend" else "${people.size} mutual friends"
+                    text = if (people.size == 1) tr("1 mutual friend") else tr("{} mutual friends", people.size)
                     setPadding(c.dp(12), 0, 0, 0)
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 addView(c.label(18f, Ui.MUTED).apply { text = "›" })
                 setOnClickListener {
-                    Sheet.show(c as Activity, "Mutual friends", "You and $name", null, people.map { p ->
+                    Sheet.show(c as Activity, tr("Mutual friends"), tr("You and {}", name), null, people.map { p ->
                         Sheet.Option(p.optString("display_name") + "  @" + p.optString("username")) { openPerson(p) }
                     })
                 }
@@ -641,14 +641,14 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
             setOnClickListener { playHeard(listening) }
         }
 
-        fun date(seconds: Long) = java.text.SimpleDateFormat("d MMMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(seconds * 1000))
+        fun date(seconds: Long) = java.text.SimpleDateFormat("d MMMM yyyy", I18n.locale).format(java.util.Date(seconds * 1000))
         val bio = person.optString("bio").ifEmpty { info?.optString("bio").orEmpty() }
         val facts = ArrayList<View>()
-        facts += c.label(14f, Ui.MUTED, bold = true).apply { text = "About me" }
-        facts += c.label(15f, Ui.TEXT, lines = 10).apply { text = bio.ifEmpty { "Nothing here yet." }; ellipsize = null; setPadding(0, c.dp(6), 0, c.dp(12)) }
+        facts += c.label(14f, Ui.MUTED, bold = true).apply { text = tr("About me") }
+        facts += c.label(15f, Ui.TEXT, lines = 10).apply { text = bio.ifEmpty { tr("Nothing here yet.") }; ellipsize = null; setPadding(0, c.dp(6), 0, c.dp(12)) }
         val dates = listOfNotNull(
-            info?.optLong("joined")?.takeIf { it > 0 }?.let { "Member since" to date(it) },
-            if (info != null && !info.isNull("friends_since")) info.optLong("friends_since").takeIf { it > 0 }?.let { "Friends since" to date(it) } else null,
+            info?.optLong("joined")?.takeIf { it > 0 }?.let { tr("Member since") to date(it) },
+            if (info != null && !info.isNull("friends_since")) info.optLong("friends_since").takeIf { it > 0 }?.let { tr("Friends since") to date(it) } else null,
         )
         if (dates.isNotEmpty()) facts += LinearLayout(c).apply {
             dates.forEachIndexed { i, (label, value) ->
@@ -685,7 +685,7 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
         val status = LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(View(c).apply { background = roundRect(if (playing) Ui.GREEN else Ui.MUTED, c.dp(4)) }, LinearLayout.LayoutParams(c.dp(7), c.dp(7)).apply { marginEnd = c.dp(6) })
-            addView(c.label(12f, if (playing) Ui.GREEN else Ui.MUTED, bold = true).apply { text = if (playing) "Listening on Roy Music" else "Paused" })
+            addView(c.label(12f, if (playing) Ui.GREEN else Ui.MUTED, bold = true).apply { text = if (playing) tr("Listening on Roy Music") else tr("Paused") })
         }
         val texts = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
@@ -742,7 +742,7 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
     /** Asks first, then plays the best match for what a friend is listening to; falls back to Search if nothing is found. */
     private fun playHeard(listening: JSONObject) {
         val query = "${listening.optString("title")} ${listening.optString("artist")}"
-        (c as Activity).ask("Play this song?", query, ok = "Play") {
+        (c as Activity).ask(tr("Play this song?"), query, ok = tr("Play")) {
             Thread {
                 val found = runCatching { songsOf(JSONObject(Core.searchSource(query, "ytmusic"))) }.getOrDefault(emptyList())
                 ui.post { if (found.isEmpty()) host.search(query) else host.play(found, 0) }
@@ -752,22 +752,22 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
 
     private fun friendMenu(person: JSONObject, listening: JSONObject?) {
         val options = ArrayList<Pair<String, () -> Unit>>()
-        options += "Message" to { host.openChat(person) }
-        options += "Blend our music" to { Blend.make(c as Activity, host, person.optString("id"), person.optString("display_name")) }
-        if (listening != null) options += "Play what they are playing" to { playHeard(listening) }
-        options += "Remove friend" to {
-            (c as Activity).ask("Remove ${person.optString("display_name")}?", "Your chat with them is deleted too.", ok = "Remove", danger = true) {
+        options += tr("Message") to { host.openChat(person) }
+        options += tr("Blend our music") to { Blend.make(c as Activity, host, person.optString("id"), person.optString("display_name")) }
+        if (listening != null) options += tr("Play what they are playing") to { playHeard(listening) }
+        options += tr("Remove friend") to {
+            (c as Activity).ask(tr("Remove {}?", person.optString("display_name")), tr("Your chat with them is deleted too."), ok = tr("Remove"), danger = true) {
                 Thread { Account.call("DELETE", "/friends/${person.optString("id")}"); loadFriends() }.start()
             }
         }
         Sheet.show(c as Activity, person.optString("display_name"), "@" + person.optString("username"), Account.avatarUrl(person.optString("id"), person.optInt("avatar_version")),
-            options.map { (label, run) -> Sheet.Option(label, color = if (label == "Remove friend") 0xFFFF6B6B.toInt() else Ui.TEXT, run = run) })
+            options.map { (label, run) -> Sheet.Option(label, color = if (label == tr("Remove friend")) 0xFFFF6B6B.toInt() else Ui.TEXT, run = run) })
     }
 
     private fun request(person: JSONObject) {
         val buttons = LinearLayout(c).apply {
-            addView(button("Accept", true) { answer(person, "accept") })
-            addView(button("Decline") { answer(person, "decline") }, side(8))
+            addView(button(tr("Accept"), true) { answer(person, "accept") })
+            addView(button(tr("Decline")) { answer(person, "decline") }, side(8))
         }
         row(person, "@" + person.optString("username"), buttons).apply { foreground = pressable(); setOnClickListener { openPerson(person) } }
     }
@@ -776,13 +776,13 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
         val reply = { accept: Boolean ->
             Thread {
                 Account.call("POST", "/blend/${person.optString("id")}/answer", JSONObject().put("accept", accept))
-                ui.post { c.say(if (accept) "They can Blend with your music now" else "Blend request removed") }
+                ui.post { c.say(if (accept) tr("They can Blend with your music now") else tr("Blend request removed")) }
                 loadFriends()
             }.start()
         }
         val buttons = LinearLayout(c).apply {
-            addView(button("Allow", true) { reply(true) })
-            addView(button("Not now") { reply(false) }, side(8))
+            addView(button(tr("Allow"), true) { reply(true) })
+            addView(button(tr("Not now")) { reply(false) }, side(8))
         }
         row(person, "@" + person.optString("username"), buttons).apply { foreground = pressable(); setOnClickListener { openPerson(person) } }
     }
@@ -790,12 +790,12 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
     /** Someone your friends know: one tap sends the request. */
     private fun suggestion(person: JSONObject) {
         val mutual = person.optInt("mutual")
-        val line = "@" + person.optString("username") + "  •  " + (if (mutual == 1) "1 mutual friend" else "$mutual mutual friends")
-        val add = button("Add", true) {
+        val line = "@" + person.optString("username") + "  •  " + (if (mutual == 1) tr("1 mutual friend") else tr("{} mutual friends", mutual))
+        val add = button(tr("Add"), true) {
             Thread {
                 val reply = Account.call("POST", "/friends/request", JSONObject().put("username", person.optString("username")))
                 ui.post {
-                    if (!failed(reply)) c.say(if (reply.optBoolean("accepted")) "You are now friends" else "Request sent to ${person.optString("display_name")}")
+                    if (!failed(reply)) c.say(if (reply.optBoolean("accepted")) tr("You are now friends") else tr("Request sent to {}", person.optString("display_name")))
                     loadFriends()
                 }
             }.start()
@@ -811,13 +811,13 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
     }
 
     private fun addFriend() {
-        val field = input("Their username")
-        dialog("Add friend", field, "Send request") {
+        val field = input(tr("Their username"))
+        dialog(tr("Add friend"), field, tr("Send request")) {
             val name = field.text.toString().trim()
             Thread {
                 val reply = Account.call("POST", "/friends/request", JSONObject().put("username", name))
                 ui.post {
-                    if (!failed(reply)) c.say(if (reply.optBoolean("accepted")) "You are now friends" else "Request sent")
+                    if (!failed(reply)) c.say(if (reply.optBoolean("accepted")) tr("You are now friends") else tr("Request sent"))
                     loadFriends()
                 }
             }.start()
@@ -867,8 +867,8 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
                 setOnClickListener { run() }
             }
             addView(LinearLayout(c).apply {
-                addView(pill("Change cover") { pick(12) })
-                if (link(me, "banner_url") != null) addView(pill("Remove") { removeImage("/me/banner") }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = c.dp(6) })
+                addView(pill(tr("Change cover")) { pick(12) })
+                if (link(me, "banner_url") != null) addView(pill(tr("Remove")) { removeImage("/me/banner") }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = c.dp(6) })
             }, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply { setMargins(0, c.dp(inset), c.dp(inset), 0) })
         }
         body.addView(top, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -893,9 +893,9 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
         body.addView(ring, LinearLayout.LayoutParams(c.dp(96), c.dp(96)).apply { topMargin = -c.dp(46); marginStart = c.dp(if (Shop.worn(me.optJSONObject("equipped"), "decoration") != null) 40 else 14) })
 
         body.addView(c.label(25f, Ui.TEXT, bold = true).apply { text = Account.name; setPadding(c.dp(18), c.dp(if (Shop.worn(me.optJSONObject("equipped"), "decoration") != null) 30 else 8), c.dp(18), 0) })
-        body.addView(c.label(14f, Ui.MUTED).apply { text = "@${Account.username}  ·  tap your picture to change it"; setPadding(c.dp(18), c.dp(2), c.dp(18), 0) })
+        body.addView(c.label(14f, Ui.MUTED).apply { text = tr("@{}  ·  tap your picture to change it", Account.username); setPadding(c.dp(18), c.dp(2), c.dp(18), 0) })
         body.addView(c.label(15f, Ui.CHROME, bold = true).apply {
-            text = "Edit profile"
+            text = tr("Edit profile")
             gravity = Gravity.CENTER
             background = roundRect(Ui.TEXT, c.dp(24))
             setPadding(0, c.dp(13), 0, c.dp(13))
@@ -904,18 +904,18 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
 
         if (!me.optBoolean("email_verified")) {
             card(
-                c.label(14f, 0xFFFFB84D.toInt(), bold = true).apply { text = "Verify your email" },
-                c.label(13f, Ui.MUTED, lines = 3).apply { text = "${me.optString("email")} is not verified yet."; ellipsize = null; setPadding(0, c.dp(4), 0, c.dp(4)) },
-                action("Enter the code") { verifyEmail() },
-                action("Send a new code") { Thread { val r = Account.call("POST", "/email/resend"); ui.post { if (!failed(r)) c.say("Code sent. Check Spam or Junk too.") } }.start() },
-                action("Change email") { changeEmail() },
+                c.label(14f, 0xFFFFB84D.toInt(), bold = true).apply { text = tr("Verify your email") },
+                c.label(13f, Ui.MUTED, lines = 3).apply { text = tr("{} is not verified yet.", me.optString("email")); ellipsize = null; setPadding(0, c.dp(4), 0, c.dp(4)) },
+                action(tr("Enter the code")) { verifyEmail() },
+                action(tr("Send a new code")) { Thread { val r = Account.call("POST", "/email/resend"); ui.post { if (!failed(r)) c.say(tr("Code sent. Check Spam or Junk too.")) } }.start() },
+                action(tr("Change email")) { changeEmail() },
             )
         }
 
         // Orbs, like the balance card on Discord's profile.
         card(LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
-            addView(c.label(15f, Ui.TEXT, bold = true).apply { text = "Orbs balance" }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(c.label(15f, Ui.TEXT, bold = true).apply { text = tr("Orbs balance") }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(LinearLayout(c).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 background = roundRect(Ui.RAISED, c.dp(18))
@@ -924,36 +924,36 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
                 addView(OrbView(c), LinearLayout.LayoutParams(c.dp(18), c.dp(18)))
                 addView(c.label(16f, Ui.TEXT, bold = true).apply { text = String.format(java.util.Locale.US, "%,d", Account.orbs); setPadding(c.dp(8), 0, 0, 0) })
             })
-        }, c.label(12f, Ui.MUTED, lines = 2).apply { text = "Earn Orbs with daily listening quests and spend them on looks for your profile."; ellipsize = null; setPadding(0, c.dp(8), 0, c.dp(4)) },
-            action("Open the shop and quests") { openShop() })
+        }, c.label(12f, Ui.MUTED, lines = 2).apply { text = tr("Earn Orbs with daily listening quests and spend them on looks for your profile."); ellipsize = null; setPadding(0, c.dp(8), 0, c.dp(4)) },
+            action(tr("Open the shop and quests")) { openShop() })
 
         topArtists().takeIf { it.isNotEmpty() }?.let(::artistCard)
 
         val bio = me.optString("bio")
         card(
-            c.label(14f, Ui.MUTED, bold = true).apply { text = "About me" },
-            c.label(15f, Ui.TEXT, lines = 10).apply { text = bio.ifEmpty { "Nothing here yet. Tap Edit profile to add a bio." }; ellipsize = null; setPadding(0, c.dp(6), 0, c.dp(12)) },
-            c.label(14f, Ui.MUTED, bold = true).apply { text = "Member since" },
+            c.label(14f, Ui.MUTED, bold = true).apply { text = tr("About me") },
+            c.label(15f, Ui.TEXT, lines = 10).apply { text = bio.ifEmpty { tr("Nothing here yet. Tap Edit profile to add a bio.") }; ellipsize = null; setPadding(0, c.dp(6), 0, c.dp(12)) },
+            c.label(14f, Ui.MUTED, bold = true).apply { text = tr("Member since") },
             c.label(15f, Ui.TEXT).apply {
-                text = java.text.SimpleDateFormat("d MMMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(me.optLong("created_at") * 1000))
+                text = java.text.SimpleDateFormat("d MMMM yyyy", I18n.locale).format(java.util.Date(me.optLong("created_at") * 1000))
                 setPadding(0, c.dp(6), 0, 0)
             },
         )
 
         val online = c.label(14f, if (Account.invisible) Ui.TEXT else Ui.CHROME, bold = true).apply {
-            text = "Online"; gravity = Gravity.CENTER
+            text = tr("Online"); gravity = Gravity.CENTER
             background = roundRect(if (Account.invisible) Ui.RAISED else Ui.TEXT, c.dp(20))
             setPadding(0, c.dp(10), 0, c.dp(10))
             setOnClickListener { setStatus(false) }
         }
         val hidden = c.label(14f, if (Account.invisible) Ui.CHROME else Ui.TEXT, bold = true).apply {
-            text = "Invisible"; gravity = Gravity.CENTER
+            text = tr("Invisible"); gravity = Gravity.CENTER
             background = roundRect(if (Account.invisible) Ui.TEXT else Ui.RAISED, c.dp(20))
             setPadding(0, c.dp(10), 0, c.dp(10))
             setOnClickListener { setStatus(true) }
         }
         card(
-            c.label(14f, Ui.MUTED, bold = true).apply { text = "Status" },
+            c.label(14f, Ui.MUTED, bold = true).apply { text = tr("Status") },
             LinearLayout(c).apply {
                 addView(online, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = c.dp(6) })
                 addView(hidden, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = c.dp(6) })
@@ -980,13 +980,13 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
             LinearLayout(c).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(0, c.dp(6), 0, c.dp(6))
-                addView(c.label(15f, Ui.TEXT).apply { text = "Let every friend Blend with my music" }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(c.label(15f, Ui.TEXT).apply { text = tr("Let every friend Blend with my music") }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 addView(share)
             },
             LinearLayout(c).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(0, c.dp(6), 0, c.dp(6))
-                addView(c.label(15f, Ui.TEXT).apply { text = "Floating chat bubbles" }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(c.label(15f, Ui.TEXT).apply { text = tr("Floating chat bubbles") }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 addView(bubbles)
             },
             LinearLayout(c).apply {
@@ -994,15 +994,15 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
                 setPadding(0, c.dp(6), 0, c.dp(6))
                 addView(LinearLayout(c).apply {
                     orientation = LinearLayout.VERTICAL
-                    addView(c.label(15f, Ui.TEXT).apply { text = "Instant message notifications" })
-                    addView(c.label(12f, Ui.MUTED).apply { text = "Keeps a quiet notification in the status bar" })
+                    addView(c.label(15f, Ui.TEXT).apply { text = tr("Instant message notifications") })
+                    addView(c.label(12f, Ui.MUTED).apply { text = tr("Keeps a quiet notification in the status bar") })
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 addView(live)
             },
-            action(if (me.optBoolean("has_password")) "Change password" else "Set a password") { changePassword(me.optBoolean("has_password")) },
-            c.label(12f, Ui.MUTED).apply { text = "Your library follows your account on every device. " + Sync.status; setPadding(0, c.dp(4), 0, 0) },
+            action(if (me.optBoolean("has_password")) tr("Change password") else tr("Set a password")) { changePassword(me.optBoolean("has_password")) },
+            c.label(12f, Ui.MUTED).apply { text = tr("Your library follows your account on every device. ") + Sync.status; setPadding(0, c.dp(4), 0, 0) },
         )
-        card(action("Sign out", 0xFFFF6B6B.toInt()) {
+        card(action(tr("Sign out"), 0xFFFF6B6B.toInt()) {
             Thread { Account.logout(); ui.post { mode = Mode.Friends; render() } }.start()
         })
         body.addView(View(c), LinearLayout.LayoutParams(1, c.dp(24)))
@@ -1020,18 +1020,18 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
 
     private fun editProfile() {
         val me = Account.profile
-        val name = input("Display name", text = me.optString("display_name"))
-        val user = input("Username", text = me.optString("username"))
-        val bio = input("Bio", text = me.optString("bio"))
+        val name = input(tr("Display name"), text = me.optString("display_name"))
+        val user = input(tr("Username"), text = me.optString("username"))
+        val bio = input(tr("Bio"), text = me.optString("bio"))
         var birthday = me.optString("birthday")
-        val pick = button(if (birthday.isEmpty()) "Add your birthday" else "Birthday: $birthday") {}
+        val pick = button(if (birthday.isEmpty()) tr("Add your birthday") else tr("Birthday: {}", birthday)) {}
         pick.setOnClickListener {
             val now = java.util.Calendar.getInstance()
             val old = birthday.split('-').mapNotNull { it.toIntOrNull() }
             val (y, m, d) = if (old.size == 3) old else listOf(now.get(java.util.Calendar.YEAR) - 20, now.get(java.util.Calendar.MONTH) + 1, now.get(java.util.Calendar.DAY_OF_MONTH))
             android.app.DatePickerDialog(c, { _, year, month, day ->
                 birthday = "%04d-%02d-%02d".format(year, month + 1, day)
-                pick.text = "Birthday: $birthday"
+                pick.text = tr("Birthday: {}", birthday)
             }, y, m - 1, d).apply { datePicker.maxDate = System.currentTimeMillis() }.show()
         }
         val column = LinearLayout(c).apply {
@@ -1040,9 +1040,9 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
             addView(user, wide())
             addView(bio, wide())
             addView(pick, wide())
-            addView(note("Only you see it."), wide(6))
+            addView(note(tr("Only you see it.")), wide(6))
         }
-        dialog("Edit profile", column, "Save") {
+        dialog(tr("Edit profile"), column, tr("Save")) {
             val patch = JSONObject().put("display_name", name.text.toString().trim()).put("bio", bio.text.toString().trim())
             if (birthday != me.optString("birthday")) patch.put("birthday", birthday)
             if (user.text.toString().trim().lowercase() != me.optString("username")) patch.put("username", user.text.toString().trim())
@@ -1055,38 +1055,38 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
     }
 
     private fun changePassword(has: Boolean) {
-        val current = input("Current password", password = true)
-        val next = input("New password (6 or more)", password = true)
+        val current = input(tr("Current password"), password = true)
+        val next = input(tr("New password (6 or more)"), password = true)
         val column = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
             if (has) addView(current, wide(0))
             addView(next, wide())
         }
-        dialog(if (has) "Change password" else "Set a password", column, "Save") {
+        dialog(if (has) tr("Change password") else tr("Set a password"), column, tr("Save")) {
             Thread {
                 val reply = Account.call("PUT", "/me/password", JSONObject().put("current", current.text.toString()).put("password", next.text.toString()))
                 val error = Account.accept(reply)
-                ui.post { c.say(error ?: "Password saved"); render() }
+                ui.post { c.say(error ?: tr("Password saved")); render() }
             }.start()
         }
     }
 
     private fun verifyEmail() {
-        val code = input("6-digit code").apply { inputType = InputType.TYPE_CLASS_NUMBER }
-        dialog("Verify your email", code, "Verify") {
+        val code = input(tr("6-digit code")).apply { inputType = InputType.TYPE_CLASS_NUMBER }
+        dialog(tr("Verify your email"), code, tr("Verify")) {
             Thread {
                 val error = Account.accept(Account.call("POST", "/email/verify", JSONObject().put("code", code.text.toString().trim())))
-                ui.post { c.say(error ?: "Email verified"); render() }
+                ui.post { c.say(error ?: tr("Email verified")); render() }
             }.start()
         }
     }
 
     private fun changeEmail() {
-        val field = input("New email")
-        dialog("Change email", field, "Send code") {
+        val field = input(tr("New email"))
+        dialog(tr("Change email"), field, tr("Send code")) {
             Thread {
                 val error = Account.accept(Account.call("PUT", "/me/email", JSONObject().put("email", field.text.toString().trim())))
-                ui.post { c.say(error ?: "We sent a code to the new address"); render() }
+                ui.post { c.say(error ?: tr("We sent a code to the new address")); render() }
             }.start()
         }
     }

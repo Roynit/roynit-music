@@ -108,25 +108,25 @@ class SheetMenu(private val context: android.content.Context, private val anchor
         while (base is android.content.ContextWrapper && base !is Activity) base = base.baseContext
         val activity = base as? Activity ?: return
         Sheet.show(activity, "", "", null, menu.list.map { item ->
-            val danger = item.title.startsWith("Delete") || item.title.startsWith("Remove")
+            val danger = item.title.startsWith(tr("Delete")) || item.title.startsWith(tr("Remove"))
             Sheet.Option(item.title, iconFor(item.title), if (danger) 0xFFFF6B6B.toInt() else Ui.TEXT) { listener?.invoke(item) }
         })
     }
 
     /** A fitting icon for the usual menu entries; others go without. */
     private fun iconFor(title: String): Int? = when {
-        title.startsWith("Delete") || title.startsWith("Remove") -> R.drawable.ic_close
-        title.startsWith("Rename") -> R.drawable.ic_edit
-        title.startsWith("Change picture") -> R.drawable.ic_camera
-        title.startsWith("Share") -> R.drawable.ic_share
-        title.startsWith("Sleep") -> R.drawable.ic_moon
+        title.startsWith(tr("Delete")) || title.startsWith(tr("Remove")) -> R.drawable.ic_close
+        title.startsWith(tr("Rename")) -> R.drawable.ic_edit
+        title.startsWith(tr("Change picture")) -> R.drawable.ic_camera
+        title.startsWith(tr("Share")) -> R.drawable.ic_share
+        title == tr("Sleep timer") -> R.drawable.ic_moon
         title.startsWith("Blend") -> R.drawable.ic_blend
-        title.startsWith("Import") -> R.drawable.ic_download
-        title == "Playlist" -> R.drawable.ic_add
+        title.startsWith(tr("Import")) -> R.drawable.ic_download
+        title == tr("Playlist name") -> R.drawable.ic_add
         title.contains("adio") -> R.drawable.ic_shuffle
-        title.contains("liked") -> R.drawable.ic_heart_outline
-        title == "Charts" -> R.drawable.ic_stats
-        title.contains("home") -> R.drawable.ic_home_outline
+        title == tr("Add to liked songs") || title == tr("Remove from liked songs") -> R.drawable.ic_heart_outline
+        title == tr("Charts") -> R.drawable.ic_stats
+        title == tr("YouTube Music home") -> R.drawable.ic_home_outline
         else -> null
     }
 }

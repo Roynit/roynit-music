@@ -1098,8 +1098,8 @@ impl App {
         let cover = self.current_track().and_then(|t| t.cover).map(|c| big_cover(&c));
         let picture = self.lyric_picture_uri(ui.ctx());
         for (effect, title, hint) in [
-            (true, "Effect", "How the words appear. Works in the side panel too."),
-            (false, "Background", "Behind fullscreen lyrics. Pictures fill the screen without stretching."),
+            (true, tr("Effect"), tr("How the words appear. Works in the side panel too.")),
+            (false, tr("Background"), tr("Behind fullscreen lyrics. Pictures fill the screen without stretching.")),
         ] {
             ui.label(RichText::new(title).size(17.).strong());
             ui.label(RichText::new(hint).small().color(crate::skins::muted()));
@@ -1129,8 +1129,8 @@ impl App {
     /// the size. Saved to the account (once the mouse is let go), so every computer puts them in the same place.
     fn picture_spot_editor(&mut self, ui: &mut egui::Ui, fx: &str, bg: &str, picture: Option<&str>, song: Option<&str>) {
         ui.add_space(4.);
-        ui.label(RichText::new("Lyrics position").size(15.).strong());
-        let hint = if song.is_some() { "Drag the words to where they should sit on your picture, for this song only." } else { "Drag the words to where they should sit on your picture." };
+        ui.label(RichText::new(tr("Lyrics position")).size(15.).strong());
+        let hint = if song.is_some() { tr("Drag the words to where they should sit on your picture, for this song only.") } else { tr("Drag the words to where they should sit on your picture.") };
         ui.label(RichText::new(hint).small().color(crate::skins::muted()));
         ui.add_space(6.);
         let mine = match song {
@@ -1154,7 +1154,7 @@ impl App {
         let response = response.on_hover_cursor(egui::CursorIcon::Grab);
         ui.add_space(6.);
         ui.horizontal(|ui| {
-            for (left, label) in [(true, "Left"), (false, "Centre")] {
+            for (left, label) in [(true, tr("Left")), (false, tr("Centre"))] {
                 if Self::filter_chip(ui, label, spot.left == left).clicked() && spot.left != left {
                     // Keep the block where it is on screen when it changes side.
                     spot.x = if left { spot.x - spot.width / 2. } else { spot.x + spot.width / 2. };
@@ -1162,11 +1162,11 @@ impl App {
                 }
             }
             ui.add_space(8.);
-            ui.label("Width");
+            ui.label(tr("Width"));
             ui.add(egui::Slider::new(&mut spot.width, 0.25..=0.9).show_value(false));
-            ui.label("Size");
+            ui.label(tr("Size"));
             ui.add(egui::Slider::new(&mut spot.size, 0.6..=1.6).show_value(false));
-            if mine.is_some() && ui.link("Reset").clicked() {
+            if mine.is_some() && ui.link(tr("Reset")).clicked() {
                 match song {
                     Some(id) => {
                         if let Some(p) = self.lyric_styles.songs.get_mut(id) {
@@ -1226,13 +1226,13 @@ impl App {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(look.name).strong());
                 let status = if in_use == Some(shown) {
-                    RichText::new("In use").small().color(crate::skins::accent())
+                    RichText::new(tr("In use")).small().color(crate::skins::accent())
                 } else if look.price == 0 {
-                    RichText::new("Free").small().color(crate::skins::muted())
+                    RichText::new(tr("Free")).small().color(crate::skins::muted())
                 } else if owned {
-                    RichText::new("Yours").small().color(crate::skins::muted())
+                    RichText::new(tr("Yours")).small().color(crate::skins::muted())
                 } else {
-                    RichText::new("In the shop").small().color(crate::skins::muted())
+                    RichText::new(tr("In the shop")).small().color(crate::skins::muted())
                 };
                 ui.label(status);
             });
@@ -1252,7 +1252,7 @@ impl App {
                     }
                 });
             }
-            if response.on_hover_text(look.note).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+            if response.on_hover_text(tr_dyn(look.note)).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                 if !owned {
                     self.shop_tab = if effect { "lyric_fx".into() } else { "lyric_bg".into() };
                     self.open_shop();
@@ -1278,9 +1278,9 @@ impl App {
         let mut close = Self::dialog(ctx, top, "lyric-style", true, |ui| {
             ui.set_width(width);
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Lyrics style").size(24.).strong());
+                ui.label(RichText::new(tr("Lyrics style")).size(24.).strong());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.add(egui::Button::new(RichText::new("Done").strong()).corner_radius(14)).clicked() {
+                    if ui.add(egui::Button::new(RichText::new(tr("Done")).strong()).corner_radius(14)).clicked() {
                         self.lyric_style_open = None;
                     }
                 });
@@ -1288,13 +1288,13 @@ impl App {
             if let Some((id, title)) = &song {
                 ui.add_space(4.);
                 ui.horizontal(|ui| {
-                    if Self::filter_chip(ui, &format!("Only “{}”", title.chars().take(28).collect::<String>()), !self.lyric_style_all).clicked() {
+                    if Self::filter_chip(ui, &trf("Only “{}”", &[&(title.chars().take(28).collect::<String>())]), !self.lyric_style_all).clicked() {
                         self.lyric_style_all = false;
                     }
-                    if Self::filter_chip(ui, "Every song", self.lyric_style_all).clicked() {
+                    if Self::filter_chip(ui, tr("Every song"), self.lyric_style_all).clicked() {
                         self.lyric_style_all = true;
                     }
-                    if !self.lyric_style_all && self.lyric_styles.songs.contains_key(id) && ui.link("Use the usual look").clicked() {
+                    if !self.lyric_style_all && self.lyric_styles.songs.contains_key(id) && ui.link(tr("Use the usual look")).clicked() {
                         self.lyric_styles.songs.remove(id);
                         self.save_lyric_styles();
                     }
@@ -1379,7 +1379,7 @@ impl App {
             let place = paint_background(ui, rect, &bg, &Scene { cover: cover.as_deref(), picture: picture.as_deref(), plain, video, own: self.lyric_styles.picture_spot(self.player["track_id"].as_str()) }, t);
             // The first time a bought background is used, its clip comes down; its still shows meanwhile.
             let status = match &fetch {
-                Some(super::video_bg::Fetch::Loading(done)) => Some(format!("Downloading background… {}%", (done * 100.) as u32)),
+                Some(super::video_bg::Fetch::Loading(done)) => Some(trf("Downloading background… {}%", &[&((done * 100.) as u32)])),
                 Some(super::video_bg::Fetch::Failed(why)) => Some(why.clone()),
                 _ => None,
             };
@@ -1440,10 +1440,10 @@ impl App {
             let bar = egui::Rect::from_min_size(rect.right_top() + egui::vec2(-360., 20.), egui::vec2(336., 40.));
             ui.scope_builder(egui::UiBuilder::new().max_rect(bar).layout(egui::Layout::right_to_left(egui::Align::Center)), |ui| {
                 ui.visuals_mut().override_text_color = Some(Color32::WHITE);
-                if Self::icon_button(ui, "×", "Exit fullscreen lyrics (Esc)", false).clicked() {
+                if Self::icon_button(ui, "×", tr("Exit fullscreen lyrics (Esc)"), false).clicked() {
                     self.show_fullscreen_lyrics(ui.ctx(), false);
                 }
-                if Self::filter_chip(ui, "Style", false).on_hover_text("Effect and background for this song or every song").clicked() {
+                if Self::filter_chip(ui, tr("Style"), false).on_hover_text(tr("Effect and background for this song or every song")).clicked() {
                     self.open_lyric_style();
                 }
             });

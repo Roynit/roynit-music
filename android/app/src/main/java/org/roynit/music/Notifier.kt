@@ -43,7 +43,6 @@ object Notifier {
     private var looping = false
     private val main = Handler(Looper.getMainLooper())
 
-    private fun vi() = Locale.getDefault().language == "vi"
 
     private fun channels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -59,8 +58,8 @@ object Notifier {
                 vibrationPattern = longArrayOf(0, 40, 60, 40)
             })
         }
-        make(MESSAGES, "Messages", NotificationManager.IMPORTANCE_HIGH)
-        make(GREETINGS, "Greetings and birthdays", NotificationManager.IMPORTANCE_DEFAULT)
+        make(MESSAGES, tr("Messages"), NotificationManager.IMPORTANCE_HIGH)
+        make(GREETINGS, tr("Greetings and birthdays"), NotificationManager.IMPORTANCE_DEFAULT)
     }
 
     private fun post(context: Context, channel: String, id: Int, title: String, text: String, icon: Int, tab: Int) {
@@ -115,7 +114,7 @@ object Notifier {
         val picture = Account.avatarUrl(id, friend.optInt("avatar_version"))?.let { Images.blocking(it, 192) }
         val icon = if (picture != null) Icon.createWithAdaptiveBitmap(picture) else Icon.createWithResource(context, R.mipmap.ic_launcher)
         val person = Person.Builder().setName(name).setKey(id).setIcon(icon).build()
-        val me = Person.Builder().setName(if (vi()) "Bạn" else "You").build()
+        val me = Person.Builder().setName(tr("You")).build()
         val open = PendingIntent.getActivity(
             context, code,
             Intent(context, MainActivity::class.java).putExtra("tab", 3).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
@@ -126,8 +125,8 @@ object Notifier {
             Intent(context, NoteActions::class.java).setAction(action).putExtra("id", id).putExtra("name", name),
             PendingIntent.FLAG_UPDATE_CURRENT or (if (mutable) (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0) else PendingIntent.FLAG_IMMUTABLE),
         )
-        val reply = Notification.Action.Builder(Icon.createWithResource(context, R.drawable.ic_reply), if (vi()) "Trả lời" else "Reply", receiver("reply", true))
-            .addRemoteInput(RemoteInput.Builder("text").setLabel(if (vi()) "Trả lời $name" else "Reply to $name").build())
+        val reply = Notification.Action.Builder(Icon.createWithResource(context, R.drawable.ic_reply), tr("Reply"), receiver("reply", true))
+            .addRemoteInput(RemoteInput.Builder("text").setLabel(tr("Reply to {}", name)).build())
             .setSemanticAction(Notification.Action.SEMANTIC_ACTION_REPLY).setAllowGeneratedReplies(true).build()
         val like = Notification.Action.Builder(Icon.createWithResource(context, R.drawable.ic_heart), quickIcon(context, id), receiver("like", false)).build()
         val builder = Notification.Builder(context, MESSAGES).setSmallIcon(R.drawable.ic_send).setColor(Ui.GREEN).setContentIntent(open).setAutoCancel(true)
@@ -175,7 +174,7 @@ object Notifier {
             for (sender in senders) {
                 val count = unread.optInt(sender)
                 if (count > prefs.getInt("unread_$sender", 0) && !(foreground && chatOpenWith == sender)) {
-                    val text = latest?.optString(sender).orEmpty().ifBlank { "Sent you a message" }
+                    val text = latest?.optString(sender).orEmpty().ifBlank { tr("Sent you a message") }
                     postMessage(context, friends[sender] ?: JSONObject().put("id", sender), if (count > 1) "$text  (+${count - 1})" else text)
                 }
                 edit.putInt("unread_$sender", count)
@@ -197,23 +196,21 @@ object Notifier {
             post(context, GREETINGS, 7001, birthdayTitle(name), birthdayText(), R.drawable.ic_heart, 0)
         } else if (now.get(Calendar.HOUR_OF_DAY) in 7..10 && prefs.getString("morning", "") != today()) {
             prefs.edit().putString("morning", today()).apply()
-            val lines = if (vi()) listOf("Chúc buổi sáng tốt lành! Hôm nay bật một bài thật hay nhé", "Dậy rồi à? Có bài mới đang chờ bạn đó", "Ngày mới vui vẻ! Nhạc đã sẵn sàng cho bạn")
-            else listOf("Good morning! Start the day with a great song", "Rise and shine, new music is waiting for you", "Have a lovely day, your music is ready")
+            val lines = listOf(tr("Good morning! Start the day with a great song"), tr("Rise and shine, new music is waiting for you"), tr("Have a lovely day, your music is ready"))
             val comma = if (name.isNotEmpty()) ", $name" else ""
-            post(context, GREETINGS, 7002, (if (vi()) "Chào buổi sáng" else "Good morning") + comma + " ☀️", lines[now.get(Calendar.DAY_OF_YEAR) % lines.size], R.drawable.ic_play, 0)
+            post(context, GREETINGS, 7002, tr("Good morning") + comma + " ☀️", lines[now.get(Calendar.DAY_OF_YEAR) % lines.size], R.drawable.ic_play, 0)
         }
     }
 
     fun birthdayTitle(name: String): String {
         val comma = if (name.isNotEmpty()) ", $name" else ""
-        return (if (vi()) "Chúc mừng sinh nhật" else "Happy birthday") + comma + "! 🎂"
+        return tr("Happy birthday") + comma + "! 🎂"
     }
 
     fun birthdayText(): String {
         val born = Account.profile.optString("birthday").take(4).toIntOrNull()
         val age = born?.let { Calendar.getInstance().get(Calendar.YEAR) - it }
-        return if (vi()) "Chúc bạn một ngày thật vui và đầy những bài hát hay" + (if (age != null) " ở tuổi $age" else "") + "!"
-        else "Wishing you a day full of great songs" + (if (age != null) " as you turn $age" else "") + "!"
+        return if (age != null) tr("Wishing you a day full of great songs as you turn {}!", age) else tr("Wishing you a day full of great songs!")
     }
 
     /** True on the signed-in person's birthday (29 February is celebrated on 28 February in other years). */
@@ -233,7 +230,7 @@ object Notifier {
         val year = Calendar.getInstance().get(Calendar.YEAR)
         if (!Account.signedIn || !isBirthday() || prefs.getInt("birthday_app", 0) == year) return
         prefs.edit().putInt("birthday_app", year).apply()
-        Sheet.show(activity, birthdayTitle(Account.name), birthdayText(), null, listOf(Sheet.Option(if (vi()) "Cảm ơn!" else "Thank you!", R.drawable.ic_heart) {}))
+        Sheet.show(activity, birthdayTitle(Account.name), birthdayText(), null, listOf(Sheet.Option(tr("Thank you!"), R.drawable.ic_heart) {}))
     }
 
     /** Checks every 30 seconds while the app's process is alive, and asks Android to wake it now and then when it is not. */
@@ -288,7 +285,7 @@ class NoteActions : BroadcastReceiver() {
                 failed = e.message ?: "error"
             } finally {
                 if (failed.isEmpty()) app.getSystemService(NotificationManager::class.java).cancel(id.hashCode())
-                else Notifier.notice(app, id.hashCode(), name, "Message not sent. Open the app to try again.")
+                else Notifier.notice(app, id.hashCode(), name, tr("Message not sent. Open the app to try again."))
                 pending.finish()
             }
         }.start()

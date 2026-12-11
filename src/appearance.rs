@@ -13,6 +13,8 @@ pub struct Appearance {
     pub skin: String,
     /// Whether skins with a moving background show it.
     pub effects: bool,
+    /// The interface's language ("vi"); empty follows Windows.
+    pub lang: String,
 }
 /// Spotify-style green; the accent every fresh profile starts with.
 pub const DEFAULT_ACCENT: [u8; 3] = [30, 215, 96];
@@ -28,6 +30,7 @@ impl Default for Appearance {
             visualizer: "waveform".into(),
             skin: "original".into(),
             effects: true,
+            lang: String::new(),
         }
     }
 }
@@ -49,6 +52,7 @@ impl Appearance {
             !self.skin.is_empty() && self.skin.len() <= 24 && self.skin.bytes().all(|c| c.is_ascii_lowercase() || c == b'-'),
             "Unknown skin"
         );
+        ensure!(self.lang.len() <= 2 && self.lang.bytes().all(|c| c.is_ascii_lowercase()), "Unknown language");
         Ok(())
     }
     pub fn from_tokens(value: Value) -> Result<Self> {

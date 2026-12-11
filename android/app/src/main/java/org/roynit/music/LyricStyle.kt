@@ -57,10 +57,10 @@ object LyricStyle {
         }
 
         val column = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, c.dp(20)) }
-        column.addView(c.label(20f, Ui.TEXT, bold = true).apply { text = "Lyrics style"; setPadding(c.dp(20), c.dp(4), c.dp(20), c.dp(10)) })
+        column.addView(c.label(20f, Ui.TEXT, bold = true).apply { text = tr("Lyrics style"); setPadding(c.dp(20), c.dp(4), c.dp(20), c.dp(10)) })
         if (song != null) {
             val scopes = LinearLayout(c).apply { setPadding(c.dp(20), 0, c.dp(20), 0) }
-            for ((label, scope) in listOf("This song" to song, "Every song" to null)) {
+            for ((label, scope) in listOf(tr("This song") to song, tr("Every song") to null)) {
                 val chip = pill(label) { one = scope; redraw() }
                 refresh += {
                     val on = one == scope
@@ -70,15 +70,15 @@ object LyricStyle {
                 scopes.addView(chip, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = c.dp(8) })
             }
             column.addView(scopes)
-            val usual = pill("Use the usual look") { done(LyricLook.forget(c, song)) }
+            val usual = pill(tr("Use the usual look")) { done(LyricLook.forget(c, song)) }
             val note = c.label(13f, Ui.MUTED, lines = 2).apply { setPadding(c.dp(20), c.dp(8), c.dp(20), 0) }
             refresh += {
                 val own = LyricLook.hasOwn(c, song)
                 usual.visibility = if (own && one != null) View.VISIBLE else View.GONE
                 note.text = when {
-                    one != null -> "Only for ${song.title}"
-                    own -> "${song.title} keeps its own look"
-                    else -> "For every song without a look of its own"
+                    one != null -> tr("Only for {}", song.title)
+                    own -> tr("{} keeps its own look", song.title)
+                    else -> tr("For every song without a look of its own")
                 }
             }
             column.addView(note)
@@ -91,9 +91,9 @@ object LyricStyle {
             when {
                 item.id == "lbg_picture" && LyricLook.pictureFile(c).length() == 0L -> { use(); pickPicture() }
                 LyricLook.owns(c, key) -> use()
-                !Account.signedIn -> tell("Sign in to your Roy account to buy this look.")
-                Shop.orbs < item.price -> tell("${item.name} costs ${item.price} Orbs. You have ${Shop.orbs}.")
-                else -> c.ask("Buy ${item.name}?", "${variant.label} for ${item.price} Orbs. You have ${Shop.orbs}.", ok = "Buy") {
+                !Account.signedIn -> tell(tr("Sign in to your Roy account to buy this look."))
+                Shop.orbs < item.price -> tell(tr("{} costs {} Orbs. You have {}.", item.name, item.price, Shop.orbs))
+                else -> c.ask(tr("Buy {}?", item.name), tr("{} for {} Orbs. You have {}.", variant.label, item.price, Shop.orbs), ok = tr("Buy")) {
                     Thread {
                         val reply = Account.call("POST", "/shop/buy", JSONObject().put("item", item.id).put("variant", variant.id))
                         c.runOnUiThread {
@@ -105,8 +105,8 @@ object LyricStyle {
         }
 
         for ((kind, title, hint) in listOf(
-            Triple(LyricLook.FX, "Effect", "How the words appear"),
-            Triple(LyricLook.BG, "Background", "Moving pictures turn the phone sideways"),
+            Triple(LyricLook.FX, tr("Effect"), tr("How the words appear")),
+            Triple(LyricLook.BG, tr("Background"), tr("Moving pictures turn the phone sideways")),
         )) {
             column.addView(c.label(16f, Ui.TEXT, bold = true).apply { text = title; setPadding(c.dp(20), c.dp(18), c.dp(20), 0) })
             column.addView(c.label(13f, Ui.MUTED).apply { text = hint; setPadding(c.dp(20), c.dp(2), c.dp(20), c.dp(8)) })
@@ -134,11 +134,11 @@ object LyricStyle {
                     box.foreground = if (on) GradientDrawable().apply { cornerRadius = c.dp(12).toFloat(); setStroke(c.dp(3), Ui.GREEN) } else null
                     state.text = when {
                         !LyricLook.owns(c, key) -> "◆ ${item.price}"
-                        on -> "In use"
-                        item.tier == "free" -> "Free"
-                        else -> "Yours"
+                        on -> tr("In use")
+                        item.tier == "free" -> tr("Free")
+                        else -> tr("Yours")
                     }
-                    state.setTextColor(if (state.text == "In use") Ui.GREEN else Ui.MUTED)
+                    state.setTextColor(if (state.text == tr("In use")) Ui.GREEN else Ui.MUTED)
                     tile.contentDescription = "$name, ${state.text}"
                 }
                 row.addView(tile)
@@ -149,7 +149,7 @@ object LyricStyle {
 
         // "Your picture": another picture, and where the words go on it (an upright phone keeps them in the middle across).
         val picture = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(c.dp(20), c.dp(16), c.dp(20), 0) }
-        picture.addView(pill("Change picture") { pickPicture() }, LinearLayout.LayoutParams(WRAP, WRAP))
+        picture.addView(pill(tr("Change picture")) { pickPicture() }, LinearLayout.LayoutParams(WRAP, WRAP))
         val sliders = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
         fun slider(label: String) = SeekBar(c).apply {
             max = 100
@@ -159,8 +159,8 @@ object LyricStyle {
             sliders.addView(c.label(14f, Ui.TEXT).apply { text = label; setPadding(0, c.dp(12), 0, 0) })
             sliders.addView(this, LinearLayout.LayoutParams(FULL, c.dp(44)))
         }
-        val height = slider("Height of the words")
-        val size = slider("Size of the words")
+        val height = slider(tr("Height of the words"))
+        val size = slider(tr("Size of the words"))
         val moved = object : SeekBar.OnSeekBarChangeListener {
             fun now() = (0.1f + height.progress * 0.008f) to (0.6f + size.progress * 0.01f)
             override fun onProgressChanged(bar: SeekBar, value: Int, byUser: Boolean) { if (byUser) now().let { place(it.first, it.second) } }
@@ -217,10 +217,10 @@ object LyricStyle {
             addView(view, FrameLayout.LayoutParams((c.dp(w) * k).toInt(), (c.dp(h) * k).toInt()))
         }
         return when {
-            item.id == "lfx_classic" -> words("Every word\nyou sing", Color.WHITE)
+            item.id == "lfx_classic" -> words(tr("Every word\nyou sing"), Color.WHITE)
             item.kind == LyricLook.FX -> scaled(LyricStage(c).apply { look(item.anim, variant.color); loop(this) }, 1.4f)
             item.id == "lbg_cover" -> picture { Images.load(it, Playback.song?.cover, c.dp(w)) }
-            item.id == "lbg_picture" -> LyricLook.pictureFile(c).takeIf { it.length() > 0 }?.let { file -> picture { it.setImageBitmap(LyricLook.decode(file, c.dp(h))) } } ?: words("Choose a picture", 0xFFB3B3B3.toInt())
+            item.id == "lbg_picture" -> LyricLook.pictureFile(c).takeIf { it.length() > 0 }?.let { file -> picture { it.setImageBitmap(LyricLook.decode(file, c.dp(h))) } } ?: words(tr("Choose a picture"), 0xFFB3B3B3.toInt())
             item.id.startsWith("lbg_vid_") -> picture { LyricLook.poster(it, item.id) }
             else -> LyricLook.drawn(c, item.id + ":" + variant.id)?.let { scaled(it, 2.6f) } ?: View(c).apply { setBackgroundColor(0xFF3A3A44.toInt()) }
         }

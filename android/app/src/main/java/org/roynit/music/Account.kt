@@ -46,12 +46,12 @@ object Account {
         }
         val stream = if (http.responseCode in 200..299) http.inputStream else http.errorStream
         val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-        val json = runCatching { JSONObject(text) }.getOrNull() ?: JSONObject().put("error", "Unexpected reply from the server")
+        val json = runCatching { JSONObject(text) }.getOrNull() ?: JSONObject().put("error", tr("Unexpected reply from the server"))
         if (http.responseCode == 401 && token != null && path != "/login") signOut()
         if (http.responseCode == 202) json.put("pending", true)
         json
     } catch (e: Exception) {
-        JSONObject().put("error", "Could not reach the server")
+        JSONObject().put("error", tr("Could not reach the server"))
     }
 
     /** Sends one request; returns the JSON reply or `{"error":"..."}`. Call it from a worker thread. */
@@ -67,7 +67,7 @@ object Account {
         http.connectTimeout = 10_000
         http.readTimeout = 30_000
         token?.let { http.setRequestProperty("Authorization", "Bearer $it") }
-        if (token == null) "Sign in first"
+        if (token == null) tr("Sign in first")
         else if (http.responseCode !in 200..299) {
             runCatching { JSONObject(http.errorStream.bufferedReader().readText()).optString("error") }.getOrNull()?.ifEmpty { null } ?: "Download failed (${http.responseCode})"
         } else {
@@ -79,7 +79,7 @@ object Account {
             null
         }
     } catch (e: Exception) {
-        "Could not reach the server"
+        tr("Could not reach the server")
     }
 
     /** Uploads a picture (profile picture or cover). */
@@ -91,7 +91,7 @@ object Account {
     /** Takes an `{"account": ...}` reply into the profile. Returns an error text, or null. */
     fun accept(reply: JSONObject): String? {
         if (reply.has("error")) return reply.getString("error")
-        val account = reply.optJSONObject("account") ?: return "Unexpected reply from the server"
+        val account = reply.optJSONObject("account") ?: return tr("Unexpected reply from the server")
         profile = account
         prefs?.edit()?.putString("profile", account.toString())?.apply()
         return null
@@ -109,7 +109,7 @@ object Account {
 
     private fun finish(reply: JSONObject): String? {
         if (reply.has("error")) return reply.getString("error")
-        token = reply.optString("token").ifEmpty { return "Unexpected reply from the server" }
+        token = reply.optString("token").ifEmpty { return tr("Unexpected reply from the server") }
         prefs?.edit()?.putString("token", token)?.apply()
         return accept(reply)
     }

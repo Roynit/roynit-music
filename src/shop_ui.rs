@@ -1,5 +1,6 @@
 //! The Orbs shop and the daily quests, and the drawing of what people wear: avatar decorations, nameplates,
 //! profile frames and profile effects. The pictures are embedded (assets/shop, drawn by scripts/shop_assets.py).
+use riff_core::i18n::{tr, tr_dyn, trf};
 use super::{App, Weight, shop_assets};
 use eframe::egui::{self, Color32, RichText};
 use serde::Deserialize;
@@ -312,15 +313,15 @@ impl App {
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 0.;
-                    ui.label(RichText::new("Shop").size(28.).bold());
-                    ui.label(RichText::new("Spend the Orbs you earn by listening.").color(crate::skins::muted()));
+                    ui.label(RichText::new(tr("Shop")).size(28.).bold());
+                    ui.label(RichText::new(tr("Spend the Orbs you earn by listening.")).color(crate::skins::muted()));
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| orbs_chip(ui, orbs));
             });
             ui.add_space(12.);
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = egui::vec2(6., 6.);
-                for (key, label) in [("quests", "Quests"), ("decoration", "Avatar"), ("nameplate", "Nameplates"), ("frame", "Frames"), ("effect", "Effects"), ("lyric_fx", "Lyric effects"), ("lyric_bg", "Lyric backgrounds")] {
+                for (key, label) in [("quests", tr("Quests")), ("decoration", tr("Avatar")), ("nameplate", tr("Nameplates")), ("frame", tr("Frames")), ("effect", tr("Effects")), ("lyric_fx", tr("Lyric effects")), ("lyric_bg", tr("Lyric backgrounds"))] {
                     if shop_tab(ui, label, self.shop_tab == key).clicked() {
                         self.shop_tab = key.to_owned();
                     }
@@ -351,19 +352,19 @@ impl App {
 
     fn quests_view(&mut self, ui: &mut egui::Ui) {
         let Some(quests) = self.social.quests.clone() else {
-            ui.label(RichText::new("Loading your quests…").color(crate::skins::muted()));
+            ui.label(RichText::new(tr("Loading your quests…")).color(crate::skins::muted()));
             return;
         };
         let list = quests["quests"].as_array().cloned().unwrap_or_default();
         let (weekly, daily): (Vec<Value>, Vec<Value>) = list.into_iter().partition(|q| q["tier"] == "weekly");
         let (day, week) = (quests["resets_in"].as_i64().unwrap_or(0), quests["week_resets_in"].as_i64().unwrap_or(0));
-        self.quest_section(ui, "Daily quests", &format!("New quests in {}h {}m", day / 3600, day / 60 % 60), &daily);
+        self.quest_section(ui, tr("Daily quests"), &trf("New quests in {}h {}m", &[&(day / 3600), &(day / 60 % 60)]), &daily);
         if !weekly.is_empty() {
             ui.add_space(18.);
-            self.quest_section(ui, "Weekly quests", &format!("New quests in {}d {}h", week / 86400, week / 3600 % 24), &weekly);
+            self.quest_section(ui, tr("Weekly quests"), &trf("New quests in {}d {}h", &[&(week / 86400), &(week / 3600 % 24)]), &weekly);
         }
         ui.add_space(14.);
-        ui.add(egui::Label::new(RichText::new("Daily quests pay once a day and weekly ones once a week. Days start at midnight in Vietnam, weeks on Monday. Orbs are earned only by listening, and they cannot be turned into money.").small().color(crate::skins::muted())).wrap());
+        ui.add(egui::Label::new(RichText::new(tr("Daily quests pay once a day and weekly ones once a week. Days start at midnight in Vietnam, weeks on Monday. Orbs are earned only by listening, and they cannot be turned into money.")).small().color(crate::skins::muted())).wrap());
     }
 
     fn quest_section(&mut self, ui: &mut egui::Ui, title: &str, resets: &str, quests: &[Value]) {
@@ -374,7 +375,7 @@ impl App {
                 ui.label(RichText::new(resets).small().color(crate::skins::muted()));
             });
         });
-        ui.label(RichText::new(format!("{claimed} of {} claimed. Listen with Roy Music to make progress.", quests.len())).small().color(crate::skins::muted()));
+        ui.label(RichText::new(trf("{} of {} claimed. Listen with Roy Music to make progress.", &[&claimed, &quests.len()])).small().color(crate::skins::muted()));
         ui.add_space(8.);
         for quest in quests {
             self.quest_card(ui, quest);
@@ -411,8 +412,8 @@ impl App {
         }
         let (left, side) = (rect.left() + 80., 136.);
         let words = p.with_clip_rect(egui::Rect::from_min_max(egui::pos2(left, rect.top()), egui::pos2(rect.right() - side - 6., rect.bottom())));
-        words.text(egui::pos2(left, rect.top() + 14.), egui::Align2::LEFT_TOP, quest["title"].as_str().unwrap_or(""), egui::FontId::proportional(16.), if claimed { crate::skins::muted() } else { crate::skins::text() });
-        let tag = words.text(egui::pos2(left, rect.top() + 38.), egui::Align2::LEFT_TOP, tier.to_uppercase(), egui::FontId::proportional(11.), colour);
+        words.text(egui::pos2(left, rect.top() + 14.), egui::Align2::LEFT_TOP, tr_dyn(quest["title"].as_str().unwrap_or("")), egui::FontId::proportional(16.), if claimed { crate::skins::muted() } else { crate::skins::text() });
+        let tag = words.text(egui::pos2(left, rect.top() + 38.), egui::Align2::LEFT_TOP, tr_dyn(tier).to_uppercase(), egui::FontId::proportional(11.), colour);
         words.text(egui::pos2(tag.right() + 8., rect.top() + 37.), egui::Align2::LEFT_TOP, format!("{progress} / {target}"), egui::FontId::proportional(12.), crate::skins::muted());
         let bar = egui::Rect::from_min_size(egui::pos2(left, rect.bottom() - 17.), egui::vec2(rect.right() - side - 6. - left, 5.));
         p.rect_filled(bar, 3, crate::skins::overlay(20));
@@ -425,7 +426,7 @@ impl App {
         p.galley(at, amount, crate::skins::text());
         let button = egui::Rect::from_min_size(egui::pos2(rect.right() - 16. - 112., rect.bottom() - 16. - 28.), egui::vec2(112., 28.));
         let id = ui.id().with(("quest", quest["id"].as_str().unwrap_or("")));
-        let (label, kind) = if claimed { ("Claimed", Pill::Off) } else if done { ("Claim", Pill::Primary) } else { ("Keep listening", Pill::Off) };
+        let (label, kind) = if claimed { (tr("Claimed"), Pill::Off) } else if done { (tr("Claim"), Pill::Primary) } else { (tr("Keep listening"), Pill::Off) };
         if pill_at(ui, button, id, label, false, kind).clicked() {
             self.social.shop_act("/quests/claim", json!({"id": quest["id"]}));
         }
@@ -433,7 +434,7 @@ impl App {
 
     fn items_view(&mut self, ui: &mut egui::Ui, width: f32) {
         let Some(shop) = self.social.shop.clone() else {
-            ui.label(RichText::new("Loading the shop…").color(crate::skins::muted()));
+            ui.label(RichText::new(tr("Loading the shop…")).color(crate::skins::muted()));
             return;
         };
         let orbs = shop["orbs"].as_u64().unwrap_or(0);
@@ -499,25 +500,25 @@ impl App {
                         let wide = ui.available_width();
                         if lyric && owned.contains(&key) {
                             if wearing {
-                                pill(ui, wide, "In use for every song", false, Pill::Off);
-                            } else if pill(ui, wide, "Use for every song", false, Pill::Primary).clicked() {
+                                pill(ui, wide, tr("In use for every song"), false, Pill::Off);
+                            } else if pill(ui, wide, tr("Use for every song"), false, Pill::Primary).clicked() {
                                 if effect { self.lyric_styles.fx = key.clone() } else { self.lyric_styles.bg = key.clone() }
                                 self.save_lyric_styles();
                             }
                         } else if wearing {
-                            if pill(ui, wide, "Wearing", false, Pill::Quiet).clicked() {
+                            if pill(ui, wide, tr("Wearing"), false, Pill::Quiet).clicked() {
                                 self.social.shop_act("/me/equip", json!({"kind": item.kind, "item": null}));
                             }
                         } else if owned.contains(&key) {
-                            if pill(ui, wide, "Wear", false, Pill::Primary).clicked() {
+                            if pill(ui, wide, tr("Wear"), false, Pill::Primary).clicked() {
                                 self.social.shop_act("/me/equip", json!({"kind": item.kind, "item": item.id, "variant": variant.id}));
                             }
                         } else if orbs < price {
                             pill(ui, wide, &grouped(price), true, Pill::Off);
                         } else if pill(ui, wide, &grouped(price), true, Pill::Primary).clicked() {
                             let sure = rfd::MessageDialog::new()
-                                .set_title(format!("Buy {}?", item.name))
-                                .set_description(format!("{} for {price} Orbs. You have {orbs}.", variant.label))
+                                .set_title(trf("Buy {}?", &[&item.name]))
+                                .set_description(trf("{} for {} Orbs. You have {}.", &[&variant.label, &price, &orbs]))
                                 .set_buttons(rfd::MessageButtons::YesNo)
                                 .show()
                                 == rfd::MessageDialogResult::Yes;
@@ -548,7 +549,7 @@ impl App {
             "nameplate" => {
                 let plate = stage.shrink2(egui::vec2(8., 10.));
                 if paint_plate(ui, plate, &me) {
-                    ui.painter().text(plate.left_center() + egui::vec2(16., 0.), egui::Align2::LEFT_CENTER, "Your name", egui::FontId::proportional(15.), crate::skins::text());
+                    ui.painter().text(plate.left_center() + egui::vec2(16., 0.), egui::Align2::LEFT_CENTER, tr("Your name"), egui::FontId::proportional(15.), crate::skins::text());
                 }
             }
             "lyric_fx" | "lyric_bg" => {
@@ -563,8 +564,8 @@ impl App {
                 let at = card.left_center() + egui::vec2(36., 0.);
                 ui.painter().circle_filled(at, 20., Color32::from_rgb(0x5C, 0x6E, 0xAA));
                 ui.painter().text(at, egui::Align2::CENTER_CENTER, "R", egui::FontId::proportional(18.), crate::skins::text());
-                ui.painter().text(at + egui::vec2(32., -8.), egui::Align2::LEFT_CENTER, "Your name", egui::FontId::proportional(14.), crate::skins::text());
-                ui.painter().text(at + egui::vec2(32., 10.), egui::Align2::LEFT_CENTER, "Online", egui::FontId::proportional(11.), crate::skins::muted());
+                ui.painter().text(at + egui::vec2(32., -8.), egui::Align2::LEFT_CENTER, tr("Your name"), egui::FontId::proportional(14.), crate::skins::text());
+                ui.painter().text(at + egui::vec2(32., 10.), egui::Align2::LEFT_CENTER, tr("Online"), egui::FontId::proportional(11.), crate::skins::muted());
                 paint_frame_item(ui, card, item, variant, 8.);
             }
             _ => {

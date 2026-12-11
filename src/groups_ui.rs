@@ -112,7 +112,7 @@ impl App {
             self.open_channel = None;
         }
         if let Some((text, error)) = self.groups.notice.take() {
-            self.friends_notice = Some((text, error, Instant::now()));
+            self.friends_notice = Some((tr_dyn(&text), error, Instant::now()));
         }
         if let Some(id) = &self.open_group
             && self.groups.loaded
@@ -255,16 +255,16 @@ impl App {
     /// The "GROUPS" part of the Friends sidebar: your groups, and a button to start one.
     pub(super) fn groups_section(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.label(RichText::new("GROUPS").small().bold().color(crate::skins::muted()));
+            ui.label(RichText::new(tr("GROUPS")).small().bold().color(crate::skins::muted()));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add(egui::Button::new(RichText::new("+").size(16.).color(crate::skins::muted())).frame(false)).on_hover_text("Create a group").clicked() {
+                if ui.add(egui::Button::new(RichText::new("+").size(16.).color(crate::skins::muted())).frame(false)).on_hover_text(tr("Create a group")).clicked() {
                     self.group_form = GroupForm { open: true, name: String::new() };
                 }
             });
         });
         let groups = self.groups.list.clone();
         if groups.is_empty() && self.groups.loaded {
-            ui.label(RichText::new("Make a group to chat and listen together.").small().color(crate::skins::muted()));
+            ui.label(RichText::new(tr("Make a group to chat and listen together.")).small().color(crate::skins::muted()));
         }
         for group in &groups {
             let in_voice = self.groups.room.as_ref().is_some_and(|r| r.group == group.id);
@@ -294,7 +294,7 @@ impl App {
     pub(super) fn group_sidebar(&mut self, ui: &mut egui::Ui, group: &Group) {
         ui.spacing_mut().item_spacing.y = 2.;
         ui.horizontal(|ui| {
-            if Self::icon_button(ui, "←", "Back to friends", false).clicked() {
+            if Self::icon_button(ui, "←", tr("Back to friends"), false).clicked() {
                 self.open_group = None;
                 self.open_channel = None;
             }
@@ -303,13 +303,13 @@ impl App {
         ui.add_space(4.);
         let room = (ui.available_height() - if self.groups.room.is_some() { 130. } else { 70. }).max(80.);
         egui::ScrollArea::vertical().id_salt("group-channels").max_height(room).auto_shrink([false, false]).show(ui, |ui| {
-            for (title, kind) in [("TEXT CHANNELS", "text"), ("VOICE CHANNELS", "voice")] {
+            for (title, kind) in [(tr("TEXT CHANNELS"), "text"), (tr("VOICE CHANNELS"), "voice")] {
                 ui.add_space(8.);
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(title).small().bold().color(crate::skins::muted()));
                     if group.mine {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.add(egui::Button::new(RichText::new("+").color(crate::skins::muted())).frame(false)).on_hover_text("New channel").clicked() {
+                            if ui.add(egui::Button::new(RichText::new("+").color(crate::skins::muted())).frame(false)).on_hover_text(tr("New channel")).clicked() {
                                 self.channel_form = Some((group.id.clone(), kind.to_owned(), String::new()));
                             }
                         });
@@ -329,11 +329,11 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 0.;
-                        ui.label(RichText::new("Voice connected").small().bold().color(GREEN));
+                        ui.label(RichText::new(tr("Voice connected")).small().bold().color(GREEN));
                         ui.add(egui::Label::new(RichText::new(format!("🔊 {channel}")).small().color(crate::skins::muted())).truncate());
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        leave = ui.add(egui::Button::new(RichText::new("Leave").small()).corner_radius(14)).on_hover_text("Leave the voice channel").clicked();
+                        leave = ui.add(egui::Button::new(RichText::new(tr("Leave")).small()).corner_radius(14)).on_hover_text(tr("Leave the voice channel")).clicked();
                     });
                 });
             });
@@ -368,7 +368,7 @@ impl App {
         if group.mine {
             response.context_menu(|ui| {
                 super::menu_style(ui);
-                if ui.button("Delete channel").clicked() {
+                if ui.button(tr("Delete channel")).clicked() {
                     self.groups.delete_channel(&channel.id);
                     ui.close();
                 }
@@ -406,8 +406,8 @@ impl App {
             }
             None => {
                 ui.add_space(30.);
-                ui.label(RichText::new(format!("Welcome to {}", group.name)).size(26.).bold());
-                ui.label(RichText::new("Pick a channel on the left. Double-click a voice channel to join it and listen together.").color(crate::skins::muted()));
+                ui.label(RichText::new(trf("Welcome to {}", &[&group.name])).size(26.).bold());
+                ui.label(RichText::new(tr("Pick a channel on the left. Double-click a voice channel to join it and listen together.")).color(crate::skins::muted()));
             }
         }
     }
@@ -429,7 +429,7 @@ impl App {
         egui::ScrollArea::vertical().id_salt(("channel-chat", &channel.id)).max_height((height - 70.).max(80.)).min_scrolled_height((height - 70.).max(80.)).auto_shrink([false, false]).stick_to_bottom(true).show(ui, |ui| {
             if messages.is_empty() {
                 ui.add_space(20.);
-                ui.label(RichText::new(format!("This is the start of #{}.", channel.name)).color(crate::skins::muted()));
+                ui.label(RichText::new(trf("This is the start of #{}.", &[&channel.name])).color(crate::skins::muted()));
             }
             let mut previous: Option<&Message> = None;
             for message in &messages {
@@ -451,7 +451,7 @@ impl App {
                         }
                         match &message.media {
                             Some(media) if media.expired => {
-                                ui.label(RichText::new(if media.kind == "image" { "Photo expired" } else { "Voice message expired" }).color(crate::skins::muted()));
+                                ui.label(RichText::new(if media.kind == "image" { tr("Photo expired") } else { tr("Voice message expired") }).color(crate::skins::muted()));
                             }
                             Some(media) if media.kind == "image" => {
                                 let response = ui.scope(|ui| media_ui::single(ui, media)).response.interact(egui::Sense::click());
@@ -492,20 +492,20 @@ impl App {
                 recorded = self.recording_bar(ui, accent);
                 return;
             }
-            pick = media_ui::icon_button(ui, 38., "Send photos", media_ui::photo_glyph).clicked();
-            start = media_ui::icon_button(ui, 38., "Record a voice message", media_ui::mic_glyph).clicked();
+            pick = media_ui::icon_button(ui, 38., tr("Send photos"), media_ui::photo_glyph).clicked();
+            start = media_ui::icon_button(ui, 38., tr("Record a voice message"), media_ui::mic_glyph).clicked();
             egui::Frame::new().fill(ui.visuals().extreme_bg_color).corner_radius(22).inner_margin(egui::Margin::symmetric(16, 6)).show(ui, |ui| {
                 ui.set_width(ui.available_width() - 70.);
                 let draft = &mut self.social.chats.entry(key.clone()).or_default().draft;
                 let field = ui.add(egui::TextEdit::singleline(draft).id(egui::Id::new(("channel-input", &key))).frame(false).char_limit(1000)
-                    .hint_text(format!("Message #{}", channel.name)).desired_width(ui.available_width()));
+                    .hint_text(trf("Message #{}", &[&channel.name])).desired_width(ui.available_width()));
                 if field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                     send = true;
                     field.request_focus();
                 }
             });
             let ready = self.social.chats.get(&key).is_some_and(|c| !c.draft.trim().is_empty());
-            if ui.add_enabled(ready, egui::Button::new(RichText::new("Send").bold().color(ui.visuals().selection.stroke.color)).fill(accent).corner_radius(18)).clicked() {
+            if ui.add_enabled(ready, egui::Button::new(RichText::new(tr("Send")).bold().color(ui.visuals().selection.stroke.color)).fill(accent).corner_radius(18)).clicked() {
                 send = true;
             }
         });
@@ -543,10 +543,10 @@ impl App {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let accent = ui.visuals().selection.bg_fill;
                 if joined {
-                    if ui.add(egui::Button::new(RichText::new("Leave").bold()).corner_radius(18).min_size(egui::vec2(90., 34.))).clicked() {
+                    if ui.add(egui::Button::new(RichText::new(tr("Leave")).bold()).corner_radius(18).min_size(egui::vec2(90., 34.))).clicked() {
                         self.room_leave();
                     }
-                } else if ui.add(egui::Button::new(RichText::new("Join and listen").bold().color(ui.visuals().selection.stroke.color)).fill(accent).corner_radius(18).min_size(egui::vec2(140., 34.))).clicked() {
+                } else if ui.add(egui::Button::new(RichText::new(tr("Join and listen")).bold().color(ui.visuals().selection.stroke.color)).fill(accent).corner_radius(18).min_size(egui::vec2(140., 34.))).clicked() {
                     self.room_join(&group.id, &channel.id);
                 }
             });
@@ -564,9 +564,9 @@ impl App {
                         ui.add_space(20.);
                         let inside = channel.voice.clone().unwrap_or_default();
                         if inside.is_empty() {
-                            ui.label(RichText::new("Nobody is listening here yet. Join to start the music: the first one in picks the songs.").color(crate::skins::muted()));
+                            ui.label(RichText::new(tr("Nobody is listening here yet. Join to start the music: the first one in picks the songs.")).color(crate::skins::muted()));
                         } else {
-                            ui.label(RichText::new(format!("{} listening now. Join to hear the same music in step.", inside.len())).color(crate::skins::muted()));
+                            ui.label(RichText::new(trf("{} listening now. Join to hear the same music in step.", &[&inside.len()])).color(crate::skins::muted()));
                         }
                     }
                 });
@@ -574,7 +574,7 @@ impl App {
             if chat_width > 0. {
                 ui.allocate_ui_with_layout(egui::vec2(chat_width, height), egui::Layout::top_down(egui::Align::Min), |ui| {
                     egui::Frame::new().fill(crate::skins::overlay(8)).corner_radius(12).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
-                        ui.label(RichText::new("Chat").bold());
+                        ui.label(RichText::new(tr("Chat")).bold());
                         self.channel_seen.insert(channel.id.clone(), channel.last);
                         self.channel_chat(ui, channel, height - 50.);
                     });
@@ -589,7 +589,7 @@ impl App {
             ui.add_space(20.);
             ui.horizontal(|ui| {
                 ui.spinner();
-                ui.label("Joining…");
+                ui.label(tr("Joining…"));
             });
             return;
         };
@@ -597,17 +597,17 @@ impl App {
         let host = state.host.as_deref() == Some(me.as_str());
         let position = room.position();
         let host_name = state.members.iter().find(|m| Some(&m.person.id) == state.host.as_ref()).map(|m| m.person.display_name.clone())
-            .or_else(|| state.host.is_some().then(|| "The host".to_owned())).unwrap_or_default();
+            .or_else(|| state.host.is_some().then(|| tr("The host").to_owned())).unwrap_or_default();
         ui.add_space(8.);
         // Who hosts, and what happens if the host has stepped out.
         let line = if let Some(left) = state.host_left_at {
-            let next = state.members.iter().find(|m| Some(&m.person.id) != state.host.as_ref()).map(|m| m.person.display_name.clone()).unwrap_or_else(|| "the next person".into());
+            let next = state.members.iter().find(|m| Some(&m.person.id) != state.host.as_ref()).map(|m| m.person.display_name.clone()).unwrap_or_else(|| tr("the next person").into());
             let wait = (left + state.grace - state.now_ms / 1000).max(0);
-            format!("{host_name} left, so the music is paused. If they are not back in {}, {next} becomes the host.", clock(wait as f64))
+            trf("{} left, so the music is paused. If they are not back in {}, {} becomes the host.", &[&host_name, &(clock(wait as f64)), &next])
         } else if host {
-            "You are the host: you pick the music for everyone here.".to_owned()
+            tr("You are the host: you pick the music for everyone here.").to_owned()
         } else {
-            format!("{host_name} is the host and picks the music. You can ask for songs.")
+            trf("{} is the host and picks the music. You can ask for songs.", &[&host_name])
         };
         ui.label(RichText::new(line).color(crate::skins::muted()));
         ui.add_space(10.);
@@ -641,10 +641,10 @@ impl App {
                             if host {
                                 ui.horizontal(|ui| {
                                     let paused = state.paused_at_ms.is_some();
-                                    if ui.button(if paused { "▶  Play" } else { "⏸  Pause" }).clicked() {
+                                    if ui.button(if paused { tr("▶  Play") } else { tr("⏸  Pause") }).clicked() {
                                         self.groups.control(if paused { "resume" } else { "pause" }, &[], json!({}));
                                     }
-                                    if ui.button("⏭  Next").clicked() {
+                                    if ui.button(tr("⏭  Next")).clicked() {
                                         let fill = std::mem::take(&mut self.room_sync_state.fill);
                                         self.groups.control("next", &fill, json!({"current":track.id}));
                                     }
@@ -654,60 +654,60 @@ impl App {
                     });
                 }
                 None => {
-                    ui.label(RichText::new(if host { "Nothing is playing. Pick a song or a playlist below." } else { "Nothing is playing yet." }).color(crate::skins::muted()));
+                    ui.label(RichText::new(if host { tr("Nothing is playing. Pick a song or a playlist below.") } else { tr("Nothing is playing yet.") }).color(crate::skins::muted()));
                 }
             }
         });
         ui.add_space(12.);
         // Requests: the host accepts or turns them down; others see theirs waiting.
         if !state.requests.is_empty() {
-            ui.label(RichText::new(if host { "Song requests" } else { "Your requests, waiting for the host" }).bold());
+            ui.label(RichText::new(if host { tr("Song requests") } else { tr("Your requests, waiting for the host") }).bold());
             for request in &state.requests {
                 // The artist line says who asked.
                 let mut shown = request.track.clone();
-                shown.artist = format!("{}  ·  asked by {}", shown.artist, request.from.display_name);
+                shown.artist = trf("{}  ·  asked by {}", &[&shown.artist, &request.from.display_name]);
                 let id = request.id;
                 self.room_song(ui, &shown, None, |app, ui| {
                     if host {
-                        if ui.add(Self::room_pill("Decline", false)).clicked() {
+                        if ui.add(Self::room_pill(tr("Decline"), false)).clicked() {
                             app.groups.answer(id, false);
                         }
-                        if ui.add(Self::room_pill("Accept", true)).on_hover_text("Add it to the queue").clicked() {
+                        if ui.add(Self::room_pill(tr("Accept"), true)).on_hover_text(tr("Add it to the queue")).clicked() {
                             app.groups.answer(id, true);
                         }
                     } else {
-                        ui.label(RichText::new("Waiting").color(crate::skins::muted()));
+                        ui.label(RichText::new(tr("Waiting")).color(crate::skins::muted()));
                     }
                 });
             }
             ui.add_space(10.);
         }
         // Up next.
-        ui.label(RichText::new(format!("Up next · {}", state.queue.len())).bold());
+        ui.label(RichText::new(trf("Up next · {}", &[&state.queue.len()])).bold());
         if state.queue.is_empty() {
-            ui.label(RichText::new("When the queue runs out, songs in the same style keep playing.").small().color(crate::skins::muted()));
+            ui.label(RichText::new(tr("When the queue runs out, songs in the same style keep playing.")).small().color(crate::skins::muted()));
         }
         for (index, track) in state.queue.iter().enumerate().take(30) {
             self.room_song(ui, track, Some(index + 1), |app, ui| {
-                if host && ui.add(Self::room_pill("Remove", false)).clicked() {
+                if host && ui.add(Self::room_pill(tr("Remove"), false)).clicked() {
                     app.groups.control("remove", &[], json!({"index":index}));
                 }
             });
         }
         if state.queue.len() > 30 {
-            ui.label(RichText::new(format!("and {} more", state.queue.len() - 30)).small().color(crate::skins::muted()));
+            ui.label(RichText::new(trf("and {} more", &[&(state.queue.len() - 30)])).small().color(crate::skins::muted()));
         }
         ui.add_space(12.);
         self.room_add_music(ui, host);
         ui.add_space(12.);
-        ui.label(RichText::new(format!("In the room · {}", state.members.len())).bold());
+        ui.label(RichText::new(trf("In the room · {}", &[&state.members.len()])).bold());
         for member in &state.members {
             ui.horizontal(|ui| {
                 let (slot, _) = ui.allocate_exact_size(egui::vec2(26., 26.), egui::Sense::hover());
                 super::friends_ui::paint_avatar_small(ui, slot, &member.person, self.social.avatar_uri(&member.person));
                 ui.label(&member.person.display_name);
                 if member.host {
-                    ui.label(RichText::new("♛ host").small().color(GREEN));
+                    ui.label(RichText::new(tr("♛ host")).small().color(GREEN));
                 }
             });
         }
@@ -717,8 +717,8 @@ impl App {
     fn room_add_music(&mut self, ui: &mut egui::Ui, host: bool) {
         egui::Frame::new().fill(crate::skins::overlay(8)).corner_radius(16).inner_margin(egui::Margin::same(14)).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(RichText::new(if host { "Add music" } else { "Ask the host for a song" }).size(17.).bold());
-            ui.label(RichText::new(if host { "Play a song now or line it up next. Everyone in the room hears it." } else { "The host gets your request and can add it to the queue." }).small().color(crate::skins::muted()));
+            ui.label(RichText::new(if host { tr("Add music") } else { tr("Ask the host for a song") }).size(17.).bold());
+            ui.label(RichText::new(if host { tr("Play a song now or line it up next. Everyone in the room hears it.") } else { tr("The host gets your request and can add it to the queue.") }).small().color(crate::skins::muted()));
             ui.add_space(10.);
             // A rounded search bar with its button inside.
             let mut go = false;
@@ -726,7 +726,7 @@ impl App {
                 ui.horizontal(|ui| {
                     let field = ui.add(
                         egui::TextEdit::singleline(&mut self.room_query)
-                            .hint_text("Search for a song or an artist")
+                            .hint_text(tr("Search for a song or an artist"))
                             .frame(false)
                             .font(egui::TextStyle::Body)
                             .desired_width((ui.available_width() - 104.).max(120.))
@@ -736,7 +736,7 @@ impl App {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if self.room_searching {
                             ui.spinner();
-                        } else if ui.add(Self::room_pill("Search", true)).clicked() {
+                        } else if ui.add(Self::room_pill(tr("Search"), true)).clicked() {
                             go = true;
                         }
                     });
@@ -754,17 +754,17 @@ impl App {
                     let done = self.room_added.contains(&song.id);
                     self.room_song(ui, song, None, |app, ui| {
                         if done {
-                            ui.label(RichText::new(if host { "Added" } else { "Asked" }).color(GREEN).strong());
+                            ui.label(RichText::new(if host { tr("Added") } else { tr("Asked") }).color(GREEN).strong());
                         } else if host {
-                            if ui.add(Self::room_pill("Queue", false)).on_hover_text("Play after the songs already queued").clicked() {
+                            if ui.add(Self::room_pill(tr("Queue"), false)).on_hover_text(tr("Play after the songs already queued")).clicked() {
                                 app.groups.control("enqueue", std::slice::from_ref(song), json!({}));
                                 app.room_added.insert(song.id.clone());
                             }
-                            if ui.add(Self::room_pill("Play", true)).on_hover_text("Play it now for everyone").clicked() {
+                            if ui.add(Self::room_pill(tr("Play"), true)).on_hover_text(tr("Play it now for everyone")).clicked() {
                                 app.groups.control("play", std::slice::from_ref(song), json!({}));
                                 app.room_added.insert(song.id.clone());
                             }
-                        } else if ui.add(Self::room_pill("Ask to play", true)).clicked() {
+                        } else if ui.add(Self::room_pill(tr("Ask to play"), true)).clicked() {
                             app.groups.request_song(song);
                             app.room_added.insert(song.id.clone());
                         }
@@ -786,7 +786,7 @@ impl App {
                 lists.push((name, songs));
             }
         };
-        add("Liked songs".into(), &self.library.favorites);
+        add(tr("Liked songs").into(), &self.library.favorites);
         for playlist in self.library.ordered_playlists() {
             add(playlist.name.clone(), &playlist.tracks);
         }
@@ -794,7 +794,7 @@ impl App {
             return;
         }
         ui.add_space(14.);
-        ui.label(RichText::new("From your library").strong());
+        ui.label(RichText::new(tr("From your library")).strong());
         ui.add_space(6.);
         egui::ScrollArea::horizontal().id_salt("room-playlists").show(ui, |ui| {
             ui.horizontal_top(|ui| {
@@ -804,22 +804,22 @@ impl App {
                         ui.set_width(140.);
                         let (tile, _) = ui.allocate_exact_size(egui::vec2(140., 140.), egui::Sense::hover());
                         match songs.iter().find_map(|s| s.cover.clone()) {
-                            Some(cover) if name != "Liked songs" => {
+                            Some(cover) if name != tr("Liked songs") => {
                                 egui::Image::new(cover).corner_radius(12).paint_at(ui, tile);
                             }
                             _ => {
                                 ui.painter().rect_filled(tile, 12., crate::skins::accent());
-                                ui.painter().text(tile.center(), egui::Align2::CENTER_CENTER, "Liked", egui::FontId::proportional(20.), crate::skins::shade(0));
+                                ui.painter().text(tile.center(), egui::Align2::CENTER_CENTER, tr("Liked"), egui::FontId::proportional(20.), crate::skins::shade(0));
                             }
                         }
                         ui.add_space(4.);
                         ui.add(egui::Label::new(RichText::new(name).strong()).truncate());
-                        ui.label(RichText::new(format!("{} song{}", songs.len(), if songs.len() == 1 { "" } else { "s" })).small().color(crate::skins::muted()));
+                        ui.label(RichText::new(trf("{} song{}", &[&songs.len(), &(if songs.len() == 1 { "" } else { "s" })])).small().color(crate::skins::muted()));
                         ui.horizontal(|ui| {
-                            if ui.add(Self::room_pill("Play", true)).on_hover_text("Play from the top for everyone").clicked() {
+                            if ui.add(Self::room_pill(tr("Play"), true)).on_hover_text(tr("Play from the top for everyone")).clicked() {
                                 self.groups.control("play", songs, json!({}));
                             }
-                            if ui.add(Self::room_pill("Queue", false)).on_hover_text("Line it up after the queue").clicked() {
+                            if ui.add(Self::room_pill(tr("Queue"), false)).on_hover_text(tr("Line it up after the queue")).clicked() {
                                 self.groups.control("enqueue", songs, json!({}));
                             }
                         });
@@ -881,7 +881,7 @@ impl App {
         ui.add_space(14.);
         ui.horizontal(|ui| {
             ui.add_space(14.);
-            ui.label(RichText::new(format!("Members · {}", group.members.len())).size(17.).bold());
+            ui.label(RichText::new(trf("Members · {}", &[&group.members.len()])).size(17.).bold());
         });
         ui.add_space(6.);
         let me = self.roy_account.user_id().unwrap_or_default();
@@ -889,12 +889,12 @@ impl App {
         for member in &members {
             let friend = self.social.friend(&member.person.id).cloned();
             let online = friend.as_ref().map(|f| f.online).or((member.person.id == me).then_some(true));
-            let line = if member.person.id == group.owner { ("Owner".to_owned(), GREEN) } else { (String::new(), crate::skins::muted()) };
+            let line = if member.person.id == group.owner { (tr("Owner").to_owned(), GREEN) } else { (String::new(), crate::skins::muted()) };
             let (_, response) = self.person_row(ui, &format!("gm-{}", member.person.id), &member.person, online, line, false, 46., 0);
             if group.mine && member.person.id != me {
                 response.context_menu(|ui| {
                     super::menu_style(ui);
-                    if ui.button("Remove from group").clicked() {
+                    if ui.button(tr("Remove from group")).clicked() {
                         self.groups.remove_member(&group.id, &member.person.id);
                         ui.close();
                     }
@@ -907,7 +907,7 @@ impl App {
         if !outside.is_empty() {
             ui.horizontal(|ui| {
                 ui.add_space(14.);
-                ui.label(RichText::new("ADD FRIENDS").small().bold().color(crate::skins::muted()));
+                ui.label(RichText::new(tr("ADD FRIENDS")).small().bold().color(crate::skins::muted()));
             });
             for friend in outside {
                 ui.horizontal(|ui| {
@@ -915,7 +915,7 @@ impl App {
                     ui.add(egui::Label::new(&friend.person.display_name).truncate());
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.add_space(10.);
-                        if ui.small_button("Add").clicked() {
+                        if ui.small_button(tr("Add")).clicked() {
                             self.groups.add_member(&group.id, &friend.person.id);
                         }
                     });
@@ -925,12 +925,12 @@ impl App {
         ui.add_space(14.);
         ui.horizontal(|ui| {
             ui.add_space(14.);
-            let label = if group.mine && group.members.len() <= 1 { "Delete group" } else { "Leave group" };
+            let label = if group.mine && group.members.len() <= 1 { tr("Delete group") } else { tr("Leave group") };
             if ui.add(egui::Button::new(RichText::new(label).color(Color32::from_rgb(255, 170, 178))).frame(false)).clicked() {
                 if self.groups.room.as_ref().is_some_and(|r| r.group == group.id) {
                     self.room_leave();
                 }
-                if label == "Delete group" {
+                if label == tr("Delete group") {
                     self.groups.delete(&group.id);
                 } else {
                     self.groups.remove_member(&group.id, &me);
@@ -946,11 +946,11 @@ impl App {
         if self.group_form.open {
             let mut open = true;
             let mut create = false;
-            egui::Window::new("Create a group").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, egui::vec2(0., 0.)).open(&mut open).show(ctx, |ui| {
-                ui.label("Chat and listen together with friends. You can add people after it is made.");
-                let field = ui.add(egui::TextEdit::singleline(&mut self.group_form.name).hint_text("Group name").desired_width(300.));
+            egui::Window::new(tr("Create a group")).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, egui::vec2(0., 0.)).open(&mut open).show(ctx, |ui| {
+                ui.label(tr("Chat and listen together with friends. You can add people after it is made."));
+                let field = ui.add(egui::TextEdit::singleline(&mut self.group_form.name).hint_text(tr("Group name")).desired_width(300.));
                 field.request_focus();
-                create = (field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) || ui.button("Create").clicked();
+                create = (field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) || ui.button(tr("Create")).clicked();
             });
             if create && !self.group_form.name.trim().is_empty() {
                 let name = self.group_form.name.trim().to_owned();
@@ -963,10 +963,10 @@ impl App {
         if let Some((group, kind, mut name)) = self.channel_form.take() {
             let mut open = true;
             let mut create = false;
-            egui::Window::new(if kind == "voice" { "New voice channel" } else { "New text channel" }).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, egui::vec2(0., 0.)).open(&mut open).show(ctx, |ui| {
-                let field = ui.add(egui::TextEdit::singleline(&mut name).hint_text("Channel name").desired_width(280.));
+            egui::Window::new(if kind == "voice" { tr("New voice channel") } else { tr("New text channel") }).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, egui::vec2(0., 0.)).open(&mut open).show(ctx, |ui| {
+                let field = ui.add(egui::TextEdit::singleline(&mut name).hint_text(tr("Channel name")).desired_width(280.));
                 field.request_focus();
-                create = (field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) || ui.button("Create").clicked();
+                create = (field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) || ui.button(tr("Create")).clicked();
             });
             if create && !name.trim().is_empty() {
                 self.groups.add_channel(&group, &kind, name.trim());

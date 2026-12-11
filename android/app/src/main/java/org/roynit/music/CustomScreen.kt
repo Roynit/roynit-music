@@ -28,14 +28,14 @@ object CustomScreen {
         column.addView(LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(c.icon(R.drawable.ic_arrow_back, Ui.TEXT, 44, 10).apply { setOnClickListener { dialog.dismiss() } })
-            addView(c.label(24f, Ui.TEXT, bold = true).apply { text = "Custom"; setPadding(c.dp(8), 0, 0, 0) })
+            addView(c.label(24f, Ui.TEXT, bold = true).apply { text = tr("Custom"); setPadding(c.dp(8), 0, 0, 0) })
         })
         column.addView(c.label(14f, Ui.MUTED, lines = 3).apply {
-            text = "Change how Roy Music looks. Only the colours change; everything stays where it is."
+            text = tr("Change how Roy Music looks. Only the colours change; everything stays where it is.")
             setPadding(c.dp(4), c.dp(8), c.dp(4), c.dp(12))
         })
         val effects = Switch(c).apply {
-            text = "Moving background"
+            text = tr("Moving background")
             textSize = 16f
             setTextColor(Ui.TEXT)
             isChecked = Skins.effects
@@ -49,7 +49,7 @@ object CustomScreen {
             c.recreate()
         }
         effects.setOnCheckedChangeListener { _, _ -> pick(Skins.current.id) }
-        for ((title, pop) in listOf("Classic" to false, "Pop" to true)) {
+        for ((title, pop) in listOf(tr("Classic") to false, "Pop" to true)) {
             column.addView(c.label(18f, Ui.TEXT, bold = true).apply { text = title; setPadding(c.dp(4), c.dp(14), 0, c.dp(8)) })
             val grid = GridLayout(c).apply { columnCount = 3 }
             val side = (c.resources.displayMetrics.widthPixels - c.dp(32) - c.dp(24)) / 3
@@ -60,13 +60,13 @@ object CustomScreen {
             column.addView(grid)
         }
         column.addView(effects, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = c.dp(16) })
-        column.addView(c.label(18f, Ui.TEXT, bold = true).apply { text = "Lyrics style"; setPadding(c.dp(4), c.dp(18), 0, c.dp(4)) })
+        column.addView(c.label(18f, Ui.TEXT, bold = true).apply { text = tr("Lyrics style"); setPadding(c.dp(4), c.dp(18), 0, c.dp(4)) })
         column.addView(c.label(14f, Ui.MUTED, lines = 3).apply {
-            text = "How the words appear on the lyrics page and what is behind them. The PC app uses the same choice."
+            text = tr("How the words appear on the lyrics page and what is behind them. The PC app uses the same choice.")
             setPadding(c.dp(4), 0, c.dp(4), c.dp(8))
         })
         column.addView(c.label(15f, Ui.TEXT, bold = true).apply {
-            text = "Change lyrics style"
+            text = tr("Change lyrics style")
             gravity = Gravity.CENTER
             setPadding(c.dp(18), c.dp(12), c.dp(18), c.dp(12))
             background = roundRect(Skins.overlay(0x22), c.dp(22))

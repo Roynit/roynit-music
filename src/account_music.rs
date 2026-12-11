@@ -44,6 +44,9 @@ pub struct Snapshot {
 pub struct Prefs {
     pub skin: String,
     pub effects: bool,
+    /// The interface's language, absent from versions that did not have one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lang: Option<String>,
     /// When the skin was picked (seconds); the newest choice wins on every device.
     pub at: i64,
 }
@@ -55,6 +58,7 @@ impl Prefs {
         Some(Self {
             skin: appearance["skin"].as_str().unwrap_or("original").to_owned(),
             effects: appearance["effects"].as_bool().unwrap_or(true),
+            lang: Some(appearance["lang"].as_str().unwrap_or("").to_owned()),
             at,
         })
     }
@@ -199,6 +203,9 @@ impl Snapshot {
             let mut appearance = library.settings.get("appearance").cloned().unwrap_or_else(|| serde_json::json!({}));
             appearance["skin"] = serde_json::json!(prefs.skin);
             appearance["effects"] = serde_json::json!(prefs.effects);
+            if let Some(lang) = prefs.lang {
+                appearance["lang"] = serde_json::json!(lang);
+            }
             library.settings.insert("appearance".into(), appearance);
             library.settings.insert("skin_at".into(), serde_json::json!(prefs.at));
         }

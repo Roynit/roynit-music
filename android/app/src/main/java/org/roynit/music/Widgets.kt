@@ -56,16 +56,16 @@ object Widgets {
     /** One thing a widget can start: liked songs or a playlist, reduced to what is needed to draw it. */
     class Shortcut(val id: String, val name: String, val subtitle: String, val covers: List<String?>, val liked: Boolean)
 
-    private fun count(n: Int) = "$n " + if (n == 1) "song" else "songs"
+    private fun count(n: Int) = tr("{} song{}", n, if (n == 1) "" else "s")
 
     /** Taken on the main thread (the library is only touched there) and then drawn on a worker. */
     fun shortcuts(): List<Shortcut> =
-        listOf(Shortcut("liked", "Liked Songs", "Playlist • " + count(Library.favorites.size), emptyList(), true)) +
+        listOf(Shortcut("liked", tr("Liked Songs"), "Playlist • " + count(Library.favorites.size), emptyList(), true)) +
             Library.playlists.toList().map { Shortcut(it.id, it.name, "Playlist • " + count(it.songs.size), it.coverUrls(), false) }
 
     /** The songs behind a shortcut, with the name to show under "Playing from". Main thread. */
     fun songsOf(id: String): Pair<String, List<Song>>? =
-        if (id == "liked") "Liked Songs" to Library.favorites.toList()
+        if (id == "liked") tr("Liked Songs") to Library.favorites.toList()
         else Library.playlists.firstOrNull { it.id == id }?.let { it.name to it.songs.toList() }
 
     fun featured(context: Context) = prefs(context).getString("featured", "liked") ?: "liked"
@@ -115,7 +115,7 @@ object Widgets {
                 val views = RemoteViews(context.packageName, R.layout.widget_now_playing)
                 views.setImageViewBitmap(R.id.widget_bg, cardBackground(tint, 700, 300))
                 if (picture != null) views.setImageViewBitmap(R.id.widget_cover, rounded(picture, 256, 28f)) else views.setImageViewBitmap(R.id.widget_cover, emptyCover())
-                texts(views, song?.title?.ifEmpty { "Roy Music" } ?: "Roy Music", if (song == null) "Tap to start listening" else song.artist, playing)
+                texts(views, song?.title?.ifEmpty { "Roy Music" } ?: "Roy Music", if (song == null) tr("Tap to start listening") else song.artist, playing)
                 views.setImageViewResource(R.id.widget_like, if (liked) R.drawable.ic_heart else R.drawable.ic_heart_outline)
                 views.setInt(R.id.widget_like, "setColorFilter", if (liked) Ui.GREEN else Color.WHITE)
                 views.setInt(R.id.widget_prev, "setColorFilter", Color.WHITE)
@@ -130,7 +130,7 @@ object Widgets {
             if (square.isNotEmpty()) {
                 val views = RemoteViews(context.packageName, R.layout.widget_cover)
                 views.setImageViewBitmap(R.id.widget_bg, fullCover(picture, tint, 520))
-                texts(views, song?.title?.ifEmpty { "Roy Music" } ?: "Roy Music", if (song == null) "Tap to play" else song.artist, playing)
+                texts(views, song?.title?.ifEmpty { "Roy Music" } ?: "Roy Music", if (song == null) tr("Tap to play") else song.artist, playing)
                 views.setOnClickPendingIntent(R.id.widget_play, action(context, PLAY))
                 views.setOnClickPendingIntent(R.id.widget_root, openApp(context))
                 square.forEach { manager.updateAppWidget(it, views) }
@@ -335,8 +335,8 @@ class WidgetPickActivity : Activity() {
         Widgets.attach(this)
         Library.load(this)
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(24), dp(16), dp(24)); setBackgroundColor(Ui.BG) }
-        column.addView(label(22f, Color.WHITE, bold = true).apply { text = "Choose what this widget plays" })
-        column.addView(label(14f, Ui.MUTED).apply { text = "One tap on the widget starts it."; setPadding(0, dp(4), 0, dp(12)) })
+        column.addView(label(22f, Color.WHITE, bold = true).apply { text = tr("Choose what this widget plays") })
+        column.addView(label(14f, Ui.MUTED).apply { text = tr("One tap on the widget starts it."); setPadding(0, dp(4), 0, dp(12)) })
         val current = Widgets.listOf(this, widgetId)
         for (item in Widgets.shortcuts()) {
             val row = LinearLayout(this).apply {
@@ -348,7 +348,7 @@ class WidgetPickActivity : Activity() {
                     addView(label(16f, Color.WHITE, bold = true).apply { text = item.name })
                     addView(label(13f, Ui.MUTED).apply { text = item.subtitle })
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                if (item.id == current) addView(label(13f, Ui.GREEN, bold = true).apply { text = "Selected" })
+                if (item.id == current) addView(label(13f, Ui.GREEN, bold = true).apply { text = tr("Selected") })
                 setOnClickListener {
                     Widgets.setList(this@WidgetPickActivity, widgetId, item.id)
                     setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))

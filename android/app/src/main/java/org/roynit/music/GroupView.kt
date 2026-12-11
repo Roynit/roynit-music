@@ -36,7 +36,7 @@ class GroupView(private val c: Context, private val openChat: (JSONObject, Strin
 
     // Kept across redraws, so what is being typed survives the room changing.
     private val search = EditText(c).apply {
-        hint = "Search songs to add"
+        hint = tr("Search songs to add")
         setHintTextColor(Ui.MUTED)
         setTextColor(Ui.TEXT)
         setSingleLine()
@@ -215,18 +215,18 @@ class GroupView(private val c: Context, private val openChat: (JSONObject, Strin
         val people = members(g)
         drawHeader(g.optString("name"), "${people.size} member" + if (people.size == 1) "" else "s", c.icon(R.drawable.ic_more, Ui.TEXT, 44, 10).apply { setOnClickListener { groupMenu(g) } })
         val all = channels(g)
-        heading("Text channels")
+        heading(tr("Text channels"))
         all.filter { it.optString("kind") == "text" }.forEach { ch ->
             row(c.label(22f, Ui.MUTED, bold = true).apply { text = "#"; gravity = Gravity.CENTER }, ch.optString("name"), leadSize = 28) { openChat(ch, g.optString("name")) }
         }
-        heading("Voice channels")
+        heading(tr("Voice channels"))
         all.filter { it.optString("kind") == "voice" }.forEach { ch ->
             val here = Rooms.channel == ch.optString("id")
             val voice = ch.optJSONArray("voice")
             val count = voice?.length() ?: 0
             val line = when {
-                here -> "Connected"
-                count == 0 -> "Empty - join to pick the music"
+                here -> tr("Connected")
+                count == 0 -> tr("Empty - join to pick the music")
                 else -> "$count listening"
             }
             row(c.icon(R.drawable.ic_volume, if (here) Ui.GREEN else Ui.MUTED, 28, 2), ch.optString("name"), line, leadSize = 28) { room = ch; results = emptyList(); render(); scroll.scrollTo(0, 0) }
@@ -237,39 +237,39 @@ class GroupView(private val c: Context, private val openChat: (JSONObject, Strin
                 row(avatar(person, 26), nameOf(person) + if (v.optBoolean("host")) "  ♛" else "", leadSize = 26).apply { setPadding(c.dp(46), c.dp(2), c.dp(6), c.dp(2)) }
             }
         }
-        heading("Members - ${people.size}")
-        body.addView(pill("Add friends", primary = true) { addFriends(g) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = c.dp(6) })
+        heading(tr("Members - {}", people.size))
+        body.addView(pill(tr("Add friends"), primary = true) { addFriends(g) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = c.dp(6) })
         people.forEach { p ->
             val isOwner = p.optString("id") == g.optString("owner")
             val me = p.optString("id") == Account.profile.optString("id")
-            val item = row(avatar(p, 40), nameOf(p) + if (me) " (you)" else "", if (isOwner) "Owner" else "@" + p.optString("username"))
+            val item = row(avatar(p, 40), nameOf(p) + if (me) " (you)" else "", if (isOwner) tr("Owner") else "@" + p.optString("username"))
             if (owner && !me) item.setOnLongClickListener {
-                (c as Activity).ask("Remove ${nameOf(p)}?", "They leave the group and its channels.", ok = "Remove", danger = true) {
+                (c as Activity).ask(tr("Remove {}?", nameOf(p)), tr("They leave the group and its channels."), ok = tr("Remove"), danger = true) {
                     Rooms.change("DELETE", "/groups/${g.optString("id")}/members/${p.optString("id")}")
                 }
                 true
             }
         }
-        if (owner && people.size > 1) note("Hold a member to remove them from the group.")
+        if (owner && people.size > 1) note(tr("Hold a member to remove them from the group."))
     }
 
     private fun groupMenu(g: JSONObject) {
         val id = g.optString("id")
         val options = ArrayList<Sheet.Option>()
-        options += Sheet.Option("Add friends", R.drawable.ic_people) { addFriends(g) }
+        options += Sheet.Option(tr("Add friends"), R.drawable.ic_people) { addFriends(g) }
         if (g.optBoolean("mine")) {
-            options += Sheet.Option("New text channel", R.drawable.ic_add) { askText("New text channel", "channel-name", "", "Create") { n -> Rooms.change("POST", "/groups/$id/channels", JSONObject().put("kind", "text").put("name", n)) } }
-            options += Sheet.Option("New voice channel", R.drawable.ic_volume) { askText("New voice channel", "Channel name", "", "Create") { n -> Rooms.change("POST", "/groups/$id/channels", JSONObject().put("kind", "voice").put("name", n)) } }
-            options += Sheet.Option("Rename group", R.drawable.ic_edit) { askText("Rename group", "Group name", g.optString("name"), "Save") { n -> Rooms.change("PATCH", "/groups/$id", JSONObject().put("name", n)) } }
-            options += Sheet.Option("Delete group", R.drawable.ic_trash, 0xFFFF6B6B.toInt()) {
-                (c as Activity).ask("Delete ${g.optString("name")}?", "Its channels and messages are deleted for everyone. This cannot be undone.", ok = "Delete", danger = true) {
+            options += Sheet.Option(tr("New text channel"), R.drawable.ic_add) { askText(tr("New text channel"), "channel-name", "", tr("Create")) { n -> Rooms.change("POST", "/groups/$id/channels", JSONObject().put("kind", "text").put("name", n)) } }
+            options += Sheet.Option(tr("New voice channel"), R.drawable.ic_volume) { askText(tr("New voice channel"), tr("Channel name"), "", tr("Create")) { n -> Rooms.change("POST", "/groups/$id/channels", JSONObject().put("kind", "voice").put("name", n)) } }
+            options += Sheet.Option(tr("Rename group"), R.drawable.ic_edit) { askText(tr("Rename group"), tr("Group name"), g.optString("name"), tr("Save")) { n -> Rooms.change("PATCH", "/groups/$id", JSONObject().put("name", n)) } }
+            options += Sheet.Option(tr("Delete group"), R.drawable.ic_trash, 0xFFFF6B6B.toInt()) {
+                (c as Activity).ask(tr("Delete {}?", g.optString("name")), tr("Its channels and messages are deleted for everyone. This cannot be undone."), ok = tr("Delete"), danger = true) {
                     if (Rooms.inRoom && channels(g).any { it.optString("id") == Rooms.channel }) Rooms.leave()
                     Rooms.change("DELETE", "/groups/$id") { close() }
                 }
             }
         } else {
-            options += Sheet.Option("Leave group", R.drawable.ic_close, 0xFFFF6B6B.toInt()) {
-                (c as Activity).ask("Leave ${g.optString("name")}?", "A member can add you back later.", ok = "Leave", danger = true) {
+            options += Sheet.Option(tr("Leave group"), R.drawable.ic_close, 0xFFFF6B6B.toInt()) {
+                (c as Activity).ask(tr("Leave {}?", g.optString("name")), tr("A member can add you back later."), ok = tr("Leave"), danger = true) {
                     if (Rooms.inRoom && channels(g).any { it.optString("id") == Rooms.channel }) Rooms.leave()
                     Rooms.change("DELETE", "/groups/$id/members/${Account.profile.optString("id")}") { close() }
                 }
@@ -286,9 +286,9 @@ class GroupView(private val c: Context, private val openChat: (JSONObject, Strin
             val friends = reply.optJSONArray("friends")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.orEmpty().filter { it.optString("id") !in inside }
             post {
                 if (reply.has("error")) { c.say(reply.optString("error")); return@post }
-                if (friends.isEmpty()) { c.say("All your friends are already in this group."); return@post }
-                Sheet.show(c as Activity, "Add to ${g.optString("name")}", options = friends.map { f ->
-                    Sheet.Option(nameOf(f), R.drawable.ic_add) { Rooms.change("POST", "/groups/${g.optString("id")}/members", JSONObject().put("id", f.optString("id"))) { c.say("Added ${nameOf(f)}") } }
+                if (friends.isEmpty()) { c.say(tr("All your friends are already in this group.")); return@post }
+                Sheet.show(c as Activity, tr("Add to {}", g.optString("name")), options = friends.map { f ->
+                    Sheet.Option(nameOf(f), R.drawable.ic_add) { Rooms.change("POST", "/groups/${g.optString("id")}/members", JSONObject().put("id", f.optString("id"))) { c.say(tr("Added {}", nameOf(f))) } }
                 })
             }
         }.start()
@@ -299,7 +299,7 @@ class GroupView(private val c: Context, private val openChat: (JSONObject, Strin
     private fun drawRoom(g: JSONObject, ch: JSONObject) {
         val id = ch.optString("id")
         val here = Rooms.channel == id
-        val chat = pill("Chat") { openChat(ch, g.optString("name")) }
+        val chat = pill(tr("Chat")) { openChat(ch, g.optString("name")) }
         drawHeader(ch.optString("name"), g.optString("name"), chat)
         val people = members(g)
         if (!here) {
@@ -315,25 +315,25 @@ class GroupView(private val c: Context, private val openChat: (JSONObject, Strin
                 addView(c.label(14f, Ui.MUTED, lines = 4).apply {
                     gravity = Gravity.CENTER
                     val elsewhere = (0 until count).any { voice!!.getJSONObject(it).optString("id") == Account.profile.optString("id") }
-                    text = if (elsewhere) "You are in this channel on another device. Join here and that device steps out, like on Discord."
-                    else if (count == 0) "Nobody is here yet. Join first and you pick the music for everyone who comes in."
-                    else "$count listening. Join to hear what the host is playing, in step with everyone. What you were playing comes back when you leave."
+                    text = if (elsewhere) tr("You are in this channel on another device. Join here and that device steps out, like on Discord.")
+                    else if (count == 0) tr("Nobody is here yet. Join first and you pick the music for everyone who comes in.")
+                    else tr("{} listening. Join to hear what the host is playing, in step with everyone. What you were playing comes back when you leave.", count)
                     setPadding(0, c.dp(6), 0, c.dp(16))
                 })
-                addView(pill("Join voice", primary = true) { Rooms.join(id, ch.optString("name"), g.optString("name")) })
+                addView(pill(tr("Join voice"), primary = true) { Rooms.join(id, ch.optString("name"), g.optString("name")) })
             }, wide(8))
             if (count > 0) {
-                heading("In the channel")
+                heading(tr("In the channel"))
                 for (i in 0 until count) {
                     val v = voice!!.getJSONObject(i)
                     val person = people.firstOrNull { it.optString("id") == v.optString("id") } ?: continue
-                    row(avatar(person, 36), nameOf(person), if (v.optBoolean("host")) "Host" else "", leadSize = 36)
+                    row(avatar(person, 36), nameOf(person), if (v.optBoolean("host")) tr("Host") else "", leadSize = 36)
                 }
             }
             return
         }
         val r = Rooms.room
-        if (r == null) { note("Joining..."); return }
+        if (r == null) { note(tr("Joining...")); return }
         val host = Rooms.isHost
         val hostPerson = (0 until (r.optJSONArray("members")?.length() ?: 0)).map { r.getJSONArray("members").getJSONObject(it) }.firstOrNull { it.optString("id") == r.optString("host") }
         val track = r.optJSONObject("track")
@@ -345,8 +345,8 @@ class GroupView(private val c: Context, private val openChat: (JSONObject, Strin
             setPadding(c.dp(16), c.dp(16), c.dp(16), c.dp(14))
         }
         if (track == null) {
-            card.addView(c.label(16f, Ui.TEXT, bold = true).apply { text = "Nothing playing" })
-            card.addView(c.label(14f, Ui.MUTED, lines = 3).apply { text = if (host) "You are the host. Search below or pick a playlist; when the queue runs out, songs like the last one carry on." else "Waiting for ${hostPerson?.let(::nameOf) ?: "the host"} to pick something. You can ask for a song below." })
+            card.addView(c.label(16f, Ui.TEXT, bold = true).apply { text = tr("Nothing playing") })
+            card.addView(c.label(14f, Ui.MUTED, lines = 3).apply { text = if (host) tr("You are the host. Search below or pick a playlist; when the queue runs out, songs like the last one carry on.") else tr("Waiting for {} to pick something. You can ask for a song below.", hostPerson?.let(::nameOf) ?: "the host") })
         } else {
             card.addView(LinearLayout(c).apply {
                 gravity = Gravity.CENTER_VERTICAL
@@ -374,7 +374,7 @@ class GroupView(private val c: Context, private val openChat: (JSONObject, Strin
             controls.addView(c.icon(R.drawable.ic_next, Ui.TEXT, 44, 10).apply { setOnClickListener { Rooms.control("next", extra = JSONObject().put("current", track.optString("id"))) } }, LinearLayout.LayoutParams(c.dp(44), c.dp(44)).apply { marginStart = c.dp(8) })
         }
         controls.addView(View(c), LinearLayout.LayoutParams(0, 1, 1f))
-        controls.addView(pill("Leave", danger = true) { Rooms.leave(); render() })
+        controls.addView(pill(tr("Leave"), danger = true) { Rooms.leave(); render() })
         card.addView(controls, wide(12))
         body.addView(card, wide(8))
         updateClock()
@@ -382,33 +382,33 @@ class GroupView(private val c: Context, private val openChat: (JSONObject, Strin
         // Requests: the host answers them; a listener sees their own.
         val requests = r.optJSONArray("requests")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.orEmpty()
         if (requests.isNotEmpty()) {
-            heading(if (host) "Requests" else "Your requests")
+            heading(if (host) tr("Requests") else tr("Your requests"))
             requests.forEach { q ->
                 val t = q.getJSONObject("track")
                 val end = if (host) LinearLayout(c).apply {
-                    addView(pill("Accept", primary = true) { Rooms.answer(q.optLong("id"), true) })
-                    addView(pill("Decline") { Rooms.answer(q.optLong("id"), false) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = c.dp(6) })
-                } else c.label(12f, Ui.MUTED).apply { text = "Waiting" }
-                row(cover(t.str("cover").ifEmpty { null }, 40), t.optString("title"), (if (host) "from ${nameOf(q.getJSONObject("from"))} - " else "") + t.optString("artist"), end)
+                    addView(pill(tr("Accept"), primary = true) { Rooms.answer(q.optLong("id"), true) })
+                    addView(pill(tr("Decline")) { Rooms.answer(q.optLong("id"), false) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = c.dp(6) })
+                } else c.label(12f, Ui.MUTED).apply { text = tr("Waiting") }
+                row(cover(t.str("cover").ifEmpty { null }, 40), t.optString("title"), (if (host) tr("from {}", nameOf(q.getJSONObject("from"))) + " - " else "") + t.optString("artist"), end)
             }
         }
 
         // Up next.
         val queue = r.optJSONArray("queue")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.orEmpty()
-        heading("Up next")
-        if (queue.isEmpty()) note(if (track != null) "Nothing queued: songs like this one play next." else "The queue is empty.")
+        heading(tr("Up next"))
+        if (queue.isEmpty()) note(if (track != null) tr("Nothing queued: songs like this one play next.") else tr("The queue is empty."))
         queue.take(30).forEachIndexed { i, t ->
             row(cover(t.str("cover").ifEmpty { null }, 40), t.optString("title"), t.optString("artist"),
                 if (host) c.icon(R.drawable.ic_close, Ui.MUTED, 36, 8).apply { setOnClickListener { Rooms.control("remove", extra = JSONObject().put("index", i)) } } else null)
         }
-        if (queue.size > 30) note("and ${queue.size - 30} more")
+        if (queue.size > 30) note(tr("and {} more", queue.size - 30))
 
         drawAddMusic(host)
 
         // Who is listening.
         val inRoom = r.optJSONArray("members")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.orEmpty()
-        heading("Listening - ${inRoom.size}")
-        inRoom.forEach { p -> row(avatar(p, 36), nameOf(p) + if (p.optString("id") == Account.profile.optString("id")) " (you)" else "", if (p.optBoolean("host")) "Host ♛" else "", leadSize = 36) }
+        heading(tr("Listening - {}", inRoom.size))
+        inRoom.forEach { p -> row(avatar(p, 36), nameOf(p) + if (p.optString("id") == Account.profile.optString("id")) " (you)" else "", if (p.optBoolean("host")) tr("Host ♛") else "", leadSize = 36) }
     }
 
     /** A round icon button: filled with the accent for the main action, quiet otherwise. */
@@ -428,9 +428,9 @@ class GroupView(private val c: Context, private val openChat: (JSONObject, Strin
             background = roundRect(Ui.SURFACE, c.dp(18))
             setPadding(c.dp(14), c.dp(16), c.dp(14), c.dp(14))
         }
-        card.addView(c.label(17f, Ui.TEXT, bold = true).apply { text = if (host) "Add music" else "Ask the host for a song" })
+        card.addView(c.label(17f, Ui.TEXT, bold = true).apply { text = if (host) tr("Add music") else tr("Ask the host for a song") })
         card.addView(c.label(13f, Ui.MUTED, lines = 2).apply {
-            text = if (host) "Play a song now, or line it up next. Everyone in the room hears it." else "The host gets your request and can add it to the queue."
+            text = if (host) tr("Play a song now, or line it up next. Everyone in the room hears it.") else tr("The host gets your request and can add it to the queue.")
             setPadding(0, c.dp(2), 0, c.dp(12))
         })
         // The search bar: an icon, the field, and a button inside one rounded bar.
@@ -448,27 +448,27 @@ class GroupView(private val c: Context, private val openChat: (JSONObject, Strin
         results.forEach { s ->
             val done = s.id in added
             val end: View = when {
-                done -> c.label(13f, Ui.GREEN, bold = true).apply { text = if (host) "Added" else "Asked" }
+                done -> c.label(13f, Ui.GREEN, bold = true).apply { text = if (host) tr("Added") else tr("Asked") }
                 host -> LinearLayout(c).apply {
                     gravity = Gravity.CENTER_VERTICAL
                     addView(roundButton(R.drawable.ic_add, false) { Rooms.control("enqueue", listOf(s)); added += s.id; render() }, small())
                     addView(roundButton(R.drawable.ic_play, true) { Rooms.control("play", listOf(s)); added += s.id; render() }, small())
                 }
-                else -> pill("Ask", primary = true) { Rooms.request(s); added += s.id; render() }
+                else -> pill(tr("Ask"), primary = true) { Rooms.request(s); added += s.id; render() }
             }
             card.addView(songRow(s.cover, s.title, s.artist, end), wide(4))
         }
         if (results.isNotEmpty()) card.addView(c.label(12f, Ui.MUTED, lines = 2).apply {
-            text = if (host) "+ lines a song up next.  ▶ plays it now." else "Your request waits for the host."
+            text = if (host) tr("+ lines a song up next.  ▶ plays it now.") else tr("Your request waits for the host.")
             setPadding(c.dp(6), c.dp(6), 0, 0)
         })
         if (host) {
             val lists = buildList {
-                if (Library.favorites.isNotEmpty()) add(Triple("Liked songs", Library.favorites.toList(), true))
+                if (Library.favorites.isNotEmpty()) add(Triple(tr("Liked songs"), Library.favorites.toList(), true))
                 Library.playlists.filter { it.songs.isNotEmpty() }.forEach { add(Triple(it.name, it.songs.toList(), false)) }
             }
             if (lists.isNotEmpty()) {
-                card.addView(c.label(15f, Ui.TEXT, bold = true).apply { text = "From your library"; setPadding(0, c.dp(18), 0, c.dp(8)) })
+                card.addView(c.label(15f, Ui.TEXT, bold = true).apply { text = tr("From your library"); setPadding(0, c.dp(18), 0, c.dp(8)) })
                 val strip = LinearLayout(c)
                 lists.forEach { (name, songs, liked) -> strip.addView(playlistCard(name, songs, liked), LinearLayout.LayoutParams(c.dp(128), ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = c.dp(12) }) }
                 card.addView(android.widget.HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(strip) })
@@ -503,8 +503,8 @@ class GroupView(private val c: Context, private val openChat: (JSONObject, Strin
         addView(LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, c.dp(8), 0, 0)
-            addView(roundButton(R.drawable.ic_play, true) { Rooms.control("play", songs); c.say("Playing $name") }, LinearLayout.LayoutParams(c.dp(38), c.dp(38)))
-            addView(roundButton(R.drawable.ic_add, false) { Rooms.control("enqueue", songs); c.say("Added $name to the queue") }, small())
+            addView(roundButton(R.drawable.ic_play, true) { Rooms.control("play", songs); c.say(tr("Playing {}", name)) }, LinearLayout.LayoutParams(c.dp(38), c.dp(38)))
+            addView(roundButton(R.drawable.ic_add, false) { Rooms.control("enqueue", songs); c.say(tr("Added {} to the queue", name)) }, small())
         })
     }
 
@@ -516,7 +516,7 @@ class GroupView(private val c: Context, private val openChat: (JSONObject, Strin
         render()
         Thread {
             val found = runCatching { songsOf(JSONObject(Core.searchKind(q, "songs"))) }.getOrDefault(emptyList()).filter { Rooms.trackOf(it) != null }.take(8)
-            post { searching = false; results = found; if (found.isEmpty()) c.say("No songs found"); render() }
+            post { searching = false; results = found; if (found.isEmpty()) c.say(tr("No songs found")); render() }
         }.start()
     }
 
@@ -528,16 +528,16 @@ class GroupView(private val c: Context, private val openChat: (JSONObject, Strin
         val length = ((track?.optDouble("duration", 0.0) ?: 0.0) * 1000).toLong().takeIf { it > 0 } ?: Playback.controller?.duration?.takeIf { it > 0 } ?: 0L
         val at = Rooms.position().let { if (length > 0) it.coerceAtMost(length) else it }
         fun time(ms: Long) = "%d:%02d".format(ms / 60_000, ms / 1000 % 60)
-        progress?.text = time(at) + (if (length > 0) " / " + time(length) else "") + if (!r.isNull("paused_at_ms")) "  -  Paused" else ""
+        progress?.text = time(at) + (if (length > 0) " / " + time(length) else "") + if (!r.isNull("paused_at_ms")) tr("  -  Paused") else ""
         bar?.let { b -> (b.parent as? View)?.width?.takeIf { it > 0 }?.let { w -> b.layoutParams = b.layoutParams.apply { width = if (length > 0) (w * at / length).toInt() else 0 }; b.requestLayout() } }
         val hostName = (0 until (r.optJSONArray("members")?.length() ?: 0)).map { r.getJSONArray("members").getJSONObject(it) }.firstOrNull { it.optString("id") == r.optString("host") }
         held?.text = when {
             !r.isNull("host_left_at") -> {
                 val left = (r.optLong("grace") - (System.currentTimeMillis() / 1000 - r.optLong("host_left_at"))).coerceAtLeast(0)
-                "The host left, so the music is paused. If they are not back in %d:%02d, the next person in line becomes the host.".format(left / 60, left % 60)
+                tr("The host left, so the music is paused. If they are not back in %d:%02d, the next person in line becomes the host.").format(left / 60, left % 60)
             }
-            Rooms.isHost -> if (track == null) "" else "You are the host: you pick the music."
-            hostName != null -> "Host: ${nameOf(hostName)}"
+            Rooms.isHost -> if (track == null) "" else tr("You are the host: you pick the music.")
+            hostName != null -> tr("Host: {}", nameOf(hostName))
             else -> ""
         }
     }

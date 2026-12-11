@@ -93,7 +93,7 @@ pub(super) fn collage(ui: &mut egui::Ui, medias: &[&Media]) {
 pub(super) fn voice_bubble(ui: &mut egui::Ui, media: &Media, id: i64) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(240., 38.), egui::Sense::hover());
     if media.pending {
-        ui.painter().text(rect.left_center(), egui::Align2::LEFT_CENTER, "Sending voice message…", egui::FontId::proportional(14.), crate::skins::muted());
+        ui.painter().text(rect.left_center(), egui::Align2::LEFT_CENTER, tr("Sending voice message…"), egui::FontId::proportional(14.), crate::skins::muted());
         return;
     }
     let playing = voice::state(&media.url);
@@ -187,7 +187,7 @@ impl App {
             return Recorded::Cancel;
         };
         let mut outcome = Recorded::Going;
-        if icon_button(ui, 38., "Throw this recording away", trash_glyph).clicked() {
+        if icon_button(ui, 38., tr("Throw this recording away"), trash_glyph).clicked() {
             outcome = Recorded::Cancel;
         }
         let seconds = recorder.seconds();
@@ -203,7 +203,7 @@ impl App {
                 } else {
                     pause_glyph(ui.painter(), rect.center(), 6., crate::skins::shade(28));
                 }
-                if response.on_hover_text(if paused { "Resume" } else { "Pause" }).clicked()
+                if response.on_hover_text(if paused { tr("Resume") } else { tr("Pause") }).clicked()
                     && let Some((_, recorder)) = &self.recording
                 {
                     recorder.toggle_pause();
@@ -222,7 +222,7 @@ impl App {
         let (rect, response) = ui.allocate_exact_size(egui::vec2(40., 40.), egui::Sense::click());
         ui.painter().circle_filled(rect.center(), 20., accent);
         send_glyph(ui.painter(), rect.center(), 7., ui.visuals().selection.stroke.color);
-        if response.on_hover_text("Send").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() || seconds as i64 >= voice::MAX_SECONDS {
+        if response.on_hover_text(tr("Send")).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() || seconds as i64 >= voice::MAX_SECONDS {
             outcome = Recorded::Send;
         }
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
@@ -275,7 +275,7 @@ impl App {
                     viewing = Some(next);
                 }
                 None => {
-                    ui.painter().text(screen.left_top() + egui::vec2(72., 36.), egui::Align2::LEFT_CENTER, format!("{count} photos"), egui::FontId::proportional(19.), crate::skins::text());
+                    ui.painter().text(screen.left_top() + egui::vec2(72., 36.), egui::Align2::LEFT_CENTER, trf("{} photos", &[&count]), egui::FontId::proportional(19.), crate::skins::text());
                     let columns = ((screen.width() - 48.) / 220.).floor().clamp(2., 5.) as usize;
                     let tile = (screen.width() - 48. - (columns as f32 - 1.) * 8.) / columns as f32;
                     let top = screen.top() + 76.;
@@ -301,7 +301,7 @@ impl App {
             for (a, b) in [(egui::vec2(-7., -7.), egui::vec2(7., 7.)), (egui::vec2(-7., 7.), egui::vec2(7., -7.))] {
                 ui.painter().line_segment([shut.center() + a, shut.center() + b], egui::Stroke::new(2.0_f32, crate::skins::text()));
             }
-            if button.on_hover_text("Close").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+            if button.on_hover_text(tr("Close")).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                 close = true;
             }
         });

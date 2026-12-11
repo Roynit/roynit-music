@@ -125,7 +125,7 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
     private var wordMode = prefs.getBoolean("lyric_words", true)
     private var sungWords = -1
     private val wordChip = c.label(12f, Ui.TEXT, bold = true).apply {
-        text = "Words"
+        text = tr("Words")
         gravity = Gravity.CENTER
         setPadding(c.dp(8), c.dp(6), c.dp(8), c.dp(6))
     }
@@ -189,7 +189,7 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
             addView(dislike.apply {
                 setOnClickListener {
                     val song = Playback.song ?: return@setOnClickListener
-                    c.say(if (Playback.dislike(song)) "Got it. We will not suggest this song again" else "Dislike removed")
+                    c.say(if (Playback.dislike(song)) tr("Got it. We will not suggest this song again") else tr("Dislike removed"))
                 }
             })
             addView(heart.apply { setOnClickListener { Playback.song?.let(Library::toggleFavorite) } })
@@ -239,11 +239,11 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
             setPadding(c.dp(18), c.dp(16), c.dp(18), c.dp(18))
             addView(LinearLayout(c).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                addView(c.label(16f, Ui.TEXT, bold = true).apply { text = "Lyrics preview" }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(c.label(16f, Ui.TEXT, bold = true).apply { text = tr("Lyrics preview") }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             })
             addView(lyricPreview, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = c.dp(14) })
             addView(c.label(13f, Ui.CHROME, bold = true).apply {
-                text = "Show lyrics"
+                text = tr("Show lyrics")
                 background = roundRect(Ui.TEXT, c.dp(16))
                 setPadding(c.dp(16), c.dp(8), c.dp(16), c.dp(8))
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = c.dp(16) })
@@ -270,7 +270,7 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
             gravity = Gravity.CENTER_VERTICAL
             setPadding(c.dp(4), c.dp(8), c.dp(16), c.dp(8))
             addView(c.icon(R.drawable.ic_chevron_down, Ui.TEXT, 48, 11).apply { setOnClickListener { closeQueue() } })
-            addView(c.label(18f, Ui.TEXT, bold = true).apply { text = "Queue"; gravity = Gravity.CENTER }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(c.label(18f, Ui.TEXT, bold = true).apply { text = tr("Queue"); gravity = Gravity.CENTER }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(View(c), LinearLayout.LayoutParams(c.dp(48), 1))
         }
         queuePage.addView(bar)
@@ -318,8 +318,8 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
                 }
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(c.label(12f, Ui.TEXT, bold = true).apply {
-                text = "Style"
-                contentDescription = "Lyrics style"
+                text = tr("Style")
+                contentDescription = tr("Lyrics style")
                 gravity = Gravity.CENTER
                 setPadding(c.dp(12), c.dp(6), c.dp(12), c.dp(6))
                 background = roundRect(Skins.overlay(0x33), c.dp(14))
@@ -404,7 +404,7 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
         val clip = picked?.let { LyricLook.clip(c, it) { applyScene() } }
         // Until the clip is on the phone the page stays as usual, with a small note on how the download goes.
         sceneNote.text = when (clip) {
-            is LyricLook.Clip.Loading -> "Downloading background… ${(clip.share * 100).toInt()}%"
+            is LyricLook.Clip.Loading -> tr("Downloading background… {}%", (clip.share * 100).toInt())
             is LyricLook.Clip.Failed -> clip.error
             else -> ""
         }
@@ -500,9 +500,9 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
     private fun redrawLyricsPage() {
         lyricsList.removeAllViews()
         when {
-            !lyricsReady -> lyricsList.addView(lyricLine("Looking for lyrics...", 20f, false))
+            !lyricsReady -> lyricsList.addView(lyricLine(tr("Looking for lyrics..."), 20f, false))
             lyricTexts.isNotEmpty() -> lyricTexts.forEach { lyricsList.addView(lyricLine(it, 26f, true)) }
-            else -> lyricsList.addView(lyricLine(plainLyrics.ifBlank { "No lyrics found for this song" }, 18f, false))
+            else -> lyricsList.addView(lyricLine(plainLyrics.ifBlank { tr("No lyrics found for this song") }, 18f, false))
         }
         activeLine = -1
         followLyrics(Playback.controller?.currentPosition ?: 0)
@@ -634,12 +634,12 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
             setPadding(0, c.dp(6), 0, c.dp(6))
         })
         when {
-            !lyricsReady -> add("Looking for lyrics...", 1)
+            !lyricsReady -> add(tr("Looking for lyrics..."), 1)
             lyricTexts.isNotEmpty() -> {
                 val now = activeLine.coerceAtLeast(0)
                 for (i in now until minOf(now + 3, lyricTexts.size)) add(lyricTexts[i], i - now)
             }
-            else -> add(plainLyrics.lineSequence().filter { it.isNotBlank() }.take(4).joinToString("\n").ifBlank { "No lyrics found for this song" }, 1)
+            else -> add(plainLyrics.lineSequence().filter { it.isNotBlank() }.take(4).joinToString("\n").ifBlank { tr("No lyrics found for this song") }, 1)
         }
     }
 
@@ -707,7 +707,7 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
             setPadding(c.dp(16), c.dp(14), c.dp(16), c.dp(14))
             addView(LinearLayout(c).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(c.label(19f, Ui.TEXT, bold = true).apply { text = "This phone" })
+                addView(c.label(19f, Ui.TEXT, bold = true).apply { text = tr("This phone") })
                 if (song != null) addView(c.label(14f, Ui.GREEN, lines = 1).apply { text = song.title + " – " + song.artist; setPadding(0, c.dp(4), 0, 0) })
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(c.icon(R.drawable.ic_devices, Ui.GREEN, 40, 6).apply { isClickable = false; background = null })
@@ -716,11 +716,11 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
             for (action in actions) if (runCatching { activity.startActivity(android.content.Intent(action)) }.isSuccess) return true
             return false
         }
-        Sheet.show(activity, "Connect", "", null, listOf(
-            Sheet.Option("Find Bluetooth device", R.drawable.ic_devices) {
-                if (!open(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)) c.say("Could not open Bluetooth settings")
+        Sheet.show(activity, tr("Connect"), "", null, listOf(
+            Sheet.Option(tr("Find Bluetooth device"), R.drawable.ic_devices) {
+                if (!open(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)) c.say(tr("Could not open Bluetooth settings"))
             },
-            Sheet.Option("Sleep timer", R.drawable.ic_moon) { sleepTimer() },
+            Sheet.Option(tr("Sleep timer"), R.drawable.ic_moon) { sleepTimer() },
         ), header = card)
     }
 
@@ -729,10 +729,10 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
     private fun moreMenu(anchor: View) {
         val song = Playback.song ?: return
         val menu = SheetMenu(c, anchor)
-        menu.menu.add(0, 1, 0, if (Library.isFavorite(song.id)) "Remove from liked songs" else "Add to liked songs")
-        menu.menu.add(0, 2, 1, "Start radio")
-        menu.menu.add(0, 3, 2, "Sleep timer")
-        menu.menu.add(0, 4, 3, "Share")
+        menu.menu.add(0, 1, 0, if (Library.isFavorite(song.id)) tr("Remove from liked songs") else tr("Add to liked songs"))
+        menu.menu.add(0, 2, 1, tr("Start radio"))
+        menu.menu.add(0, 3, 2, tr("Sleep timer"))
+        menu.menu.add(0, 4, 3, tr("Share"))
         menu.setOnMenuItemClickListener {
             when (it.itemId) {
                 1 -> Library.toggleFavorite(song)
@@ -753,17 +753,17 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
         val send = android.content.Intent(android.content.Intent.ACTION_SEND)
             .setType("text/plain")
             .putExtra(android.content.Intent.EXTRA_TEXT, "${song.title} - ${song.artist}\nhttps://music.youtube.com/watch?v=${song.id}")
-        c.startActivity(android.content.Intent.createChooser(send, "Share").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        c.startActivity(android.content.Intent.createChooser(send, tr("Share")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     /** Stops the music after a while; this is the moon on Spotify's player. */
     private fun sleepTimer() {
-        val names = listOf("Off", "5 minutes", "15 minutes", "30 minutes", "45 minutes", "1 hour")
+        val names = listOf(tr("Off"), tr("5 minutes"), tr("15 minutes"), tr("30 minutes"), tr("45 minutes"), tr("1 hour"))
         val minutes = intArrayOf(0, 5, 15, 30, 45, 60)
-        Sheet.show(c as android.app.Activity, "Sleep timer", "The music stops by itself", null, names.mapIndexed { i, name ->
+        Sheet.show(c as android.app.Activity, tr("Sleep timer"), tr("The music stops by itself"), null, names.mapIndexed { i, name ->
             Sheet.Option(name, R.drawable.ic_moon) {
                 Playback.sleepIn(minutes[i])
-                c.say(if (minutes[i] == 0) "Sleep timer off" else "Music stops in $name")
+                c.say(if (minutes[i] == 0) tr("Sleep timer off") else tr("Music stops in {}", name))
             }
         })
     }
@@ -847,9 +847,9 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
         artist.text = song?.artist.orEmpty()
         val album = song?.album.orEmpty()
         playingKind.text = when {
-            Playback.sourceName.isNotEmpty() -> "PLAYING FROM"
-            album.isNotEmpty() -> "PLAYING FROM ALBUM"
-            else -> "NOW PLAYING"
+            Playback.sourceName.isNotEmpty() -> tr("PLAYING FROM")
+            album.isNotEmpty() -> tr("PLAYING FROM ALBUM")
+            else -> tr("NOW PLAYING")
         }
         playingFrom.text = Playback.sourceName.ifEmpty { album.ifEmpty { song?.artist.orEmpty() } }
         if (song?.id != shownId) {
@@ -880,16 +880,16 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
         val upcoming = (index + 1 until controller.mediaItemCount).take(2).map { controller.getMediaItemAt(it) }
         nextCard.addView(LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
-            addView(c.label(16f, Ui.TEXT, bold = true).apply { text = "Next in queue" }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(c.label(16f, Ui.TEXT, bold = true).apply { text = tr("Next in queue") }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(c.label(12f, Ui.TEXT, bold = true).apply {
-                text = "Open queue"
+                text = tr("Open queue")
                 background = roundRect(Skins.overlay(0x33), c.dp(14))
                 setPadding(c.dp(12), c.dp(6), c.dp(12), c.dp(6))
             })
             setOnClickListener { openQueue() }
         })
         if (upcoming.isEmpty()) {
-            nextCard.addView(c.label(14f, Ui.MUTED).apply { text = "Nothing queued. Roy will pick songs like this one."; setPadding(0, c.dp(10), 0, 0) })
+            nextCard.addView(c.label(14f, Ui.MUTED).apply { text = tr("Nothing queued. Roy will pick songs like this one."); setPadding(0, c.dp(10), 0, 0) })
         }
         upcoming.forEach { item ->
             val row = LinearLayout(c).apply {

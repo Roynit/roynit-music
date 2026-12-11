@@ -68,24 +68,24 @@ fn day_label(seconds: i64) -> String {
     };
     let today = Local::now().date_naive();
     if day == today {
-        "Today".into()
+        tr("Today").into()
     } else if today.pred_opt() == Some(day) {
-        "Yesterday".into()
+        tr("Yesterday").into()
     } else {
-        day.format("%b %e, %Y").to_string()
+        day.format(tr("%b %e, %Y")).to_string()
     }
 }
 
 fn last_seen(seconds: Option<i64>) -> String {
     let Some(seconds) = seconds else {
-        return "Offline".into();
+        return tr("Offline").into();
     };
     let ago = (chrono::Utc::now().timestamp() - seconds).max(0);
     match ago {
-        0..=89 => "Just went offline".into(),
-        90..=3599 => format!("Last seen {} min ago", ago / 60),
-        3600..=86_399 => format!("Last seen {} h ago", ago / 3600),
-        _ => format!("Last seen {} d ago", ago / 86_400),
+        0..=89 => tr("Just went offline").into(),
+        90..=3599 => trf("Last seen {} min ago", &[&(ago / 60)]),
+        3600..=86_399 => trf("Last seen {} h ago", &[&(ago / 3600)]),
+        _ => trf("Last seen {} d ago", &[&(ago / 86_400)]),
     }
 }
 
@@ -94,15 +94,15 @@ impl App {
     fn listen_tick(&mut self, ctx: &egui::Context) {
         if let Some((title, artist)) = self.listen_ask.clone() {
             let mut answer = None;
-            egui::Window::new("Play this song?").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, egui::vec2(0., 0.)).show(ctx, |ui| {
+            egui::Window::new(tr("Play this song?")).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, egui::vec2(0., 0.)).show(ctx, |ui| {
                 ui.label(RichText::new(&title).bold());
                 ui.label(RichText::new(&artist).color(crate::skins::muted()));
                 ui.add_space(8.);
                 ui.horizontal(|ui| {
-                    if ui.button("Play").clicked() {
+                    if ui.button(tr("Play")).clicked() {
                         answer = Some(true);
                     }
-                    if ui.button("Cancel").clicked() {
+                    if ui.button(tr("Cancel")).clicked() {
                         answer = Some(false);
                     }
                 });
@@ -162,7 +162,7 @@ impl App {
         let watching = self.page == Page::Friends && !away;
         self.social.tick(watching, open.as_deref(), playing);
         if let Some((text, error)) = self.social.notice.take() {
-            self.friends_notice = Some((text, error, Instant::now()));
+            self.friends_notice = Some((tr_dyn(&text), error, Instant::now()));
         }
         if self.friends_notice.as_ref().is_some_and(|n| n.2.elapsed() > Duration::from_secs(6)) {
             self.friends_notice = None;
@@ -180,10 +180,10 @@ impl App {
             match riff_core::mixes::blend_with_friend(&self.library, &theirs) {
                 Some((tracks, shared, percent)) => {
                     self.send("mix-saved", "mix.apply", json!({"name":format!("Blend: You & {name}"),"tracks":tracks,"play":false}));
-                    self.friends_notice = Some((format!("You and {name}: {percent}% match. {shared} songs you both have, {} in all, saved to your playlists.", tracks.len()), false, Instant::now()));
+                    self.friends_notice = Some((trf("You and {}: {}% match. {} songs you both have, {} in all, saved to your playlists.", &[&name, &percent, &shared, &tracks.len()]), false, Instant::now()));
                 }
                 None => {
-                    self.friends_notice = Some(("Like or play a few songs first, so there is something to blend.".into(), true, Instant::now()));
+                    self.friends_notice = Some((tr("Like or play a few songs first, so there is something to blend.").into(), true, Instant::now()));
                 }
             }
         }
@@ -197,7 +197,7 @@ impl App {
     pub(super) fn friends_button(&mut self, ui: &mut egui::Ui) {
         let active = self.page == Page::Friends;
         let (rect, response) = ui.allocate_exact_size(egui::vec2(42., 42.), egui::Sense::click());
-        response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, active, "Friends"));
+        response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, active, tr("Friends")));
         let accent = ui.visuals().selection.bg_fill;
         let fill = if active { accent.gamma_multiply(0.23) } else { ui.style().interact(&response).bg_fill };
         let center = rect.center();
@@ -235,7 +235,7 @@ impl App {
                 crate::skins::text(),
             );
         }
-        if response.on_hover_text("Friends").clicked() {
+        if response.on_hover_text(tr("Friends")).clicked() {
             self.navigate(Page::Friends);
         }
     }
@@ -243,7 +243,7 @@ impl App {
     fn friend_line(&self, friend: &Friend) -> (String, Color32) {
         match (&friend.listening, friend.online) {
             (Some(l), true) => (format!("♫ {} · {}", l.title, l.artist), GREEN),
-            (None, true) => ("Online".into(), crate::skins::muted()),
+            (None, true) => (tr("Online").into(), crate::skins::muted()),
             _ => (last_seen(friend.last_seen), crate::skins::muted().gamma_multiply(0.7)),
         }
     }
@@ -326,7 +326,7 @@ impl App {
                     }
                     ui.spacing_mut().item_spacing.y = 2.;
                     let requests = self.social.requests() as u32;
-                    let home = Person { display_name: "Friends".into(), ..Person::default() };
+                    let home = Person { display_name: tr("Friends").into(), ..Person::default() };
                     let (rect, response) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 44.), egui::Sense::click());
                     let selected = self.open_chat.is_none();
                     let hover = ui.ctx().animate_bool_with_time(response.id.with("home"), response.hovered(), self.motion());
@@ -352,7 +352,7 @@ impl App {
                     }
                     ui.add_space(8.);
                     self.groups_section(ui);
-                    ui.label(RichText::new("DIRECT MESSAGES").small().bold().color(crate::skins::muted()));
+                    ui.label(RichText::new(tr("DIRECT MESSAGES")).small().bold().color(crate::skins::muted()));
                     ui.add_space(2.);
                     let mut friends = self.social.friends.clone();
                     friends.sort_by_key(|f| (!f.online, f.listening.is_none(), f.person.display_name.to_lowercase()));
@@ -360,7 +360,7 @@ impl App {
                     egui::ScrollArea::vertical().id_salt("dm-list").max_height(room).auto_shrink([false, false]).show(ui, |ui| {
                         if friends.is_empty() {
                             ui.add_space(6.);
-                            ui.label(RichText::new("Add friends to chat and see what they are listening to.").small().color(crate::skins::muted()));
+                            ui.label(RichText::new(tr("Add friends to chat and see what they are listening to.")).small().color(crate::skins::muted()));
                         }
                         for friend in &friends {
                             let id = friend.person.id.clone();
@@ -400,8 +400,8 @@ impl App {
         text.spacing_mut().item_spacing.y = 0.;
         text.add_space(9.);
         text.add(egui::Label::new(RichText::new(self.roy_account.name()).bold()).truncate().selectable(false));
-        text.add(egui::Label::new(RichText::new(if hidden { "Invisible" } else { "Online" }).small().color(crate::skins::muted())).selectable(false));
-        response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Your status"));
+        text.add(egui::Label::new(RichText::new(if hidden { tr("Invisible") } else { tr("Online") }).small().color(crate::skins::muted())).selectable(false));
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tr("Your status")));
         egui::Popup::menu(&response)
             .align(egui::RectAlign::TOP_START)
             .show(|ui| self.own_profile_popover(ui));
@@ -465,7 +465,7 @@ impl App {
                     .inner_margin(egui::Margin::same(10))
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        ui.label(RichText::new("LISTENING TO").small().bold().color(crate::skins::muted()));
+                        ui.label(RichText::new(tr("LISTENING TO")).small().bold().color(crate::skins::muted()));
                         ui.add_space(6.);
                         self.listen_card(ui, &listening, position);
                     });
@@ -492,16 +492,16 @@ impl App {
                         );
                         response
                     };
-                    if row(ui, "Edit profile").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    if row(ui, tr("Edit profile")).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                         self.roy_account.start_editing();
                         ui.close();
                     }
                     // One tap switches between Online and Invisible.
-                    let status = row(ui, if hidden { "      Invisible" } else { "      Online" });
+                    let status = row(ui, &format!("      {}", if hidden { tr("Invisible") } else { tr("Online") }));
                     let centre = status.rect.left_center() + egui::vec2(19., 0.);
                     ui.painter().circle_filled(centre, 5.5, if hidden { OFFLINE } else { GREEN });
                     if status
-                        .on_hover_text("Tap to switch between Online and Invisible")
+                        .on_hover_text(tr("Tap to switch between Online and Invisible"))
                         .on_hover_cursor(egui::CursorIcon::PointingHand)
                         .clicked()
                     {
@@ -517,7 +517,7 @@ impl App {
                         Color32::from_rgb(0x4F, 0xD1, 0xC5).gamma_multiply(0.25),
                         egui::Stroke::new(1.6_f32, Color32::from_rgb(0x4F, 0xD1, 0xC5)),
                     ));
-                    if response.on_hover_text("Open the shop and daily quests").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    if response.on_hover_text(tr("Open the shop and daily quests")).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                         self.open_shop();
                         ui.close();
                     }
@@ -555,7 +555,7 @@ impl App {
                             ui.add_space(16.);
                             ui.horizontal(|ui| {
                                 ui.add_space(16.);
-                                ui.label(RichText::new("Active now").size(20.).bold());
+                                ui.label(RichText::new(tr("Active now")).size(20.).bold());
                             });
                             ui.add_space(8.);
                             let active: Vec<Friend> = self.social.friends.iter().filter(|f| f.online && f.listening.is_some()).cloned().collect();
@@ -565,7 +565,7 @@ impl App {
                                     ui.add_space(16.);
                                     ui.add(
                                         egui::Label::new(
-                                            RichText::new("Nobody is listening right now. When a friend plays something, it shows up here.")
+                                            RichText::new(tr("Nobody is listening right now. When a friend plays something, it shows up here."))
                                                 .color(crate::skins::muted()),
                                         )
                                         .wrap(),
@@ -611,7 +611,7 @@ impl App {
                 ui.add(egui::Label::new(RichText::new(&listening.title).bold()).truncate().selectable(false));
                 ui.add(egui::Label::new(RichText::new(&listening.artist).small().color(crate::skins::muted())).truncate().selectable(false));
                 ui.label(
-                    RichText::new(if listening.playing { "Listening on Roy Music" } else { "Paused" })
+                    RichText::new(if listening.playing { tr("Listening on Roy Music") } else { tr("Paused") })
                         .small()
                         .color(if listening.playing { GREEN } else { crate::skins::muted() }),
                 );
@@ -683,11 +683,11 @@ impl App {
                     ui.add_space(8.);
                     let shown = mutual.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
                     let more = if mutual.len() > 3 { format!(" +{}", mutual.len() - 3) } else { String::new() };
-                    ui.label(RichText::new(format!("{} mutual friend{}", mutual.len(), if mutual.len() == 1 { "" } else { "s" })).small().bold());
+                    ui.label(RichText::new(trf("{} mutual friend{}", &[&mutual.len(), &(if mutual.len() == 1 { "" } else { "s" })])).small().bold());
                     ui.label(RichText::new(format!("{shown}{more}")).small().color(crate::skins::muted()));
                 }
-                let date = |key: &str| info[key].as_i64().and_then(|s| Local.timestamp_opt(s, 0).single()).map(|d| d.format("%d %b %Y").to_string());
-                let facts: Vec<(&str, String)> = [("FRIENDS SINCE", date("friends_since")), ("MEMBER SINCE", date("joined"))].into_iter().filter_map(|(k, v)| v.map(|v| (k, v))).collect();
+                let date = |key: &str| info[key].as_i64().and_then(|s| Local.timestamp_opt(s, 0).single()).map(|d| d.format(tr("%d %b %Y")).to_string());
+                let facts: Vec<(&str, String)> = [(tr("FRIENDS SINCE"), date("friends_since")), (tr("MEMBER SINCE"), date("joined"))].into_iter().filter_map(|(k, v)| v.map(|v| (k, v))).collect();
                 if !facts.is_empty() {
                     ui.add_space(12.);
                     egui::Frame::new().fill(crate::skins::overlay(10)).corner_radius(10).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
@@ -708,18 +708,18 @@ impl App {
                 .inner_margin(egui::Margin::same(12))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.label(RichText::new("LISTENING TO").small().bold().color(crate::skins::muted()));
+                    ui.label(RichText::new(tr("LISTENING TO")).small().bold().color(crate::skins::muted()));
                     ui.add_space(6.);
                     match &friend.listening {
                         Some(listening) => {
                             self.listen_card(ui, listening, self.social.position_of(listening));
                             ui.add_space(8.);
-                            if ui.button("Play this song").clicked() {
+                            if ui.button(tr("Play this song")).clicked() {
                                 self.listen_ask = Some((listening.title.clone(), listening.artist.clone()));
                             }
                         }
                         None => {
-                            ui.label(RichText::new("Not playing anything right now.").color(crate::skins::muted()));
+                            ui.label(RichText::new(tr("Not playing anything right now.")).color(crate::skins::muted()));
                         }
                     }
                 });
@@ -727,17 +727,17 @@ impl App {
             let accent = ui.visuals().selection.bg_fill;
             let on_accent = ui.visuals().selection.stroke.color;
             ui.horizontal(|ui| {
-                let blend = egui::Button::new(RichText::new("Blend our music").bold().color(on_accent)).fill(accent).corner_radius(18).min_size(egui::vec2(140., 34.));
+                let blend = egui::Button::new(RichText::new(tr("Blend our music")).bold().color(on_accent)).fill(accent).corner_radius(18).min_size(egui::vec2(140., 34.));
                 if ui.add(blend).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                     self.social.fetch_taste(&person.id, &person.display_name);
-                    self.friends_notice = Some((format!("Blending with {}…", person.display_name), false, Instant::now()));
+                    self.friends_notice = Some((trf("Blending with {}…", &[&person.display_name]), false, Instant::now()));
                 }
-            ui.menu_button("More", |ui| {
+            ui.menu_button(tr("More"), |ui| {
                 super::menu_style(ui);
-                if ui.button("Remove friend").clicked() {
+                if ui.button(tr("Remove friend")).clicked() {
                     let sure = rfd::MessageDialog::new()
-                        .set_title("Remove friend?")
-                        .set_description(format!("{} will be removed from your friends and your chat with them is deleted.", person.display_name))
+                        .set_title(tr("Remove friend?"))
+                        .set_description(trf("{} will be removed from your friends and your chat with them is deleted.", &[&person.display_name]))
                         .set_buttons(rfd::MessageButtons::YesNo)
                         .show()
                         == rfd::MessageDialogResult::Yes;
@@ -762,7 +762,7 @@ impl App {
         ui.visuals_mut().panel_fill = crate::skins::shade(0);
         if !self.social.signed_in() {
             ui.add_space(40.);
-            ui.label(RichText::new("Sign in with your Roynit ID to add friends and chat.").size(18.).color(crate::skins::muted()));
+            ui.label(RichText::new(tr("Sign in with your Roynit ID to add friends and chat.")).size(18.).color(crate::skins::muted()));
             return;
         }
         self.group_dialogs(ui.ctx());
@@ -792,12 +792,12 @@ impl App {
     fn friends_header(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 18.;
-            ui.label(RichText::new("Friends").size(26.).bold());
+            ui.label(RichText::new(tr("Friends")).size(26.).bold());
             let pending = self.social.requests();
             for (tab, label) in [
-                (FriendsTab::Online, "Online".to_owned()),
-                (FriendsTab::All, "All".to_owned()),
-                (FriendsTab::Pending, if pending > 0 { format!("Pending ({pending})") } else { "Pending".to_owned() }),
+                (FriendsTab::Online, tr("Online").to_owned()),
+                (FriendsTab::All, tr("All").to_owned()),
+                (FriendsTab::Pending, if pending > 0 { trf("Pending ({})", &[&pending]) } else { tr("Pending").to_owned() }),
             ] {
                 if Self::tab(ui, &label, self.friends_tab == tab, 16.).clicked() {
                     self.friends_tab = tab;
@@ -806,7 +806,7 @@ impl App {
             let accent = ui.visuals().selection.bg_fill;
             let on_accent = ui.visuals().selection.stroke.color;
             let adding = self.friends_tab == FriendsTab::Add;
-            let button = egui::Button::new(RichText::new("Add friend").bold().color(if adding { accent } else { on_accent }))
+            let button = egui::Button::new(RichText::new(tr("Add friend")).bold().color(if adding { accent } else { on_accent }))
                 .fill(if adding { accent.gamma_multiply(0.2) } else { accent })
                 .corner_radius(8);
             if ui.add(button).clicked() {
@@ -828,7 +828,7 @@ impl App {
                     ui.add(
                         egui::TextEdit::singleline(&mut self.friend_filter)
                             .frame(false)
-                            .hint_text("Search friends")
+                            .hint_text(tr("Search friends"))
                             .desired_width(f32::INFINITY),
                     );
                 });
@@ -847,18 +847,18 @@ impl App {
         if friends.is_empty() {
             ui.add_space(30.);
             let message = if !self.social.loaded {
-                "Loading your friends…"
+                tr("Loading your friends…")
             } else if self.social.friends.is_empty() {
-                "No friends yet. Add someone with their Roynit username."
+                tr("No friends yet. Add someone with their Roynit username.")
             } else if only_online {
-                "Nobody is online right now."
+                tr("Nobody is online right now.")
             } else {
-                "No friends match your search."
+                tr("No friends match your search.")
             };
             ui.label(RichText::new(message).size(16.).color(crate::skins::muted()));
             if self.social.loaded && self.social.friends.is_empty() {
                 ui.add_space(6.);
-                let outline = egui::Button::new(RichText::new("Add a friend").bold())
+                let outline = egui::Button::new(RichText::new(tr("Add a friend")).bold())
                     .fill(Color32::TRANSPARENT)
                     .stroke(egui::Stroke::new(1.0_f32, crate::skins::shade(0x7C)))
                     .corner_radius(18)
@@ -871,7 +871,7 @@ impl App {
             self.suggestions_block(ui);
             return;
         }
-        let word = if only_online { "Online" } else { "All friends" };
+        let word = if only_online { tr("Online") } else { tr("All friends") };
         ui.label(RichText::new(format!("{word} — {}", friends.len())).small().bold().color(crate::skins::muted()));
         ui.add_space(4.);
         egui::ScrollArea::vertical().id_salt("friend-rows").auto_shrink([false, false]).show(ui, |ui| {
@@ -888,19 +888,19 @@ impl App {
                 );
                 actions.menu_button(RichText::new("•••").color(crate::skins::muted()), |ui| {
                     super::menu_style(ui);
-                    if ui.button("Message").clicked() {
+                    if ui.button(tr("Message")).clicked() {
                         self.open_friend(&id);
                         ui.close();
                     }
-                    if ui.button("Blend our music").clicked() {
+                    if ui.button(tr("Blend our music")).clicked() {
                         self.social.fetch_taste(&id, &friend.person.display_name);
-                        self.friends_notice = Some((format!("Blending with {}…", friend.person.display_name), false, Instant::now()));
+                        self.friends_notice = Some((trf("Blending with {}…", &[&friend.person.display_name]), false, Instant::now()));
                         ui.close();
                     }
-                    if ui.button("Remove friend").clicked() {
+                    if ui.button(tr("Remove friend")).clicked() {
                         let sure = rfd::MessageDialog::new()
-                            .set_title("Remove friend?")
-                            .set_description(format!("{} will be removed and your chat with them is deleted.", friend.person.display_name))
+                            .set_title(tr("Remove friend?"))
+                            .set_description(trf("{} will be removed and your chat with them is deleted.", &[&friend.person.display_name]))
                             .set_buttons(rfd::MessageButtons::YesNo)
                             .show()
                             == rfd::MessageDialogResult::Yes;
@@ -910,7 +910,7 @@ impl App {
                         ui.close();
                     }
                 });
-                if actions.button("Message").clicked() || response.clicked() {
+                if actions.button(tr("Message")).clicked() || response.clicked() {
                     self.open_friend(&id);
                 }
             }
@@ -923,13 +923,13 @@ impl App {
         let (incoming, outgoing, blends) = (self.social.incoming.clone(), self.social.outgoing.clone(), self.social.blend_requests.clone());
         if incoming.is_empty() && outgoing.is_empty() && blends.is_empty() {
             ui.add_space(30.);
-            ui.label(RichText::new("No pending requests.").size(16.).color(crate::skins::muted()));
+            ui.label(RichText::new(tr("No pending requests.")).size(16.).color(crate::skins::muted()));
             return;
         }
         egui::ScrollArea::vertical().id_salt("pending-rows").auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 2.;
-            for (title, people, mine) in [("Incoming", &incoming, false), ("Sent", &outgoing, true), ("Want to Blend with your music", &blends, false)] {
-                let blend = title.starts_with("Want");
+            for (title, people, mine) in [(tr("Incoming"), &incoming, false), (tr("Sent"), &outgoing, true), (tr("Want to Blend with your music"), &blends, false)] {
+                let blend = title == tr("Want to Blend with your music");
                 if people.is_empty() {
                     continue;
                 }
@@ -943,10 +943,10 @@ impl App {
                             .max_rect(rect.shrink2(egui::vec2(10., 0.)))
                             .layout(egui::Layout::right_to_left(egui::Align::Center)),
                     );
-                    if actions.button(if mine { "Cancel" } else if blend { "Not now" } else { "Decline" }).clicked() {
+                    if actions.button(if mine { tr("Cancel") } else if blend { tr("Not now") } else { tr("Decline") }).clicked() {
                         if blend { self.social.answer_blend(&person.id, false) } else { self.social.answer(&person.id, false) }
                     }
-                    if !mine && actions.button(RichText::new(if blend { "Allow" } else { "Accept" }).bold()).clicked() {
+                    if !mine && actions.button(RichText::new(if blend { tr("Allow") } else { tr("Accept") }).bold()).clicked() {
                         if blend { self.social.answer_blend(&person.id, true) } else { self.social.answer(&person.id, true) }
                     }
                 }
@@ -961,11 +961,11 @@ impl App {
         if people.is_empty() {
             return;
         }
-        ui.label(RichText::new(format!("People you may know — {}", people.len())).small().bold().color(crate::skins::muted()));
+        ui.label(RichText::new(trf("People you may know — {}", &[&people.len()])).small().bold().color(crate::skins::muted()));
         ui.add_space(4.);
         ui.spacing_mut().item_spacing.y = 2.;
         for person in &people {
-            let mutual = if person.mutual == 1 { "1 mutual friend".to_owned() } else { format!("{} mutual friends", person.mutual) };
+            let mutual = if person.mutual == 1 { tr("1 mutual friend").to_owned() } else { trf("{} mutual friends", &[&person.mutual]) };
             let line = (format!("@{}  •  {mutual}", person.username), crate::skins::muted());
             let (rect, _) = self.person_row(ui, &format!("suggest-{}", person.id), person, None, line, false, 60., 0);
             let mut actions = ui.new_child(
@@ -976,7 +976,7 @@ impl App {
             );
             let accent = actions.visuals().selection.bg_fill;
             let on_accent = actions.visuals().selection.stroke.color;
-            let add = egui::Button::new(RichText::new("Add").bold().color(on_accent)).fill(accent).corner_radius(16).min_size(egui::vec2(70., 30.));
+            let add = egui::Button::new(RichText::new(tr("Add")).bold().color(on_accent)).fill(accent).corner_radius(16).min_size(egui::vec2(70., 30.));
             if actions.add(add).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                 self.social.add_friend(&person.username);
                 self.social.suggestions.retain(|p| p.id != person.id);
@@ -986,8 +986,8 @@ impl App {
     }
 
     fn add_friend(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("Add friend").size(20.).bold());
-        ui.label(RichText::new("Add a friend with their Roynit username.").color(crate::skins::muted()));
+        ui.label(RichText::new(tr("Add friend")).size(20.).bold());
+        ui.label(RichText::new(tr("Add a friend with their Roynit username.")).color(crate::skins::muted()));
         ui.add_space(10.);
         let mut submit = false;
         egui::Frame::new()
@@ -1001,7 +1001,7 @@ impl App {
                     let field = ui.add(
                         egui::TextEdit::singleline(&mut self.friend_input)
                             .frame(false)
-                            .hint_text("Enter a username")
+                            .hint_text(tr("Enter a username"))
                             .char_limit(25)
                             .margin(egui::vec2(0., 10.))
                             .desired_width(ui.available_width() - 160.),
@@ -1017,7 +1017,7 @@ impl App {
                         } else {
                             (crate::skins::overlay(18), crate::skins::muted())
                         };
-                        let button = egui::Button::new(RichText::new("Send request").bold().color(ink))
+                        let button = egui::Button::new(RichText::new(tr("Send request")).bold().color(ink))
                             .fill(fill)
                             .corner_radius(20)
                             .min_size(egui::vec2(130., 38.));
@@ -1033,7 +1033,7 @@ impl App {
         ui.add_space(14.);
         let me = self.roy_account.username();
         if !me.is_empty() {
-            ui.label(RichText::new(format!("Your username is @{me}. Share it so friends can find you.")).color(crate::skins::muted()));
+            ui.label(RichText::new(trf("Your username is @{}. Share it so friends can find you.", &[&me])).color(crate::skins::muted()));
         }
         ui.add_space(18.);
         self.suggestions_block(ui);
@@ -1053,7 +1053,7 @@ impl App {
             }
         }
         ui.horizontal(|ui| {
-            if Self::icon_button(ui, "←", "Back to friends", false).clicked() {
+            if Self::icon_button(ui, "←", tr("Back to friends"), false).clicked() {
                 self.open_chat = None;
             }
             let (rect, _) = ui.allocate_exact_size(egui::vec2(36., 36.), egui::Sense::hover());
@@ -1086,7 +1086,7 @@ impl App {
                 ui.spacing_mut().item_spacing.y = 3.;
                 if messages.is_empty() {
                     ui.add_space(24.);
-                    ui.label(RichText::new(format!("This is the start of your chat with {}.", friend.person.display_name)).color(crate::skins::muted()));
+                    ui.label(RichText::new(trf("This is the start of your chat with {}.", &[&friend.person.display_name])).color(crate::skins::muted()));
                 }
                 let mut day = String::new();
                 let is_photo = |m: &super::friends::Message| m.media.as_ref().is_some_and(|x| x.kind == "image" && !x.expired);
@@ -1129,14 +1129,14 @@ impl App {
                             let mut on_click: Option<Click> = None;
                             ui.spacing_mut().item_spacing.y = 2.;
                             if let Some(quote) = &message.reply {
-                                let who = if message.mine { "You" } else { name.as_str() };
+                                let who = if message.mine { tr("You") } else { name.as_str() };
                                 let target = match (quote.mine, message.mine) {
                                     (true, true) => "yourself".to_owned(),
                                     (true, false) => "you".to_owned(),
                                     (false, true) => name.clone(),
                                     (false, false) => "themselves".to_owned(),
                                 };
-                                ui.label(RichText::new(format!("↩ {who} replied to {target}")).small().color(crate::skins::muted()));
+                                ui.label(RichText::new(trf("↩ {} replied to {}", &[&who, &target])).small().color(crate::skins::muted()));
                                 egui::Frame::new().fill(crate::skins::overlay(10)).corner_radius(12).inner_margin(egui::Margin::symmetric(10, 5)).show(ui, |ui| {
                                     ui.set_max_width((width * 0.6).max(140.));
                                     ui.add(egui::Label::new(RichText::new(plain(&quote.body)).small().color(crate::skins::muted())).truncate());
@@ -1161,8 +1161,8 @@ impl App {
                                     } else {
                                     match &message.media {
                                         Some(media) if media.expired => {
-                                            let what = if media.kind == "image" { "Photo" } else { "Voice message" };
-                                            ui.label(RichText::new(format!("{what} expired")).color(crate::skins::muted()));
+                                            let what = if media.kind == "image" { tr("Photo") } else { tr("Voice message") };
+                                            ui.label(RichText::new(trf("{} expired", &[&what])).color(crate::skins::muted()));
                                         }
                                         Some(media) if media.kind == "image" => {
                                             media_ui::single(ui, media);
@@ -1185,7 +1185,7 @@ impl App {
                                 })
                                 .response
                                 .interact(egui::Sense::click())
-                                .on_hover_text("Right-click to react or reply");
+                                .on_hover_text(tr("Right-click to react or reply"));
                             if on_click.is_some() {
                                 bubble = bubble.on_hover_cursor(egui::CursorIcon::PointingHand);
                             }
@@ -1208,13 +1208,13 @@ impl App {
                                     }
                                 });
                                 ui.separator();
-                                if ui.button("↩  Reply").clicked() {
+                                if ui.button(tr("↩  Reply")).clicked() {
                                     if let Some(chat) = self.social.chats.get_mut(&id) {
                                         chat.replying = Some(message.clone());
                                     }
                                     ui.close();
                                 }
-                                if ui.button("Copy").clicked() {
+                                if ui.button(tr("Copy")).clicked() {
                                     ui.ctx().copy_text(message.body.clone());
                                     ui.close();
                                 }
@@ -1243,7 +1243,7 @@ impl App {
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 0.;
                         let who = if target.mine { "yourself".to_owned() } else { friend.person.display_name.clone() };
-                        ui.label(RichText::new(format!("Replying to {who}")).small().bold());
+                        ui.label(RichText::new(trf("Replying to {}", &[&who])).small().bold());
                         ui.add(egui::Label::new(RichText::new(&target.body).small().color(crate::skins::muted())).truncate());
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1267,8 +1267,8 @@ impl App {
                 recorded = self.recording_bar(ui, accent);
                 return;
             }
-            pick_photo = media_ui::icon_button(ui, 38., "Send photos", media_ui::photo_glyph).clicked();
-            start_record = media_ui::icon_button(ui, 38., "Record a voice message", media_ui::mic_glyph).clicked();
+            pick_photo = media_ui::icon_button(ui, 38., tr("Send photos"), media_ui::photo_glyph).clicked();
+            start_record = media_ui::icon_button(ui, 38., tr("Record a voice message"), media_ui::mic_glyph).clicked();
             egui::Frame::new()
                 .fill(ui.visuals().extreme_bg_color)
                 .stroke(egui::Stroke::new(1.0_f32, crate::skins::overlay(20)))
@@ -1283,7 +1283,7 @@ impl App {
                                 .id(egui::Id::new(("chat-input", &id)))
                                 .frame(false)
                                 .char_limit(1000)
-                                .hint_text(format!("Message {}", friend.person.display_name))
+                                .hint_text(trf("Message {}", &[&friend.person.display_name]))
                                 .desired_width(ui.available_width() - 36.),
                         );
                         if field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
@@ -1297,7 +1297,7 @@ impl App {
                                 ui.set_width(320.);
                                 egui::ScrollArea::vertical().max_height(340.).show(ui, |ui| {
                                 for (title, set) in EMOJI {
-                                    ui.label(RichText::new(*title).small().bold().color(crate::skins::muted()));
+                                    ui.label(RichText::new(tr(title)).small().bold().color(crate::skins::muted()));
                                     ui.horizontal_wrapped(|ui| {
                                         ui.spacing_mut().item_spacing = egui::vec2(2., 2.);
                                         for e in set.split_whitespace() {
@@ -1315,7 +1315,7 @@ impl App {
             let has_text = self.social.chats.get(&id).is_some_and(|c| !c.draft.trim().is_empty());
             let on_accent = ui.visuals().selection.stroke.color;
             if has_text {
-                let button = egui::Button::new(RichText::new("Send").bold().color(on_accent)).fill(accent).corner_radius(18);
+                let button = egui::Button::new(RichText::new(tr("Send")).bold().color(on_accent)).fill(accent).corner_radius(18);
                 send |= ui.add(button).clicked();
             } else {
                 const PICKS: [&str; 10] = ["👍", "😆", "😮", "😢", "😡", "🔥", "🙏", "🎵", "💪", "👏"];
@@ -1323,13 +1323,13 @@ impl App {
                 let shown = quick.replace('\u{fe0f}', "");
                 let button = ui
                     .add(egui::Button::new(RichText::new(shown).size(22.)).frame(false).min_size(egui::vec2(44., 36.)))
-                    .on_hover_text("Send your quick icon (right-click to change it for both of you)");
+                    .on_hover_text(tr("Send your quick icon (right-click to change it for both of you)"));
                 if button.clicked() {
                     self.social.chats.entry(id.clone()).or_default().draft = quick;
                     send = true;
                 }
                 button.context_menu(|ui| {
-                    ui.label(RichText::new("Quick icon for both of you").small().color(crate::skins::muted()));
+                    ui.label(RichText::new(tr("Quick icon for both of you")).small().color(crate::skins::muted()));
                     ui.horizontal(|ui| {
                         for e in PICKS {
                             if ui.add(egui::Button::new(RichText::new(e).size(22.)).frame(false).min_size(egui::vec2(34., 34.))).clicked() {

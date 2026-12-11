@@ -42,8 +42,8 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
     private var pickingReaction: JSONObject? = null
     private var choosingQuick = false
     private val handler = Handler(Looper.getMainLooper())
-    private val clock = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
-    private val dayFormat = java.text.SimpleDateFormat("d MMMM yyyy", java.util.Locale.getDefault())
+    private val clock = java.text.SimpleDateFormat("HH:mm", I18n.locale)
+    private val dayFormat = java.text.SimpleDateFormat("d MMMM yyyy", I18n.locale)
     private val quick = listOf("❤️", "😆", "😮", "😢", "😡", "👍")
 
     val isOpen get() = visibility == VISIBLE
@@ -62,7 +62,7 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
     private val stage = FrameLayout(c).apply { addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)); addView(holdLayer, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)) }
     private val replyBar = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL; visibility = GONE; setPadding(c.dp(16), c.dp(8), c.dp(8), c.dp(8)); setBackgroundColor(Ui.SURFACE) }
     private val field = EditText(c).apply {
-        hint = "Message"
+        hint = tr("Message")
         setHintTextColor(Ui.MUTED)
         setTextColor(Ui.TEXT)
         background = null
@@ -360,7 +360,7 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
             list.addView(row(m, sender, showAvatar = !mine && endsRun, spaced = startsRun && !(inChannel && !mine), group = group.takeIf { it.size > 1 }))
             previous = m
         }
-        if (messages.isEmpty()) list.addView(c.label(14f, Ui.MUTED, lines = 3).apply { text = "No messages yet. Say hello to ${who.optString("display_name")}!"; gravity = Gravity.CENTER; ellipsize = null; setPadding(c.dp(24), c.dp(40), c.dp(24), 0) })
+        if (messages.isEmpty()) list.addView(c.label(14f, Ui.MUTED, lines = 3).apply { text = tr("No messages yet. Say hello to {}!", who.optString("display_name")); gravity = Gravity.CENTER; ellipsize = null; setPadding(c.dp(24), c.dp(40), c.dp(24), 0) })
         if (stick || atBottom) scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
 
@@ -370,12 +370,12 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
         val id = m.optLong("id")
         val column = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
         m.optJSONObject("reply")?.let { r ->
-            val whoReplied = if (mine) "You" else who.optString("display_name")
+            val whoReplied = if (mine) tr("You") else who.optString("display_name")
             val target = if (r.optBoolean("mine")) (if (mine) "yourself" else "you") else (if (mine) who.optString("display_name") else "themselves")
             column.addView(LinearLayout(c).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 addView(c.icon(R.drawable.ic_reply, Ui.MUTED, 14, 1).apply { isClickable = false; background = null }, LinearLayout.LayoutParams(c.dp(14), c.dp(14)))
-                addView(c.label(12f, Ui.MUTED).apply { text = "$whoReplied replied to $target"; setPadding(c.dp(6), 0, 0, 0) })
+                addView(c.label(12f, Ui.MUTED).apply { text = tr("{} replied to {}", whoReplied, target); setPadding(c.dp(6), 0, 0, 0) })
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = if (mine) Gravity.END else Gravity.START; bottomMargin = c.dp(3) })
             column.addView(c.label(14f, Skins.shade(0xB8), lines = 2).apply {
                 text = r.optString("body")
@@ -500,13 +500,13 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
             setOnClickListener { run() }
         }
         val grow = { LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) }
-        if (!inChannel) actions.addView(item(R.drawable.ic_reply, "Reply") { replyingTo = m; updateReplyBar(); dismissSelection(); field.requestFocus(); (c.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(field, 0) }, grow())
-        actions.addView(item(R.drawable.ic_copy, "Copy") {
+        if (!inChannel) actions.addView(item(R.drawable.ic_reply, tr("Reply")) { replyingTo = m; updateReplyBar(); dismissSelection(); field.requestFocus(); (c.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(field, 0) }, grow())
+        actions.addView(item(R.drawable.ic_copy, tr("Copy")) {
             (c.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("message", m.optString("body")))
             dismissSelection()
-            c.say("Copied")
+            c.say(tr("Copied"))
         }, grow())
-        actions.addView(item(R.drawable.ic_share, "Share") {
+        actions.addView(item(R.drawable.ic_share, tr("Share")) {
             dismissSelection()
             c.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, m.optString("body")), null))
         }, grow())
@@ -528,7 +528,7 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
         val who = person
         replyBar.addView(LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
-            addView(c.label(13f, Ui.TEXT, bold = true).apply { text = "Replying to " + if (m.optBoolean("mine")) "yourself" else who?.optString("display_name").orEmpty() })
+            addView(c.label(13f, Ui.TEXT, bold = true).apply { text = if (m.optBoolean("mine")) tr("Replying to yourself") else tr("Replying to {}", who?.optString("display_name").orEmpty()) })
             addView(c.label(13f, Ui.MUTED).apply { text = m.optString("body") })
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         replyBar.addView(c.icon(R.drawable.ic_close, Ui.MUTED, 36, 8).apply { setOnClickListener { replyingTo = null; updateReplyBar() } })
@@ -593,7 +593,7 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
     private fun openPhotos(urls: List<String>) {
         shots = urls
         if (urls.size == 1) { showShot(0); viewer.visibility = VISIBLE; return }
-        albumTitle.text = "${urls.size} photos"
+        albumTitle.text = tr("{} photos", urls.size)
         albumGrid.removeAllViews()
         val side = (c.resources.displayMetrics.widthPixels - c.dp(20) - c.dp(24)) / 2
         urls.forEachIndexed { i, url ->
@@ -692,12 +692,12 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
     fun onPermissionResult(requestCode: Int, granted: Boolean) {
         when (requestCode) {
             21 -> if (granted) openTray() else browse()
-            22 -> if (granted) startRecording() else c.say("Allow the microphone to send voice messages.")
+            22 -> if (granted) startRecording() else c.say(tr("Allow the microphone to send voice messages."))
         }
     }
 
     private fun pendingMedia(kind: String, seconds: Int): JSONObject =
-        JSONObject().put("id", -1).put("mine", true).put("body", if (kind == "image") "\uD83D\uDCF7 Photo" else "\uD83C\uDFA4 Voice message").put("at", System.currentTimeMillis() / 1000)
+        JSONObject().put("id", -1).put("mine", true).put("body", if (kind == "image") "\uD83D\uDCF7 " + tr("Photo") else "\uD83C\uDFA4 " + tr("Voice message")).put("at", System.currentTimeMillis() / 1000)
             .put("media", JSONObject().put("kind", kind).put("pending", true).put("seconds", seconds).put("url", "").put("expired", false))
 
     /** Shows [placeholder] at once, runs [work] on a worker thread, and swaps in what the server answers. */
@@ -726,7 +726,7 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
         updateReplyBar()
         for (uri in uris) deliver(pendingMedia("image", 0)) { placeholder ->
             val bytes = ChatMedia.photo(c, uri)
-            if (bytes == null) JSONObject().put("error", "That photo could not be read.") else {
+            if (bytes == null) JSONObject().put("error", tr("That photo could not be read.")) else {
                 // The photo shows in the conversation as soon as it is ready; the upload carries on behind it.
                 val copy = java.io.File(c.cacheDir, "sent-${System.nanoTime()}.jpg").also { it.writeBytes(bytes) }
                 post { placeholder.optJSONObject("media")?.put("local", copy.path); draw(true) }
@@ -737,7 +737,7 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
 
     private fun startRecording() {
         if (!ChatMedia.has(c, Manifest.permission.RECORD_AUDIO)) { (c as Activity).requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 22); return }
-        if (!recorder.start()) { c.say("Could not start recording."); return }
+        if (!recorder.start()) { c.say(tr("Could not start recording.")); return }
         VoicePlayer.stop()
         recording = true
         hideKeyboard()
@@ -769,7 +769,7 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
         val who = person
         if (!send || who == null) { recorder.cancel(); return }
         val done = recorder.finish()
-        if (done == null) { c.say("Hold on a little longer to record."); return }
+        if (done == null) { c.say(tr("Hold on a little longer to record.")); return }
         val (file, seconds) = done
         val replyId = replyingTo?.optLong("id") ?: 0
         replyingTo = null
@@ -787,7 +787,7 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
         val maxWidth = (c.resources.displayMetrics.widthPixels * 0.62f).toInt()
         if (media.optBoolean("expired")) {
             return c.label(14f, Ui.MUTED, lines = 2).apply {
-                text = (if (kind == "image") "Photo" else "Voice message") + " expired"
+                text = (if (kind == "image") tr("Photo") else tr("Voice message")) .let { tr("{} expired", it) }
                 background = roundRect(Ui.RAISED, c.dp(18))
                 setPadding(c.dp(14), c.dp(10), c.dp(14), c.dp(10))
             }
@@ -796,7 +796,7 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
             return FrameLayout(c).apply {
                 background = roundRect(if (kind == "voice" && mine) Ui.GREEN else Ui.RAISED, c.dp(18))
                 alpha = 0.6f
-                addView(c.label(14f, if (kind == "voice" && mine) Ui.CHROME else Ui.MUTED).apply { text = if (kind == "image") "Sending photo\u2026" else "Sending voice message\u2026"; setPadding(c.dp(16), c.dp(12), c.dp(16), c.dp(12)) })
+                addView(c.label(14f, if (kind == "voice" && mine) Ui.CHROME else Ui.MUTED).apply { text = if (kind == "image") tr("Sending photo…") else tr("Sending voice message…"); setPadding(c.dp(16), c.dp(12), c.dp(16), c.dp(12)) })
             }
         }
         val url = media.optString("url")

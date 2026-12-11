@@ -15,7 +15,7 @@ object Blend {
     /** Asks which friend to blend with, then makes it. */
     fun choose(activity: Activity, host: SongHost) {
         if (!Account.signedIn) {
-            activity.say("Sign in from the Friends tab to blend with a friend.")
+            activity.say(tr("Sign in from the Friends tab to blend with a friend."))
             return
         }
         Thread {
@@ -23,10 +23,10 @@ object Blend {
             val list = (0 until (friends?.length() ?: 0)).map { friends!!.getJSONObject(it) }
             activity.runOnUiThread {
                 if (list.isEmpty()) {
-                    activity.say("Add a friend first, then you can blend your music.")
+                    activity.say(tr("Add a friend first, then you can blend your music."))
                     return@runOnUiThread
                 }
-                Sheet.show(activity, "Blend with", "Mix your music with a friend's", null, list.map { friend ->
+                Sheet.show(activity, tr("Blend with"), tr("Mix your music with a friend's"), null, list.map { friend ->
                     Sheet.Option(friend.optString("display_name"), R.drawable.ic_blend) { make(activity, host, friend.optString("id"), friend.optString("display_name")) }
                 })
             }
@@ -34,7 +34,7 @@ object Blend {
     }
 
     fun make(activity: Activity, host: SongHost, friendId: String, friendName: String) {
-        activity.say("Blending with $friendName...")
+        activity.say(tr("Blending with {}...", friendName))
         // Read the library on the main thread, then do the rest away from it.
         val mine = (Library.favorites + Library.history).distinctBy { it.id }.filter { !Library.isDisliked(it.id) }
         Thread {
@@ -48,8 +48,8 @@ object Blend {
                     activity.say(
                         when {
                             error.isNotEmpty() -> error
-                            mine.isEmpty() -> "Like or play a few songs first, so there is something to blend."
-                            else -> "$friendName has not shared any songs yet."
+                            mine.isEmpty() -> tr("Like or play a few songs first, so there is something to blend.")
+                            else -> tr("{} has not shared any songs yet.", friendName)
                         },
                     )
                 }
@@ -78,7 +78,7 @@ object Blend {
             activity.runOnUiThread {
                 val playlist = Library.createPlaylist("Blend: You & $friendName")
                 songs.forEach { Library.addTo(playlist, it) }
-                activity.ask("You and $friendName: $match% match", "${shared.size} songs you both have, ${songs.size} in all. It is saved in Your Library as \"${playlist.name}\".", ok = "Play", cancel = "Close") {
+                activity.ask(tr("You and {}: {}% match", friendName, match), tr("{} songs you both have, {} in all. It is saved in Your Library as \"{}\".", shared.size, songs.size, playlist.name), ok = tr("Play"), cancel = tr("Close")) {
                     Playback.nextSource = playlist.name
                     host.play(songs, 0)
                 }

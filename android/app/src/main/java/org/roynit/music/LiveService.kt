@@ -27,11 +27,11 @@ class LiveService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val manager = getSystemService(NotificationManager::class.java)
         if (manager.getNotificationChannel(CHANNEL) == null) {
-            manager.createNotificationChannel(NotificationChannel(CHANNEL, "Instant messages", NotificationManager.IMPORTANCE_MIN).apply { setShowBadge(false) })
+            manager.createNotificationChannel(NotificationChannel(CHANNEL, tr("Instant messages"), NotificationManager.IMPORTANCE_MIN).apply { setShowBadge(false) })
         }
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).putExtra("tab", 3), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val note = Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_send).setContentTitle("Roy Music")
-            .setContentText("Ready for new messages").setContentIntent(open).setOngoing(true).setCategory(Notification.CATEGORY_SERVICE).build()
+            .setContentText(tr("Ready for new messages")).setContentIntent(open).setOngoing(true).setCategory(Notification.CATEGORY_SERVICE).build()
         if (Build.VERSION.SDK_INT >= 34) startForeground(ID, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(ID, note)
         if (!running) {
             running = true
@@ -74,10 +74,10 @@ class LiveService : Service() {
         val prefs = getSharedPreferences("roy_update", Context.MODE_PRIVATE)
         if (prefs.getString("told", "") == release.version) return
         val manager = getSystemService(NotificationManager::class.java)
-        if (manager.getNotificationChannel(UPDATES) == null) manager.createNotificationChannel(NotificationChannel(UPDATES, "App updates", NotificationManager.IMPORTANCE_DEFAULT))
+        if (manager.getNotificationChannel(UPDATES) == null) manager.createNotificationChannel(NotificationChannel(UPDATES, tr("App updates"), NotificationManager.IMPORTANCE_DEFAULT))
         val open = PendingIntent.getActivity(this, 1, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        manager.notify(7101, Notification.Builder(this, UPDATES).setSmallIcon(R.drawable.ic_send).setContentTitle("Roy Music ${release.version} is available")
-            .setContentText("Tap to update").setStyle(Notification.BigTextStyle().bigText(Updater.summary(release.notes))).setContentIntent(open).setAutoCancel(true).build())
+        manager.notify(7101, Notification.Builder(this, UPDATES).setSmallIcon(R.drawable.ic_send).setContentTitle(tr("Roy Music {} is available", release.version))
+            .setContentText(tr("Tap to update")).setStyle(Notification.BigTextStyle().bigText(Updater.summary(release.notes))).setContentIntent(open).setAutoCancel(true).build())
         prefs.edit().putString("told", release.version).apply()
     }
 

@@ -231,9 +231,9 @@ impl App {
     pub(super) fn settings_custom(&mut self, ui: &mut egui::Ui, q: &str) {
         let before = (self.appearance.skin.clone(), self.appearance.effects);
         if q.is_empty() {
-            ui.label(RichText::new("Change how Roy Music looks. Only the colours change; everything stays where it is.").color(skins::muted()));
+            ui.label(RichText::new(tr("Change how Roy Music looks. Only the colours change; everything stays where it is.")).color(skins::muted()));
             ui.add_space(10.);
-            for (title, pop) in [("Classic", false), ("Pop", true)] {
+            for (title, pop) in [(tr("Classic"), false), ("Pop", true)] {
                 ui.label(RichText::new(title).size(17.).bold());
                 ui.add_space(6.);
                 ui.horizontal_wrapped(|ui| {
@@ -247,13 +247,13 @@ impl App {
                 ui.add_space(14.);
             }
         }
-        Self::row(ui, q, "Moving background", "Snow, leaves, fish, petals, shooting stars, aurora and smoke, for the skins that have them", "custom skin effect animation background", |ui| {
-            Self::toggle(ui, &mut self.appearance.effects, "Moving background");
+        Self::row(ui, q, tr("Moving background"), tr("Snow, leaves, fish, petals, shooting stars, aurora and smoke, for the skins that have them"), "custom skin effect animation background", |ui| {
+            Self::toggle(ui, &mut self.appearance.effects, tr("Moving background"));
         });
         if q.is_empty() || Self::matches(q, &["lyrics style effect background glitch rise neon city rain picture"]) {
             ui.add_space(18.);
-            ui.label(RichText::new("Lyrics").size(20.).bold());
-            ui.label(RichText::new("The look of the lyrics for every song. To give one song its own look, open its lyrics and press Style.").color(skins::muted()));
+            ui.label(RichText::new(tr("Lyrics")).size(20.).bold());
+            ui.label(RichText::new(tr("The look of the lyrics for every song. To give one song its own look, open its lyrics and press Style.")).color(skins::muted()));
             ui.add_space(10.);
             let all = std::mem::replace(&mut self.lyric_style_all, true);
             self.lyric_pickers(ui, None);

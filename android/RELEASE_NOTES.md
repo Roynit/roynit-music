@@ -1,4 +1,5 @@
 # Roy Music for Android
 
-- Edit profile is simpler: Change cover and Remove are small buttons on the cover, tap your picture to change it, and a small x removes it.
-- A friend's profile shows Member since and Friends since side by side.
+- Roy Music now speaks Vietnamese, and in Beta: German, Korean, Japanese and Simplified Chinese. Pick one in the menu, under Language; it follows your account to your PC.
+- Until you pick one, Roy Music uses the language of your phone. Song, artist and playlist names stay as they are.
+- Report a wrong translation, in the same list, opens a page where you can tell us about it.

@@ -287,11 +287,13 @@ fn account_merge_takes_the_newest_skin() {
     library.settings.insert("appearance".into(), json!({"skin":"aurora","effects":true}));
     library.settings.insert("skin_at".into(), json!(100));
     assert_eq!(Snapshot::from_library(&library).prefs.unwrap().skin, "aurora");
-    let older = Snapshot { prefs: Some(Prefs { skin: "light".into(), effects: false, at: 50 }), ..Default::default() };
+    let older = Snapshot { prefs: Some(Prefs { skin: "light".into(), effects: false, lang: None, at: 50 }), ..Default::default() };
     older.merge_into(&mut library);
     assert_eq!(library.settings["appearance"]["skin"], "aurora");
-    let newer = Snapshot { prefs: Some(Prefs { skin: "sakura".into(), effects: false, at: 200 }), ..Default::default() };
+    assert!(library.settings["appearance"].get("lang").is_none(), "an older version without a language must not reset it");
+    let newer = Snapshot { prefs: Some(Prefs { skin: "sakura".into(), effects: false, lang: Some("vi".into()), at: 200 }), ..Default::default() };
     newer.merge_into(&mut library);
     assert_eq!(library.settings["appearance"]["skin"], "sakura");
+    assert_eq!(library.settings["appearance"]["lang"], "vi");
     assert_eq!(library.settings["appearance"]["effects"], false);
 }

@@ -71,9 +71,12 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
     private var loading = false
     private val chosen = HashMap<String, Int>() // item id -> variant index
 
-    private val tabs = listOf("quests" to "Quests", "decoration" to "Avatar", "nameplate" to "Nameplates", "frame" to "Frames", "effect" to "Effects", LyricLook.FX to "Lyric effects", LyricLook.BG to "Lyric backgrounds")
+    private val tabs = listOf("quests" to tr("Quests"), "decoration" to tr("Avatar"), "nameplate" to tr("Nameplates"), "frame" to tr("Frames"), "effect" to tr("Effects"), LyricLook.FX to tr("Lyric effects"), LyricLook.BG to tr("Lyric backgrounds"))
 
     private enum class Kind { Primary, Quiet, Off }
+
+    /** The server sends quest titles in English; only their numbers vary. */
+    private fun questTitle(title: String) = Regex("\\d+").let { n -> tr(n.replace(title, "{}"), *n.findAll(title).map { it.value }.toList().toTypedArray()) }
 
     private fun grouped(n: Int) = String.format(Locale.US, "%,d", n)
 
@@ -134,8 +137,8 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
             addView(LinearLayout(c).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(c.dp(6), 0, c.dp(8), 0)
-                addView(c.label(28f, Ui.TEXT, bold = true).apply { text = "Shop" })
-                addView(c.label(13f, Ui.MUTED, lines = 2).apply { text = "Spend the Orbs you earn by listening."; setPadding(0, c.dp(2), 0, 0) })
+                addView(c.label(28f, Ui.TEXT, bold = true).apply { text = tr("Shop") })
+                addView(c.label(13f, Ui.MUTED, lines = 2).apply { text = tr("Spend the Orbs you earn by listening."); setPadding(0, c.dp(2), 0, 0) })
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(chip(grouped(Shop.orbs), 17f, 20, Skins.overlay(36), 40))
         }
@@ -165,7 +168,7 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
     private fun drawQuests(body: LinearLayout) {
         val q = quests
         if (q == null) {
-            body.addView(c.label(14f, Ui.MUTED).apply { text = if (loading) "Loading your quests…" else "Could not load your quests. Pull back and try again."; setPadding(0, c.dp(20), 0, 0) })
+            body.addView(c.label(14f, Ui.MUTED).apply { text = if (loading) tr("Loading your quests…") else tr("Could not load your quests. Pull back and try again."); setPadding(0, c.dp(20), 0, 0) })
             return
         }
         val list = q.optJSONArray("quests") ?: return
@@ -174,10 +177,10 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
         val weekly = all.filter { it.optString("tier") == "weekly" }
         val day = q.optLong("resets_in")
         val week = q.optLong("week_resets_in")
-        section(body, "Daily quests", "New quests in ${day / 3600}h ${day / 60 % 60}m", daily, 12)
-        if (weekly.isNotEmpty()) section(body, "Weekly quests", "New quests in ${week / 86400}d ${week / 3600 % 24}h", weekly, 26)
+        section(body, tr("Daily quests"), tr("New quests in {}h {}m", day / 3600, day / 60 % 60), daily, 12)
+        if (weekly.isNotEmpty()) section(body, tr("Weekly quests"), tr("New quests in {}d {}h", week / 86400, week / 3600 % 24), weekly, 26)
         body.addView(c.label(12f, Ui.MUTED, lines = 4).apply {
-            text = "Daily quests pay once a day and weekly ones once a week. Days start at midnight in Vietnam, weeks on Monday. Orbs are earned only by listening, and they cannot be turned into money."
+            text = tr("Daily quests pay once a day and weekly ones once a week. Days start at midnight in Vietnam, weeks on Monday. Orbs are earned only by listening, and they cannot be turned into money.")
             ellipsize = null
             setPadding(0, c.dp(18), 0, 0)
         })
@@ -192,7 +195,7 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
             addView(c.label(12f, Ui.MUTED).apply { text = resets })
         }, matchWrap)
         body.addView(c.label(12f, Ui.MUTED, lines = 2).apply {
-            text = "$claimed of ${quests.size} claimed. Listen with Roy Music to make progress."
+            text = tr("{} of {} claimed. Listen with Roy Music to make progress.", claimed, quests.size)
             ellipsize = null
             setPadding(0, c.dp(4), 0, c.dp(4))
         })
@@ -223,10 +226,10 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
                 addView(QuestRing(c, fraction, done, color), LinearLayout.LayoutParams(c.dp(48), c.dp(48)))
                 addView(LinearLayout(c).apply {
                     orientation = LinearLayout.VERTICAL
-                    addView(c.label(16f, if (claimed) Ui.MUTED else Ui.TEXT, bold = true, lines = 2).apply { text = quest.optString("title") })
+                    addView(c.label(16f, if (claimed) Ui.MUTED else Ui.TEXT, bold = true, lines = 2).apply { text = questTitle(quest.optString("title")) })
                     addView(LinearLayout(c).apply {
                         gravity = Gravity.CENTER_VERTICAL
-                        addView(c.label(12f, color, bold = true).apply { text = tier.uppercase() })
+                        addView(c.label(12f, color, bold = true).apply { text = tr(tier).uppercase() })
                         addView(c.label(12f, Ui.MUTED).apply { text = "$progress / $target"; setPadding(c.dp(8), 0, 0, 0) })
                     }, matchWrap.apply { topMargin = c.dp(4) })
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = c.dp(12); marginEnd = c.dp(8) })
@@ -239,9 +242,9 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
             addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, c.dp(5)).apply { topMargin = c.dp(12) })
             addView(
                 when {
-                    claimed -> pill("Claimed", Kind.Off)
-                    done -> pill("Claim", Kind.Primary) { act("/quests/claim", JSONObject().put("id", quest.optString("id"))) { r -> quests = r; Shop.orbs = r.optInt("orbs", Shop.orbs); c.say("Orbs added") } }
-                    else -> pill("Keep listening", Kind.Off)
+                    claimed -> pill(tr("Claimed"), Kind.Off)
+                    done -> pill(tr("Claim"), Kind.Primary) { act("/quests/claim", JSONObject().put("id", quest.optString("id"))) { r -> quests = r; Shop.orbs = r.optInt("orbs", Shop.orbs); c.say(tr("Orbs added")) } }
+                    else -> pill(tr("Keep listening"), Kind.Off)
                 },
                 matchWrap.apply { topMargin = c.dp(12) },
             )
@@ -252,7 +255,7 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
     private fun drawItems(body: LinearLayout, kind: String) {
         val lyric = kind == LyricLook.FX || kind == LyricLook.BG
         if (lyric) body.addView(c.label(13f, Ui.MUTED, lines = 3).apply {
-            text = (if (kind == LyricLook.FX) "How the words appear" else "Behind the words") + " on the lyrics page. \"Use\" sets it for every song; Style on the lyrics page can set it for one song."
+            text = (if (kind == LyricLook.FX) tr("How the words appear") else tr("Behind the words")) + tr(" on the lyrics page. \"Use\" sets it for every song; Style on the lyrics page can set it for one song.")
             ellipsize = null
             setPadding(0, c.dp(8), 0, 0)
         })
@@ -313,7 +316,7 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
             "nameplate" -> {
                 Shop.plate(c, JSONObject().put("nameplate", key))?.let { d ->
                     stage.addView(View(c).apply { background = d }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, c.dp(64), Gravity.CENTER).apply { setMargins(c.dp(8), 0, c.dp(8), 0) })
-                    stage.addView(c.label(15f, Ui.TEXT, bold = true).apply { text = Account.name.ifEmpty { "Your name" } }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL or Gravity.START).apply { marginStart = c.dp(24) })
+                    stage.addView(c.label(15f, Ui.TEXT, bold = true).apply { text = Account.name.ifEmpty { tr("Your name") } }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL or Gravity.START).apply { marginStart = c.dp(24) })
                 }
             }
             "frame" -> {
@@ -359,16 +362,16 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
         }
         val need = item.price - Shop.orbs
         val action = when {
-            lyric && owns -> pill(if (wearing) "In use for every song" else "Use for every song", if (wearing) Kind.Off else Kind.Primary) {
+            lyric && owns -> pill(if (wearing) tr("In use for every song") else tr("Use for every song"), if (wearing) Kind.Off else Kind.Primary) {
                 val off = if (item.kind == LyricLook.FX) "lfx_classic:default" else "lbg_none:default"
-                if (LyricLook.choose(c, null, item.kind, if (wearing) off else key)) { if (!wearing) c.say("${item.name} is on for every song"); onChange() }
+                if (LyricLook.choose(c, null, item.kind, if (wearing) off else key)) { if (!wearing) c.say(tr("{} is on for every song", item.name)); onChange() }
             }
-            wearing -> pill("Wearing", Kind.Quiet) { act("/me/equip", JSONObject().put("kind", item.kind).put("item", JSONObject.NULL)) { Shop.apply(it) } }
-            owns -> pill("Wear", Kind.Primary) { act("/me/equip", JSONObject().put("kind", item.kind).put("item", item.id).put("variant", variant.id)) { Shop.apply(it); c.say("${item.name} is on") } }
+            wearing -> pill(tr("Wearing"), Kind.Quiet) { act("/me/equip", JSONObject().put("kind", item.kind).put("item", JSONObject.NULL)) { Shop.apply(it) } }
+            owns -> pill(tr("Wear"), Kind.Primary) { act("/me/equip", JSONObject().put("kind", item.kind).put("item", item.id).put("variant", variant.id)) { Shop.apply(it); c.say(tr("{} is on", item.name)) } }
             need > 0 -> pill(grouped(item.price), Kind.Off, withOrb = true)
             else -> pill(grouped(item.price), Kind.Primary, withOrb = true) {
-                (c as Activity).ask("Buy ${item.name}?", "${variant.label} for ${item.price} Orbs. You have ${Shop.orbs}.", ok = "Buy") {
-                    act("/shop/buy", JSONObject().put("item", item.id).put("variant", variant.id)) { Shop.apply(it); LyricLook.take(c, it); c.say("${item.name} is yours") }
+                (c as Activity).ask(tr("Buy {}?", item.name), tr("{} for {} Orbs. You have {}.", variant.label, item.price, Shop.orbs), ok = tr("Buy")) {
+                    act("/shop/buy", JSONObject().put("item", item.id).put("variant", variant.id)) { Shop.apply(it); LyricLook.take(c, it); c.say(tr("{} is yours", item.name)) }
                 }
             }
         }
@@ -379,7 +382,7 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
             clipChildren = false
             addView(stage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, c.dp(h)))
             addView(c.label(15f, Ui.TEXT, bold = true).apply { text = item.name; setPadding(c.dp(2), c.dp(10), 0, 0) })
-            addView(c.label(12f, Ui.MUTED, lines = 2).apply { text = variant.label + if (!owns && item.variants.indices.any(::has)) " · you own another colour" else ""; setPadding(c.dp(2), c.dp(2), 0, 0) })
+            addView(c.label(12f, Ui.MUTED, lines = 2).apply { text = variant.label + if (!owns && item.variants.indices.any(::has)) tr(" · you own another colour") else ""; setPadding(c.dp(2), c.dp(2), 0, 0) })
             addView(swatches, matchWrap)
             addView(action, matchWrap)
         }

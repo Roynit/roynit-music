@@ -109,7 +109,7 @@ object Updater {
     fun launch(activity: Activity, file: File) {
         if (!activity.packageManager.canRequestPackageInstalls()) {
             // Android asks the user once to let this app install updates.
-            activity.say("Allow Roy Music to install updates, then tap Update again.")
+            activity.say(tr("Allow Roy Music to install updates, then tap Update again."))
             activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${activity.packageName}")))
             return
         }
@@ -122,7 +122,7 @@ object Updater {
 
     /** Download, check, install. Returns an error text, or null. Worker thread. */
     fun install(activity: Activity, release: Release): String? {
-        val file = download(activity, release) ?: return "The update could not be downloaded or did not match its checksum"
+        val file = download(activity, release) ?: return tr("The update could not be downloaded or did not match its checksum")
         activity.runOnUiThread { launch(activity, file) }
         return null
     }

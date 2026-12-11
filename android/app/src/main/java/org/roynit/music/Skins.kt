@@ -72,6 +72,7 @@ object Skins {
     /** Reads the saved skin and fills in [Ui]. Call before any view is built. */
     fun load(context: Context) {
         val p = prefs(context)
+        I18n.load(context, p.getString("lang", "").orEmpty())
         apply(find(p.getString("skin", ORIGINAL) ?: ORIGINAL), p.getBoolean("effects", true))
     }
 
@@ -82,14 +83,25 @@ object Skins {
         SkinSync.later(context)
     }
 
+    /** The language picked in the menu; empty follows the phone. It travels with the skin, under the same time. */
+    fun chooseLanguage(context: Context, lang: String) {
+        prefs(context).edit().putString("lang", lang).putLong("at", System.currentTimeMillis() / 1000).apply()
+        I18n.load(context, lang)
+        SkinSync.later(context)
+    }
+
+    fun language(context: Context) = prefs(context).getString("lang", "").orEmpty()
+
     /** Set by the main screen: a skin picked on another device arrived, so the screens are built again. */
     var changed: (() -> Unit)? = null
 
     fun savedAt(context: Context) = prefs(context).getLong("at", 0)
 
     /** Takes a choice made on another device, without marking it as a new local change. */
-    fun adopt(context: Context, id: String, effects: Boolean, at: Long) {
-        prefs(context).edit().putString("skin", id).putBoolean("effects", effects).putLong("at", at).apply()
+    fun adopt(context: Context, id: String, effects: Boolean, at: Long, lang: String?) {
+        val language = lang ?: language(context)
+        I18n.load(context, language)
+        prefs(context).edit().putString("lang", language).putString("skin", id).putBoolean("effects", effects).putLong("at", at).apply()
         apply(find(id), effects)
     }
 

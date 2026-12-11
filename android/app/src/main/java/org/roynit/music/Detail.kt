@@ -102,7 +102,7 @@ class DetailView(context: Context, private val host: SongHost) : FrameLayout(con
                 if (loadedId != item.id) return@post
                 songs = found
                 adapter.songs = if (item.kind == "artist") found.take(10) else found
-                val note = reply?.optString("error").orEmpty().ifEmpty { if (found.isEmpty() && others.isEmpty()) "Nothing to show here yet" else "" }
+                val note = reply?.optString("error").orEmpty().ifEmpty { if (found.isEmpty() && others.isEmpty()) tr("Nothing to show here yet") else "" }
                 drawHeader(item, note)
                 drawFooter(item, others)
             }
@@ -172,7 +172,7 @@ class DetailView(context: Context, private val host: SongHost) : FrameLayout(con
             addView(play, LinearLayout.LayoutParams(c.dp(56), c.dp(56)))
         }
         box.addView(actions)
-        if (item.kind == "artist" && songs.isNotEmpty()) box.addView(c.label(20f, Ui.TEXT, bold = true).apply { text = "Popular"; setPadding(c.dp(16), c.dp(8), c.dp(16), c.dp(4)) })
+        if (item.kind == "artist" && songs.isNotEmpty()) box.addView(c.label(20f, Ui.TEXT, bold = true).apply { text = tr("Popular"); setPadding(c.dp(16), c.dp(8), c.dp(16), c.dp(4)) })
         header = box
         list.addHeaderView(box, null, false)
         list.adapter = adapter
@@ -188,19 +188,19 @@ class DetailView(context: Context, private val host: SongHost) : FrameLayout(con
         if (songs.isEmpty()) return
         val playlist = Library.createPlaylist(item.title)
         songs.forEach { Library.addTo(playlist, it) }
-        c.say("Saved \"${item.title}\" to Your Library")
+        c.say(tr("Saved \"{}\" to Your Library", item.title))
     }
 
     private fun downloadAll(item: Item) {
         if (songs.isEmpty()) return
         Downloads.queue(c, songs)
-        c.say("Downloading ${songs.size} songs for offline")
+        c.say(tr("Downloading {} songs for offline", songs.size))
     }
 
     /** Albums and similar artists under the songs. */
     private fun drawFooter(item: Item, others: List<Item>) {
         footer.removeAllViews()
-        val groups = linkedMapOf("album" to "Discography", "artist" to "Fans also like", "playlist" to "Playlists", "podcast" to "Podcasts")
+        val groups = linkedMapOf("album" to tr("Discography"), "artist" to tr("Fans also like"), "playlist" to tr("Playlists"), "podcast" to tr("Podcasts"))
         for ((kind, title) in groups) {
             val ofKind = others.filter { it.kind == kind && it.id != item.id }
             if (ofKind.isEmpty()) continue

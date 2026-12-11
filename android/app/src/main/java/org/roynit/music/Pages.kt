@@ -48,7 +48,7 @@ class HomePage(context: Context, host: SongHost) : Page(context, host) {
     private val list = ListView(context).apply { divider = null; if (!Skins.seeThrough) setBackgroundColor(Ui.BG) }
     private val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val status = c.status()
-    private val feedTitle = c.label(20f, Ui.TEXT, bold = true).apply { text = "From YouTube Music" }
+    private val feedTitle = c.label(20f, Ui.TEXT, bold = true).apply { text = tr("From YouTube Music") }
     private var mixes = emptyList<Pair<String, List<Song>>>()
     private var picks = emptyList<Song>()
     private var loaded = false
@@ -128,7 +128,7 @@ class HomePage(context: Context, host: SongHost) : Page(context, host) {
             val row = LinearLayout(c).apply { setPadding(c.dp(12), 0, c.dp(8), 0) }
             for (name in listOf("All", "Mixes", "Recent", "Friends")) {
                 row.addView(c.label(14f, if (chip == name) Ui.CHROME else Ui.TEXT, bold = true).apply {
-                    text = name
+                    text = tr(name)
                     background = roundRect(if (chip == name) Ui.GREEN else Ui.SURFACE, c.dp(18))
                     setPadding(c.dp(16), c.dp(8), c.dp(16), c.dp(8))
                     setOnClickListener { chip = name; if (name == "Friends") loadFriendsNow(); draw() }
@@ -139,8 +139,8 @@ class HomePage(context: Context, host: SongHost) : Page(context, host) {
         body.addView(top)
         when (chip) {
             "Mixes" -> {
-                if (mixes.isNotEmpty()) mixStrip() else body.addView(note("Your mixes appear after you like or play a few songs."))
-                if (picks.isNotEmpty()) strip("Recommended for you", picks)
+                if (mixes.isNotEmpty()) mixStrip() else body.addView(note(tr("Your mixes appear after you like or play a few songs.")))
+                if (picks.isNotEmpty()) strip(tr("Recommended for you"), picks)
             }
             "Recent" -> {
                 quickPicks()
@@ -151,7 +151,7 @@ class HomePage(context: Context, host: SongHost) : Page(context, host) {
                 quickPicks()
                 if (mixes.isNotEmpty()) mixStrip()
                 recent()
-                if (picks.isNotEmpty()) strip("Recommended for you", picks)
+                if (picks.isNotEmpty()) strip(tr("Recommended for you"), picks)
             }
         }
     }
@@ -173,13 +173,13 @@ class HomePage(context: Context, host: SongHost) : Page(context, host) {
     }
 
     private fun friendActivity() {
-        body.addView(heading("Friend activity"))
+        body.addView(heading(tr("Friend activity")))
         if (!Account.signedIn) {
-            body.addView(note("Sign in from the Friends tab to see what your friends are listening to."))
+            body.addView(note(tr("Sign in from the Friends tab to see what your friends are listening to.")))
             return
         }
         if (friendsNow.isEmpty()) {
-            body.addView(note("Nobody is listening right now."))
+            body.addView(note(tr("Nobody is listening right now.")))
             return
         }
         for (friend in friendsNow) {
@@ -205,7 +205,7 @@ class HomePage(context: Context, host: SongHost) : Page(context, host) {
                     LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = c.dp(12) },
                 )
                 addView(c.label(12f, Ui.CHROME, bold = true).apply {
-                    text = "Listen along"
+                    text = tr("Listen along")
                     background = roundRect(Ui.GREEN, c.dp(14))
                     setPadding(c.dp(12), c.dp(6), c.dp(12), c.dp(6))
                 })
@@ -217,13 +217,13 @@ class HomePage(context: Context, host: SongHost) : Page(context, host) {
 
     /** Plays what a friend is playing, then carries on with songs like it. */
     private fun listenAlong(name: String, title: String, artist: String) {
-        c.say("Listening along with $name...")
+        c.say(tr("Listening along with {}...", name))
         Thread {
             val first = songsOf(JSONObject(Core.search("$title $artist"))).firstOrNull()
             val rest = if (first == null) emptyList() else suggestionsOf(JSONObject(Core.radio(first.id, 30))).filter { it.id != first.id }
             post {
                 if (first == null) {
-                    c.say("Could not find that song")
+                    c.say(tr("Could not find that song"))
                 } else {
                     Playback.nextSource = "$name's session"
                     host.play(listOf(first) + rest, 0)
@@ -232,11 +232,14 @@ class HomePage(context: Context, host: SongHost) : Page(context, host) {
         }.start()
     }
 
+    /** Mix names come from the core in English. */
+    private fun mixName(name: String) = if (name.startsWith("Because you liked ")) tr("Because you liked {}", name.removePrefix("Because you liked ")) else tr(name)
+
     private fun quickPicks() {
         class Pick(val title: String, val song: Song?, val go: () -> Unit)
         val tiles = ArrayList<Pick>()
-        if (Library.favorites.isNotEmpty()) tiles += Pick("Liked songs", Library.favorites.first()) { host.play(Library.favorites.toList(), 0) }
-        mixes.take(3).forEach { (name, songs) -> tiles += Pick(name, songs.firstOrNull()) { host.play(songs, 0) } }
+        if (Library.favorites.isNotEmpty()) tiles += Pick(tr("Liked songs"), Library.favorites.first()) { host.play(Library.favorites.toList(), 0) }
+        mixes.take(3).forEach { (name, songs) -> tiles += Pick(mixName(name), songs.firstOrNull()) { host.play(songs, 0) } }
         val seen = HashSet<String>()
         val history = Library.history
         history.forEachIndexed { i, song -> if (tiles.size < 8 && seen.add(song.id)) tiles += Pick(song.title, song) { host.play(history, i) } }
@@ -259,7 +262,7 @@ class HomePage(context: Context, host: SongHost) : Page(context, host) {
     }
 
     private fun mixStrip() {
-        body.addView(heading("Mixes for you", "Refresh") { loadMixes(force = true) })
+        body.addView(heading(tr("Mixes for you"), tr("Refresh")) { loadMixes(force = true) })
         val row = LinearLayout(c).apply { setPadding(c.dp(16), 0, c.dp(4), 0) }
         for ((name, songs) in mixes) {
             val artists = songs.map { it.artist }.filter { it.isNotEmpty() }.distinct().take(3).joinToString(", ")
@@ -269,8 +272,8 @@ class HomePage(context: Context, host: SongHost) : Page(context, host) {
                 addView(LinearLayout(c).apply {
                     orientation = LinearLayout.VERTICAL
                     addView(cover(songs.firstOrNull(), 150, 10), LinearLayout.LayoutParams(c.dp(150), c.dp(150)))
-                    addView(c.label(14f, Ui.TEXT, bold = true).apply { text = name; setPadding(0, c.dp(8), 0, 0) })
-                    addView(c.label(12f, Ui.MUTED, lines = 2).apply { text = "${songs.size} songs - $artists"; setPadding(0, c.dp(2), 0, 0) })
+                    addView(c.label(14f, Ui.TEXT, bold = true).apply { text = mixName(name); setPadding(0, c.dp(8), 0, 0) })
+                    addView(c.label(12f, Ui.MUTED, lines = 2).apply { text = tr("{} songs - {}", songs.size, artists); setPadding(0, c.dp(2), 0, 0) })
                     setOnClickListener { host.play(songs, 0) }
                 })
                 // A visible way to keep the mix as a playlist, like the + on the PC app's cards.
@@ -282,7 +285,7 @@ class HomePage(context: Context, host: SongHost) : Page(context, host) {
                         if (Library.playlists.none { it.name == name }) {
                             val p = Library.createPlaylist(name)
                             songs.forEach { Library.addTo(p, it) }
-                            c.say("Saved \"$name\" to your playlists")
+                            c.say(tr("Saved \"{}\" to your playlists", name))
                         }
                     }
                 }, LayoutParams(c.dp(34), c.dp(30), Gravity.END or Gravity.TOP).apply { setMargins(0, c.dp(8), c.dp(8), 0) })
@@ -294,7 +297,7 @@ class HomePage(context: Context, host: SongHost) : Page(context, host) {
 
     private fun recent() {
         val history = Library.history.take(12)
-        if (history.isNotEmpty()) strip("Recently played", history)
+        if (history.isNotEmpty()) strip(tr("Recently played"), history)
     }
 
     private fun strip(title: String, songs: List<Song>) {
@@ -315,16 +318,16 @@ class HomePage(context: Context, host: SongHost) : Page(context, host) {
 
     private fun feedMenu(anchor: View) {
         val menu = SheetMenu(c, anchor)
-        menu.menu.add(0, 1, 0, "YouTube Music home")
-        menu.menu.add(0, 2, 1, "Charts")
-        menu.menu.add(0, 3, 2, "Radio from favorites")
-        menu.menu.add(0, 4, 3, "Radio from listening history")
+        menu.menu.add(0, 1, 0, tr("YouTube Music home"))
+        menu.menu.add(0, 2, 1, tr("Charts"))
+        menu.menu.add(0, 3, 2, tr("Radio from favorites"))
+        menu.menu.add(0, 4, 3, tr("Radio from listening history"))
         menu.setOnMenuItemClickListener {
             when (it.itemId) {
-                1 -> { feedTitle.text = "From YouTube Music"; load(force = true) }
-                2 -> feed("Charts") { Core.charts() }
-                3 -> radioFrom(Library.favorites.firstOrNull(), "Like a song first, then this makes a radio from your favorites.")
-                4 -> radioFrom(Library.history.firstOrNull(), "Play something first, then this makes a radio from your history.")
+                1 -> { feedTitle.text = tr("From YouTube Music"); load(force = true) }
+                2 -> feed(tr("Charts")) { Core.charts() }
+                3 -> radioFrom(Library.favorites.firstOrNull(), tr("Like a song first, then this makes a radio from your favorites."))
+                4 -> radioFrom(Library.history.firstOrNull(), tr("Play something first, then this makes a radio from your history."))
             }
             true
         }
@@ -336,23 +339,23 @@ class HomePage(context: Context, host: SongHost) : Page(context, host) {
             c.say(none)
             return
         }
-        c.say("Starting a radio from ${seed.title}...")
+        c.say(tr("Starting a radio from {}...", seed.title))
         Thread {
             val songs = listOf(seed) + suggestionsOf(JSONObject(Core.radio(seed.id, 40))).filter { it.id != seed.id }
-            post { if (songs.size > 1) host.play(songs, 0) else c.say("Could not make a radio right now") }
+            post { if (songs.size > 1) host.play(songs, 0) else c.say(tr("Could not make a radio right now")) }
         }.start()
     }
 
     private fun feed(title: String, fetch: () -> String) {
         feedTitle.text = title
-        status.text = "Loading..."
+        status.text = tr("Loading...")
         status.visibility = VISIBLE
         Thread {
             val reply = JSONObject(fetch())
             val songs = songsOf(reply)
             post {
                 adapter.songs = songs
-                if (songs.isEmpty()) status.text = reply.optString("error", "Nothing to show yet") else status.visibility = GONE
+                if (songs.isEmpty()) status.text = reply.optString("error", tr("Nothing to show yet")) else status.visibility = GONE
             }
         }.start()
     }
@@ -389,7 +392,7 @@ class HomePage(context: Context, host: SongHost) : Page(context, host) {
         loadMixes()
         if (chip == "Friends") loadFriendsNow()
         if (loaded && !force) return
-        status.text = "Loading..."
+        status.text = tr("Loading...")
         status.visibility = VISIBLE
         Thread {
             val reply = JSONObject(Core.home())
@@ -400,7 +403,7 @@ class HomePage(context: Context, host: SongHost) : Page(context, host) {
                     retried = true
                     postDelayed({ load(force = true) }, 1500)
                 } else if (songs.isEmpty()) {
-                    status.text = reply.optString("error", "Nothing to show yet") + "\nTap to try again"
+                    status.text = reply.optString("error", tr("Nothing to show yet")) + tr("\nTap to try again")
                 } else {
                     loaded = true
                     adapter.songs = songs
@@ -422,7 +425,7 @@ class SearchPage(context: Context, host: SongHost) : Page(context, host) {
     private val chipRow = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; visibility = GONE }
     private var kind = "All"
     private var source = 0
-    private val sources = listOf("All sources", "YouTube Music", "Spotify", "SoundCloud", "YouTube")
+    private val sources = listOf(tr("All sources"), "YouTube Music", "Spotify", "SoundCloud", "YouTube")
     private var current = ""
     private var token = 0
     private val resultsAdapter = ResultsAdapter()
@@ -439,7 +442,7 @@ class SearchPage(context: Context, host: SongHost) : Page(context, host) {
 
     init {
         field.apply {
-            hint = "What do you want to play?"
+            hint = tr("What do you want to play?")
             setHintTextColor(Skins.shade(0x53))
             setTextColor(Ui.CHROME)
             setSingleLine()
@@ -476,10 +479,10 @@ class SearchPage(context: Context, host: SongHost) : Page(context, host) {
         val head = LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(c.dp(16), c.dp(18), c.dp(16), c.dp(12))
-            addView(c.label(26f, Ui.TEXT, bold = true).apply { text = "Search" }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(c.label(26f, Ui.TEXT, bold = true).apply { text = tr("Search") }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
         val grid = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(c.dp(12), 0, c.dp(12), c.dp(24)) }
-        grid.addView(c.label(16f, Ui.TEXT, bold = true).apply { text = "Browse all"; setPadding(c.dp(4), c.dp(18), 0, c.dp(12)) })
+        grid.addView(c.label(16f, Ui.TEXT, bold = true).apply { text = tr("Browse all"); setPadding(c.dp(4), c.dp(18), 0, c.dp(12)) })
         categories.chunked(2).forEach { pair ->
             val row = LinearLayout(c)
             pair.forEach { (name, color) ->
@@ -514,7 +517,7 @@ class SearchPage(context: Context, host: SongHost) : Page(context, host) {
             background = roundRect(0x33000000, c.dp(6))
             rotation = 25f
         }, LayoutParams(c.dp(64), c.dp(64), Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, -c.dp(10), -c.dp(6)) })
-        addView(c.label(17f, Ui.TEXT, bold = true, lines = 2).apply { text = name; setPadding(c.dp(14), c.dp(12), c.dp(14), 0) })
+        addView(c.label(17f, Ui.TEXT, bold = true, lines = 2).apply { text = tr(name); setPadding(c.dp(14), c.dp(12), c.dp(14), 0) })
         setOnClickListener {
             kind = if (name == "Podcasts") "Podcasts" else "All"
             search(if (name == "Podcasts") "podcast" else "$name music")
@@ -546,7 +549,7 @@ class SearchPage(context: Context, host: SongHost) : Page(context, host) {
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = c.dp(8) })
         for (name in listOf("All", "Songs", "Artists", "Albums", "Playlists", "Podcasts")) {
             chips.addView(c.label(14f, if (kind == name) Ui.CHROME else Ui.TEXT, bold = true).apply {
-                text = name
+                text = tr(name)
                 background = roundRect(if (kind == name) Ui.GREEN else Ui.SURFACE, c.dp(18))
                 setPadding(c.dp(16), c.dp(8), c.dp(16), c.dp(8))
                 setOnClickListener { kind = name; search(current, keepField = true) }
@@ -597,10 +600,10 @@ class SearchPage(context: Context, host: SongHost) : Page(context, host) {
                         val artists = replies[0]?.let(::items).orEmpty().filter { it.kind == "artist" }.take(3)
                         val albums = replies[1]?.let(::items).orEmpty().filter { it.kind == "album" }.take(3)
                         val lists = replies[2]?.let(::items).orEmpty().filter { it.kind != "podcast" }.take(3)
-                        if (artists.isNotEmpty()) entries += listOf<Entry>(Entry.Title("Artists")) + artists.map { Entry.Thing(it) }
-                        if (songs.isNotEmpty()) entries += listOf<Entry>(Entry.Title("Songs")) + songs.take(10).mapIndexed { i, s -> Entry.Track(s, i) }
-                        if (albums.isNotEmpty()) entries += listOf<Entry>(Entry.Title("Albums")) + albums.map { Entry.Thing(it) }
-                        if (lists.isNotEmpty()) entries += listOf<Entry>(Entry.Title("Playlists")) + lists.map { Entry.Thing(it) }
+                        if (artists.isNotEmpty()) entries += listOf<Entry>(Entry.Title(tr("Artists"))) + artists.map { Entry.Thing(it) }
+                        if (songs.isNotEmpty()) entries += listOf<Entry>(Entry.Title(tr("Songs"))) + songs.take(10).mapIndexed { i, s -> Entry.Track(s, i) }
+                        if (albums.isNotEmpty()) entries += listOf<Entry>(Entry.Title(tr("Albums"))) + albums.map { Entry.Thing(it) }
+                        if (lists.isNotEmpty()) entries += listOf<Entry>(Entry.Title(tr("Playlists"))) + lists.map { Entry.Thing(it) }
                         if (songs.size > 10) entries += songs.drop(10).mapIndexed { i, s -> Entry.Track(s, i + 10) }
                     }
                     "Songs" -> {
@@ -619,7 +622,7 @@ class SearchPage(context: Context, host: SongHost) : Page(context, host) {
                     }
                 }
             } catch (e: Exception) {
-                error = "Could not search right now"
+                error = tr("Could not search right now")
             }
             post {
                 if (token != mine) return@post
@@ -627,7 +630,7 @@ class SearchPage(context: Context, host: SongHost) : Page(context, host) {
                 resultsAdapter.set(entries, songs)
                 adapter.songs = songs
                 if (entries.isEmpty()) {
-                    status.text = error.ifEmpty { "Nothing found" }
+                    status.text = error.ifEmpty { tr("Nothing found") }
                 } else {
                     status.visibility = GONE
                 }
@@ -710,7 +713,7 @@ class SearchPage(context: Context, host: SongHost) : Page(context, host) {
             row.art.background = roundRect(Ui.RAISED, if (round) c.dp(28) else c.dp(4))
             row.art.clipRounded(if (round) c.dp(28) else c.dp(4))
             Images.load(row.art, item.cover, c.dp(112))
-            val kindName = when (item.kind) { "artist" -> "Artist"; "album" -> "Album"; "podcast" -> "Podcast"; else -> "Playlist" }
+            val kindName = when (item.kind) { "artist" -> tr("Artist"); "album" -> "Album"; "podcast" -> "Podcast"; else -> "Playlist" }
             row.name.text = item.title
             row.sub.text = if (item.subtitle.startsWith(kindName)) item.subtitle else "$kindName • ${item.subtitle}"
             view.setOnClickListener { host.open(item) }
@@ -764,12 +767,12 @@ class LibraryPage(context: Context, host: SongHost, private val onContext: (Play
             gravity = Gravity.CENTER_VERTICAL
             setPadding(c.dp(16), c.dp(16), c.dp(8), c.dp(8))
             addView(avatarView, LinearLayout.LayoutParams(c.dp(32), c.dp(32)))
-            addView(c.label(22f, Ui.TEXT, bold = true).apply { text = "Your Library"; setPadding(c.dp(12), 0, 0, 0) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(c.label(22f, Ui.TEXT, bold = true).apply { text = tr("Your Library"); setPadding(c.dp(12), 0, 0, 0) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(search)
             addView(plus)
         }
         filter.apply {
-            hint = "Find in Your Library"
+            hint = tr("Find in Your Library")
             setHintTextColor(Ui.MUTED)
             setTextColor(Ui.TEXT)
             setSingleLine()
@@ -820,8 +823,8 @@ class LibraryPage(context: Context, host: SongHost, private val onContext: (Play
     private fun createMenu(anchor: View) {
         val menu = SheetMenu(c, anchor)
         menu.menu.add(0, 1, 0, "Playlist")
-        menu.menu.add(0, 2, 1, "Blend with a friend")
-        menu.menu.add(0, 3, 2, "Import playlist")
+        menu.menu.add(0, 2, 1, tr("Blend with a friend"))
+        menu.menu.add(0, 3, 2, tr("Import playlist"))
         menu.setOnMenuItemClickListener {
             when (it.itemId) {
                 1 -> newPlaylist()
@@ -863,23 +866,23 @@ class LibraryPage(context: Context, host: SongHost, private val onContext: (Play
         val q = query
         when (tab) {
             Tab.Playlists -> {
-                if (q.isEmpty() || "liked songs".contains(q)) out += Row("Liked Songs", "Playlist • ${Library.favorites.size} songs", emptyList(), liked = true, pinned = true)
+                if (q.isEmpty() || tr("liked songs").contains(q)) out += Row(tr("Liked Songs"), tr("Playlist • {} songs", Library.favorites.size), emptyList(), liked = true, pinned = true)
                 Library.playlists.filter { q.isEmpty() || it.name.lowercase().contains(q) }.forEach {
-                    out += Row(it.name, "Playlist • ${it.songs.size} " + if (it.songs.size == 1) "song" else "songs", it.coverUrls(), playlist = it)
+                    out += Row(it.name, "Playlist • " + tr("{} song{}", it.songs.size, if (it.songs.size == 1) "" else "s"), it.coverUrls(), playlist = it)
                 }
             }
             Tab.Artists -> {
                 val songs = (Library.favorites + Library.history).distinctBy { it.id }
-                songs.groupBy { it.artist.ifEmpty { "Unknown artist" } }.entries.sortedByDescending { it.value.size }
+                songs.groupBy { it.artist.ifEmpty { tr("Unknown artist") } }.entries.sortedByDescending { it.value.size }
                     .filter { q.isEmpty() || it.key.lowercase().contains(q) }
-                    .forEach { out += Row(it.key, "Artist • ${it.value.size} " + if (it.value.size == 1) "song" else "songs", listOf(it.value.first().cover), round = true, artist = it.key) }
+                    .forEach { out += Row(it.key, tr("Artist • {} song{}", it.value.size, if (it.value.size == 1) "" else "s"), listOf(it.value.first().cover), round = true, artist = it.key) }
             }
             Tab.Downloaded -> (listOfNotNull(Downloads.activeSong) + Downloads.songs).filter { q.isEmpty() || it.title.lowercase().contains(q) || it.artist.lowercase().contains(q) }.forEach {
-                val state = if (it.id == Downloads.activeId) "Downloading ${Downloads.percent}%" else "Downloaded"
+                val state = if (it.id == Downloads.activeId) tr("Downloading {}%", Downloads.percent) else tr("Downloaded")
                 out += Row(it.title, "$state \u2022 ${it.artist}", listOf(it.cover), song = it)
             }
             Tab.Recents -> Library.history.filter { q.isEmpty() || it.title.lowercase().contains(q) || it.artist.lowercase().contains(q) }.forEach {
-                out += Row(it.title, "Song • ${it.artist}", listOf(it.cover))
+                out += Row(it.title, tr("Song • {}", it.artist), listOf(it.cover))
             }
         }
         return out
@@ -892,21 +895,21 @@ class LibraryPage(context: Context, host: SongHost, private val onContext: (Play
 
     private fun show() {
         chips.removeAllViews()
-        for (t in Tab.entries) chips.addView(chip(t.name, tab == t) { tab = t; show() })
+        for (t in Tab.entries) chips.addView(chip(tr(t.name), tab == t) { tab = t; show() })
         val data = rows()
         rowsAdapter.rows = data
         status.text = when (tab) {
-            Tab.Playlists -> "Make your first playlist with the + above, or save a mix from Home."
-            Tab.Artists -> "The artists of songs you like and play show up here."
-            Tab.Downloaded -> if (Downloads.activeId != null) "Downloading for offline..." else "Songs you download play with no connection. Use \u22EF on a song, or the arrow on a playlist."
-            Tab.Recents -> "What you play shows up here."
+            Tab.Playlists -> tr("Make your first playlist with the + above, or save a mix from Home.")
+            Tab.Artists -> tr("The artists of songs you like and play show up here.")
+            Tab.Downloaded -> if (Downloads.activeId != null) tr("Downloading for offline...") else tr("Songs you download play with no connection. Use ⋯ on a song, or the arrow on a playlist.")
+            Tab.Recents -> tr("What you play shows up here.")
         }
         status.visibility = if (data.isEmpty() || (tab == Tab.Playlists && Library.playlists.isEmpty() && query.isEmpty())) VISIBLE else GONE
         sortLabel.text = if (tab == Tab.Downloaded) {
-            (if (Downloads.activeId != null) "Downloading ${Downloads.percent}%" + (if (Downloads.waitingCount > 0) " (${Downloads.waitingCount} waiting)" else "") + " \u2022 " else "") +
-                "${Downloads.songs.size} songs \u2022 " + android.text.format.Formatter.formatShortFileSize(c, Downloads.bytes())
+            (if (Downloads.activeId != null) tr("Downloading {}%", Downloads.percent) + (if (Downloads.waitingCount > 0) tr(" ({} waiting)", Downloads.waitingCount) else "") + " \u2022 " else "") +
+                tr("{} songs • ", Downloads.songs.size) + android.text.format.Formatter.formatShortFileSize(c, Downloads.bytes())
         } else {
-            "Recents"
+            tr("Recents")
         }
         toggle.setImageResource(if (gridMode) R.drawable.ic_list else R.drawable.ic_grid)
         list.visibility = if (gridMode) GONE else VISIBLE
@@ -939,7 +942,7 @@ class LibraryPage(context: Context, host: SongHost, private val onContext: (Play
         val firstShown = detailList.firstVisiblePosition
         val offset = detailList.getChildAt(0)?.top ?: 0
         val songs = if (openLiked) Library.favorites.toList() else open?.songs?.toList().orEmpty()
-        val name = if (openLiked) "Liked Songs" else open?.name.orEmpty()
+        val name = if (openLiked) tr("Liked Songs") else open?.name.orEmpty()
         adapter.songs = songs
         val header = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
         val cover = cover(if (openLiked) emptyList() else open?.coverUrls() ?: songs.take(4).map(Song::cover), openLiked, 190, 6)
@@ -952,11 +955,11 @@ class LibraryPage(context: Context, host: SongHost, private val onContext: (Play
         val owner = LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(c.dp(16), c.dp(8), c.dp(16), 0)
-            addView(c.label(13f, Ui.TEXT, bold = true).apply { text = Account.name.ifEmpty { "You" } })
+            addView(c.label(13f, Ui.TEXT, bold = true).apply { text = Account.name.ifEmpty { tr("You") } })
         }
         header.addView(owner)
         val minutes = songs.sumOf { it.seconds } / 60
-        header.addView(c.label(13f, Ui.MUTED).apply { text = "${songs.size} songs" + if (minutes > 0) " • ${minutes / 60}h ${minutes % 60}m".replace("0h ", "") else ""; setPadding(c.dp(16), c.dp(4), c.dp(16), c.dp(4)) })
+        header.addView(c.label(13f, Ui.MUTED).apply { text = tr("{} songs", songs.size) + if (minutes > 0) " • ${minutes / 60}h ${minutes % 60}m".replace("0h ", "") else ""; setPadding(c.dp(16), c.dp(4), c.dp(16), c.dp(4)) })
         val shuffleIcon = c.icon(R.drawable.ic_shuffle, Ui.TEXT, 44, 10)
         val playButton = ImageView(c).apply {
             setImageResource(R.drawable.ic_play)
@@ -1014,12 +1017,12 @@ class LibraryPage(context: Context, host: SongHost, private val onContext: (Play
         val menu = SheetMenu(c, anchor)
         val playlist = open
         if (playlist != null) {
-            menu.menu.add(0, 1, 0, "Rename")
-            menu.menu.add(0, 4, 1, "Change picture")
-            if (playlist.cover > 0) menu.menu.add(0, 5, 1, "Remove picture")
-            menu.menu.add(0, 2, 2, "Delete playlist")
+            menu.menu.add(0, 1, 0, tr("Rename"))
+            menu.menu.add(0, 4, 1, tr("Change picture"))
+            if (playlist.cover > 0) menu.menu.add(0, 5, 1, tr("Remove picture"))
+            menu.menu.add(0, 2, 2, tr("Delete playlist"))
         }
-        menu.menu.add(0, 3, 2, "Share")
+        menu.menu.add(0, 3, 2, tr("Share"))
         menu.setOnMenuItemClickListener {
             when (it.itemId) {
                 1 -> rename(playlist!!)
@@ -1030,7 +1033,7 @@ class LibraryPage(context: Context, host: SongHost, private val onContext: (Play
                     val songs = adapter.songs
                     val text = "$name\n" + songs.take(30).joinToString("\n") { s -> "${s.title} - ${s.artist}" }
                     val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text)
-                    c.startActivity(android.content.Intent.createChooser(send, "Share").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                    c.startActivity(android.content.Intent.createChooser(send, tr("Share")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                 }
             }
             true
@@ -1042,7 +1045,7 @@ class LibraryPage(context: Context, host: SongHost, private val onContext: (Play
 
     /** Opens the gallery to choose a picture for the playlist; [picked] gets it back. */
     private fun pickCover(playlist: Playlist) {
-        if (!Account.signedIn) { c.say("Sign in with your Roy account to give a playlist its own picture."); return }
+        if (!Account.signedIn) { c.say(tr("Sign in with your Roy account to give a playlist its own picture.")); return }
         coverFor = playlist
         (c as android.app.Activity).startActivityForResult(android.content.Intent(android.content.Intent.ACTION_GET_CONTENT).setType("image/*"), 13)
     }
@@ -1085,15 +1088,15 @@ class LibraryPage(context: Context, host: SongHost, private val onContext: (Play
     }
 
     private fun rename(playlist: Playlist) {
-        val input = (c as android.app.Activity).field("Playlist name", playlist.name)
-        c.ask("Rename playlist", content = input, ok = "Save") { Library.rename(playlist, input.text.toString()); drawDetail() }
+        val input = (c as android.app.Activity).field(tr("Playlist name"), playlist.name)
+        c.ask(tr("Rename playlist"), content = input, ok = tr("Save")) { Library.rename(playlist, input.text.toString()); drawDetail() }
     }
 
     // ---- creating ----
 
     private fun newPlaylist() {
-        val input = (c as android.app.Activity).field("Playlist name")
-        c.ask("Give your playlist a name", content = input, ok = "Create") { Library.createPlaylist(input.text.toString()) }
+        val input = (c as android.app.Activity).field(tr("Playlist name"))
+        c.ask(tr("Give your playlist a name"), content = input, ok = tr("Create")) { Library.createPlaylist(input.text.toString()) }
     }
 
     /** Brings a playlist in from a link: the songs land in a new playlist of your own. */
@@ -1101,22 +1104,22 @@ class LibraryPage(context: Context, host: SongHost, private val onContext: (Play
         val activity = c as android.app.Activity
         val clip = (c.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).primaryClip
             ?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString().orEmpty().trim().takeIf { it.startsWith("http") }.orEmpty()
-        val field = activity.field("Playlist link", clip)
-        activity.ask("Import a playlist", "Paste a link from Spotify, YouTube, YouTube Music, Deezer or Apple Music.", content = field, ok = "Import") {
+        val field = activity.field(tr("Playlist link"), clip)
+        activity.ask(tr("Import a playlist"), tr("Paste a link from Spotify, YouTube, YouTube Music, Deezer or Apple Music."), content = field, ok = tr("Import")) {
             val link = field.text.toString().trim()
             if (link.isEmpty()) return@ask
-            c.say("Importing... this can take a moment")
+            c.say(tr("Importing... this can take a moment"))
             Thread {
-                val reply = runCatching { JSONObject(Core.importPlaylist(link)) }.getOrDefault(JSONObject().put("error", "Could not import that link"))
+                val reply = runCatching { JSONObject(Core.importPlaylist(link)) }.getOrDefault(JSONObject().put("error", tr("Could not import that link")))
                 val songs = songsOf(reply)
                 post {
                     when {
                         reply.has("error") -> c.say(reply.optString("error"))
-                        songs.isEmpty() -> c.say("No songs could be found in that playlist")
+                        songs.isEmpty() -> c.say(tr("No songs could be found in that playlist"))
                         else -> {
                             val list = Library.createPlaylist(reply.optString("name").ifBlank { "Imported playlist" })
                             songs.forEach { Library.addTo(list, it) }
-                            c.say("Imported ${songs.size} songs into \"${list.name}\"")
+                            c.say(tr("Imported {} songs into \"{}\"", songs.size, list.name))
                         }
                     }
                 }
@@ -1190,7 +1193,7 @@ class LibraryPage(context: Context, host: SongHost, private val onContext: (Play
                         row.playlist != null -> openPlaylist(row.playlist, false)
                         row.artist != null -> host.openArtist(row.artist)
                         row.song != null -> {
-                            Playback.nextSource = "Downloaded"
+                            Playback.nextSource = tr("Downloaded")
                             host.play(Downloads.songs.toList(), Downloads.songs.indexOfFirst { it.id == row.song.id }.coerceAtLeast(0))
                         }
                         else -> host.search(row.title)
@@ -1214,7 +1217,7 @@ class LibraryPage(context: Context, host: SongHost, private val onContext: (Play
                         row.liked -> openPlaylist(null, true)
                         row.playlist != null -> openPlaylist(row.playlist, false)
                         row.artist != null -> host.openArtist(row.artist)
-                        row.song != null -> { Playback.nextSource = "Downloaded"; host.play(Downloads.songs.toList(), Downloads.songs.indexOfFirst { it.id == row.song.id }.coerceAtLeast(0)) }
+                        row.song != null -> { Playback.nextSource = tr("Downloaded"); host.play(Downloads.songs.toList(), Downloads.songs.indexOfFirst { it.id == row.song.id }.coerceAtLeast(0)) }
                         else -> host.search(row.title)
                     }
                 }

@@ -1,3 +1,9 @@
+# Roy Music 0.5.1
+
+- Roy Music now speaks Vietnamese, and in Beta: German, Korean, Japanese and Simplified Chinese. Pick one in Settings, Appearance, Language; it follows your account to your other devices.
+- Until you pick one, Roy Music uses the language of Windows. Song, artist and playlist names stay as they are.
+- Report a wrong translation, under Language, opens a page where you can tell us about it.
+
 # Roy Music 0.5.0
 
 - Edit profile was redesigned: Change cover and Remove sit on the cover as small buttons, the picture overlaps the cover with a small x to remove it, and the window fits small screens.

@@ -60,7 +60,7 @@ class PlaybackService : MediaSessionService() {
                     ),
                 )
                 val url = reply.optString("url")
-                if (url.isEmpty()) throw IOException(reply.optString("error", "Could not open that song"))
+                if (url.isEmpty()) throw IOException(reply.optString("error", tr("Could not open that song")))
                 spec.withUri(Uri.parse(url))
             } else {
                 spec

@@ -1,4 +1,5 @@
 //! The Import tab: pick a service, paste a link, choose where the songs go.
+use riff_core::i18n::{tr, trf};
 use super::{App, Weight, roy_account_ui};
 use eframe::egui::{self, Color32, RichText};
 use serde_json::json;
@@ -115,10 +116,10 @@ impl App {
 
     fn start_import(&mut self, url: &str) -> Result<(), String> {
         let url = clean(url);
-        let source = detect(&url).ok_or_else(|| "That link is not from Spotify, YouTube, SoundCloud, Apple Music, Deezer, Yandex Music, TikTok or VK.".to_owned())?;
+        let source = detect(&url).ok_or_else(|| tr("That link is not from Spotify, YouTube, SoundCloud, Apple Music, Deezer, Yandex Music, TikTok or VK.").to_owned())?;
         self.import_pending_fav = self.import_to_favorites;
         self.job("import", operation(&url), json!({"url":url}));
-        self.status = format!("Importing from {}…", SOURCES[source].name);
+        self.status = trf("Importing from {}…", &[&(SOURCES[source].name)]);
         self.import_error = None;
         self.import_url.clear();
         Ok(())
@@ -127,12 +128,12 @@ impl App {
     /// Settings → Import music: paste any link at the top (the service is found from the link), or pick a service.
     pub(super) fn settings_import(&mut self, ui: &mut egui::Ui, q: &str) {
         if q.is_empty() {
-            ui.label(RichText::new("Paste a playlist link from any service: it is recognised and imported at once.").color(crate::skins::muted()));
+            ui.label(RichText::new(tr("Paste a playlist link from any service: it is recognised and imported at once.")).color(crate::skins::muted()));
             ui.add_space(6.);
             let field = ui.add(
                 egui::TextEdit::singleline(&mut self.import_url)
                     .id(egui::Id::new("import-any-link"))
-                    .hint_text("Paste a link: YouTube, Spotify, SoundCloud, Apple Music, Deezer…")
+                    .hint_text(tr("Paste a link: YouTube, Spotify, SoundCloud, Apple Music, Deezer…"))
                     .desired_width(ui.available_width())
                     .margin(egui::vec2(12., 10.)),
             );
@@ -159,7 +160,7 @@ impl App {
                 "import playlist link favorites",
                 |ui| {
                     let open = ui.add(
-                        egui::Button::new(RichText::new("Import").bold().color(crate::skins::shade(0)))
+                        egui::Button::new(RichText::new(tr("Import")).bold().color(crate::skins::shade(0)))
                             .fill(crate::skins::shade(0xE6))
                             .corner_radius(18)
                             .min_size(egui::vec2(96., 34.)),
@@ -190,13 +191,13 @@ impl App {
             ui.horizontal(|ui| {
                 if ui
                     .add(egui::Button::new(RichText::new("←").size(18.)).frame(false))
-                    .on_hover_text("Back")
+                    .on_hover_text(tr("Back"))
                     .clicked()
                 {
                     close = true;
                 }
                 ui.label(
-                    RichText::new(format!("Import from {}", source.name))
+                    RichText::new(trf("Import from {}", &[&source.name]))
                         .size(24.)
                         .bold(),
                 );
@@ -204,7 +205,7 @@ impl App {
             ui.add_space(12.);
             if source.account {
                 ui.horizontal(|ui| {
-                    for (tab, label) in ["Playlist link", "Log in"].into_iter().enumerate() {
+                    for (tab, label) in [tr("Playlist link"), tr("Log in")].into_iter().enumerate() {
                         if App::filter_chip(ui, label, self.import_tab == tab as u8).clicked() {
                             self.import_tab = tab as u8;
                         }
@@ -218,7 +219,7 @@ impl App {
             }
             let field = ui.add(
                 egui::TextEdit::singleline(&mut self.import_url)
-                    .hint_text(format!("Paste a {} link", source.name))
+                    .hint_text(trf("Paste a {} link", &[&source.name]))
                     .desired_width(ui.available_width())
                     .margin(egui::vec2(12., 10.)),
             );
@@ -231,25 +232,25 @@ impl App {
                 start = true;
             }
             ui.add_space(12.);
-            ui.label(RichText::new("Import into").bold());
+            ui.label(RichText::new(tr("Import into")).bold());
             egui::ComboBox::from_id_salt("import-into")
                 .width(ui.available_width())
                 .selected_text(if self.import_to_favorites {
-                    "Add directly to Favorites"
+                    tr("Add directly to Favorites")
                 } else {
-                    "Create new playlist"
+                    tr("Create new playlist")
                 })
                 .show_ui(ui, |ui| {
                     super::menu_style(ui);
                     ui.selectable_value(
                         &mut self.import_to_favorites,
                         false,
-                        "Create new playlist",
+                        tr("Create new playlist"),
                     );
                     ui.selectable_value(
                         &mut self.import_to_favorites,
                         true,
-                        "Add directly to Favorites",
+                        tr("Add directly to Favorites"),
                     );
                 });
             if let Some(error) = &self.import_error {
@@ -262,7 +263,7 @@ impl App {
                 if ui
                     .add_enabled(
                         ready,
-                        egui::Button::new(RichText::new("Import").bold().color(crate::skins::shade(0)))
+                        egui::Button::new(RichText::new(tr("Import")).bold().color(crate::skins::shade(0)))
                             .fill(crate::skins::shade(0xE6))
                             .corner_radius(18)
                             .min_size(egui::vec2(104., 36.)),
@@ -271,7 +272,7 @@ impl App {
                 {
                     start = true;
                 }
-                if ui.add(egui::Button::new("Cancel").frame(false)).clicked() {
+                if ui.add(egui::Button::new(tr("Cancel")).frame(false)).clicked() {
                     close = true;
                 }
             });
@@ -305,7 +306,7 @@ impl App {
             None => {
                 ui.add(
                     egui::Label::new(
-                        RichText::new("Link your Google account once to import your liked videos and playlists.").color(crate::skins::muted()),
+                        RichText::new(tr("Link your Google account once to import your liked videos and playlists.")).color(crate::skins::muted()),
                     )
                     .wrap(),
                 );
@@ -313,7 +314,7 @@ impl App {
                 if ui
                     .add(
                         egui::Button::new(
-                            RichText::new("Link Google").bold().color(crate::skins::shade(0)),
+                            RichText::new(tr("Link Google")).bold().color(crate::skins::shade(0)),
                         )
                         .fill(crate::skins::text())
                         .corner_radius(18)
@@ -325,15 +326,15 @@ impl App {
                 }
             }
             Some(label) => {
-                ui.label(RichText::new(format!("Linked as {label}")).color(crate::skins::muted()));
+                ui.label(RichText::new(trf("Linked as {}", &[&label])).color(crate::skins::muted()));
                 ui.add_space(8.);
                 ui.horizontal(|ui| {
-                    if ui.button("Import liked videos").clicked() {
+                    if ui.button(tr("Import liked videos")).clicked() {
                         self.import_pending_fav = false;
                         self.send("import", "google.import", json!({"kind":"likes"}));
                         self.import_source = None;
                     }
-                    if ui.button("Load my playlists").clicked() {
+                    if ui.button(tr("Load my playlists")).clicked() {
                         self.job(
                             "google-playlists",
                             "google.library",
@@ -347,7 +348,7 @@ impl App {
                         ui.horizontal(|ui| {
                             ui.add(egui::Label::new(&name).truncate());
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if ui.button("Import").clicked() {
+                                if ui.button(tr("Import")).clicked() {
                                     self.import_pending_fav = false;
                                     self.send(
                                         "import",

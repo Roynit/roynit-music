@@ -1,5 +1,6 @@
 //! Voice messages on the PC: record from the microphone and shrink it to small AAC sound with FFmpeg, and play a
 //! voice message through the sound card with a progress the chat can draw.
+use riff_core::i18n::tr;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use std::sync::{
     Arc, Mutex,
@@ -43,7 +44,7 @@ impl Recorder {
         match rx.recv_timeout(Duration::from_secs(5)) {
             Ok(Ok(())) => Ok(Self { shared, worker: Some(worker) }),
             Ok(Err(error)) => Err(error),
-            Err(_) => Err("The microphone did not answer.".into()),
+            Err(_) => Err(tr("The microphone did not answer.").into()),
         }
     }
 
@@ -94,8 +95,8 @@ fn run(shared: Arc<Shared>, ready: mpsc::Sender<Result<(), String>>) {
 }
 
 fn record(shared: Arc<Shared>, ready: &mpsc::Sender<Result<(), String>>) -> Result<(), String> {
-    let device = cpal::default_host().default_input_device().ok_or("No microphone was found.")?;
-    let config = device.default_input_config().map_err(|_| "The microphone cannot be used.".to_owned())?;
+    let device = cpal::default_host().default_input_device().ok_or(tr("No microphone was found."))?;
+    let config = device.default_input_config().map_err(|_| tr("The microphone cannot be used.").to_owned())?;
     let channels = config.channels().max(1) as usize;
     shared.rate.store(config.sample_rate().0, Ordering::Relaxed);
     let block = (config.sample_rate().0 / 16) as usize;
@@ -130,8 +131,8 @@ fn record(shared: Arc<Shared>, ready: &mpsc::Sender<Result<(), String>>) -> Resu
         cpal::SampleFormat::U16 => device.build_input_stream(&config.clone().into(), move |data: &[u16], _| data.chunks(channels).for_each(|f| take(f.iter().map(|v| (*v as f32 - 32768.) / 32768.).sum::<f32>() / channels as f32)), error, None),
         _ => return Err("This microphone format is not supported.".into()),
     }
-    .map_err(|_| "The microphone is busy or blocked. Check Windows privacy settings for microphones.".to_owned())?;
-    stream.play().map_err(|_| "The microphone could not start.".to_owned())?;
+    .map_err(|_| tr("The microphone is busy or blocked. Check Windows privacy settings for microphones.").to_owned())?;
+    stream.play().map_err(|_| tr("The microphone could not start.").to_owned())?;
     // Open: the caller stops waiting; this thread keeps the stream alive until told to stop.
     let _ = ready.send(Ok(()));
     while !shared.stop.load(Ordering::Relaxed) {
@@ -144,14 +145,14 @@ fn record(shared: Arc<Shared>, ready: &mpsc::Sender<Result<(), String>>) -> Resu
 pub fn encode(clip: Clip) -> Result<(Vec<u8>, i64), String> {
     let seconds = (clip.samples.len() as f32 / clip.rate as f32).round() as i64;
     if clip.samples.len() < clip.rate as usize / 2 {
-        return Err("That recording is too short.".into());
+        return Err(tr("That recording is too short.").into());
     }
     let dir = std::env::temp_dir();
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
     let stamp = format!("{nanos:x}-{}", std::process::id());
     let (raw, out) = (dir.join(format!("roy-rec-{stamp}.raw")), dir.join(format!("roy-rec-{stamp}.m4a")));
     let bytes: Vec<u8> = clip.samples.iter().flat_map(|s| s.to_le_bytes()).collect();
-    std::fs::write(&raw, bytes).map_err(|_| "Could not save the recording.".to_owned())?;
+    std::fs::write(&raw, bytes).map_err(|_| tr("Could not save the recording.").to_owned())?;
     let args: Vec<String> = ["-v", "error", "-y", "-f", "f32le", "-ar", &clip.rate.to_string(), "-ac", "1", "-i", &raw.to_string_lossy(), "-af", "highpass=f=80", "-c:a", "aac", "-b:a", "24k", "-ar", "24000", "-movflags", "+faststart", &out.to_string_lossy()]
         .iter()
         .map(|s| s.to_string())
@@ -163,7 +164,7 @@ pub fn encode(clip: Clip) -> Result<(Vec<u8>, i64), String> {
     result.map_err(|_| "FFmpeg could not prepare the recording.".to_owned())?;
     let data = data.map_err(|_| "FFmpeg could not prepare the recording.".to_owned())?;
     if data.len() > 690_000 {
-        return Err("That recording is too long.".into());
+        return Err(tr("That recording is too long.").into());
     }
     Ok((data, seconds.max(1)))
 }

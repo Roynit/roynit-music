@@ -4059,7 +4059,7 @@ dependencies = [
 
 [[package]]
 name = "riff-core"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -4074,6 +4074,7 @@ dependencies = [
  "fs2",
  "image",
  "md5",
+ "memmap2",
  "open",
  "rand 0.9.5",
  "raw-window-handle",

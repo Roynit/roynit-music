@@ -245,12 +245,12 @@ class MainActivity : Activity(), SongHost {
             val release = Updater.check(current) ?: return@Thread
             val file = Updater.download(this, release) ?: return@Thread
             bar.post {
-                bar.text = "Update ${release.version} is ready. Tap to install."
+                bar.text = tr("Update {} is ready. Tap to install.", release.version)
                 bar.visibility = View.VISIBLE
                 bar.setOnClickListener { Updater.launch(this, file) }
                 if (offered != release.version) {
                     offered = release.version
-                    ask("Update ${release.version} is ready", Updater.summary(release.notes), ok = "Update now", cancel = "Later") { Updater.launch(this, file) }
+                    ask(tr("Update {} is ready", release.version), Updater.summary(release.notes), ok = tr("Update now"), cancel = tr("Later")) { Updater.launch(this, file) }
                 }
             }
         }.start()
@@ -276,7 +276,7 @@ class MainActivity : Activity(), SongHost {
             setBackgroundColor(if (Skins.seeThrough) (Ui.BG and 0xFFFFFF) or (0xD0 shl 24) else Ui.BG)
             setPadding(0, dp(8), 0, dp(6))
         }
-        listOf(Triple("Home", R.drawable.ic_home_outline, 0), Triple("Search", R.drawable.ic_search_thin, 1), Triple("Your Library", R.drawable.ic_library_outline, 2), Triple("Friends", R.drawable.ic_people_outline, 3), Triple("You", R.drawable.ic_user_outline, 4)).forEach { (name, res, index) ->
+        listOf(Triple(tr("Home"), R.drawable.ic_home_outline, 0), Triple(tr("Search"), R.drawable.ic_search_thin, 1), Triple(tr("Your Library"), R.drawable.ic_library_outline, 2), Triple(tr("Friends"), R.drawable.ic_people_outline, 3), Triple(tr("You"), R.drawable.ic_user_outline, 4)).forEach { (name, res, index) ->
             val image = ImageView(this).apply {
                 setImageResource(res)
                 setColorFilter(Ui.MUTED)
@@ -342,7 +342,7 @@ class MainActivity : Activity(), SongHost {
         if (requestCode == LyricStyle.PICK_PICTURE && resultCode == RESULT_OK) data?.data?.let { uri ->
             Thread {
                 val ok = LyricLook.savePicture(this, uri)
-                runOnUiThread { nowPlaying.applyScene(); android.widget.Toast.makeText(this, if (ok) "Lyrics picture saved" else "That picture could not be read", android.widget.Toast.LENGTH_SHORT).show() }
+                runOnUiThread { nowPlaying.applyScene(); android.widget.Toast.makeText(this, if (ok) tr("Lyrics picture saved") else tr("That picture could not be read"), android.widget.Toast.LENGTH_SHORT).show() }
             }.start()
         }
     }
@@ -464,7 +464,7 @@ class MainActivity : Activity(), SongHost {
         cropDone = done
         if (!cropper.open(uri, circle, outW, outH)) {
             cropDone = null
-            this.say("Could not read that picture")
+            this.say(tr("Could not read that picture"))
         }
     }
 
@@ -490,7 +490,7 @@ class MainActivity : Activity(), SongHost {
                 (0 until array.length()).mapNotNull { Item.fromJson(array.getJSONObject(it)) }.firstOrNull { it.kind == "artist" }
             }
             runOnUiThread {
-                if (first != null) open(first) else this.say("Could not find that artist")
+                if (first != null) open(first) else this.say(tr("Could not find that artist"))
             }
         }.start()
     }
@@ -511,7 +511,7 @@ class MainActivity : Activity(), SongHost {
         val power = getSystemService(android.os.PowerManager::class.java)
         if (prefs.getBoolean("battery_asked", false) || power.isIgnoringBatteryOptimizations(packageName)) return
         prefs.edit().putBoolean("battery_asked", true).apply()
-        ask("Keep music playing", "Some phones stop apps in the background to save battery. Allow Roy Music to run without limits so the music does not cut out when the screen is off.", ok = "Open settings", cancel = "Not now") {
+        ask(tr("Keep music playing"), tr("Some phones stop apps in the background to save battery. Allow Roy Music to run without limits so the music does not cut out when the screen is off."), ok = tr("Open settings"), cancel = tr("Not now")) {
             startActivity(android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         }
     }
@@ -519,27 +519,27 @@ class MainActivity : Activity(), SongHost {
     override fun menu(anchor: View, song: Song) {
         val liked = Library.isFavorite(song.id)
         val options = ArrayList<Sheet.Option>()
-        options += Sheet.Option(if (liked) "Remove from liked songs" else "Add to liked songs", if (liked) R.drawable.ic_heart else R.drawable.ic_heart_outline, if (liked) Ui.GREEN else Ui.TEXT) { Library.toggleFavorite(song) }
+        options += Sheet.Option(if (liked) tr("Remove from liked songs") else tr("Add to liked songs"), if (liked) R.drawable.ic_heart else R.drawable.ic_heart_outline, if (liked) Ui.GREEN else Ui.TEXT) { Library.toggleFavorite(song) }
         val rejected = Library.isDisliked(song.id)
-        options += Sheet.Option(if (rejected) "Remove dislike" else "Dislike (do not suggest)", R.drawable.ic_dislike, if (rejected) 0xFFFF6B6B.toInt() else Ui.TEXT) {
-            say(if (Playback.dislike(song)) "Got it. We will not suggest this song again" else "Dislike removed")
+        options += Sheet.Option(if (rejected) tr("Remove dislike") else tr("Dislike (do not suggest)"), R.drawable.ic_dislike, if (rejected) 0xFFFF6B6B.toInt() else Ui.TEXT) {
+            say(if (Playback.dislike(song)) tr("Got it. We will not suggest this song again") else tr("Dislike removed"))
         }
-        options += Sheet.Option("Add to playlist", R.drawable.ic_add) { pickPlaylist(song) }
-        options += Sheet.Option("Add to queue", R.drawable.ic_queue) { Playback.enqueue(song) }
-        options += Sheet.Option("Play next", R.drawable.ic_next) { Playback.playNext(song) }
-        options += Sheet.Option("Start radio", R.drawable.ic_shuffle) { radio(song) }
+        options += Sheet.Option(tr("Add to playlist"), R.drawable.ic_add) { pickPlaylist(song) }
+        options += Sheet.Option(tr("Add to queue"), R.drawable.ic_queue) { Playback.enqueue(song) }
+        options += Sheet.Option(tr("Play next"), R.drawable.ic_next) { Playback.playNext(song) }
+        options += Sheet.Option(tr("Start radio"), R.drawable.ic_shuffle) { radio(song) }
         if (!song.id.startsWith("sc:")) {
-            options += Sheet.Option(if (Downloads.has(song.id)) "Remove download" else "Download", R.drawable.ic_download) {
+            options += Sheet.Option(if (Downloads.has(song.id)) tr("Remove download") else tr("Download"), R.drawable.ic_download) {
                 if (Downloads.has(song.id)) {
                     Downloads.remove(song)
                 } else {
                     Downloads.queue(this, listOf(song))
-                    this.say("Downloading...")
+                    this.say(tr("Downloading..."))
                 }
             }
         }
-        options += Sheet.Option("Go to artist", R.drawable.ic_people_outline) { openArtist(song.artist.substringBefore(",")) }
-        contextPlaylist?.let { list -> options += Sheet.Option("Remove from this playlist", R.drawable.ic_close, 0xFFFF6B6B.toInt()) { Library.removeFrom(list, song) } }
+        options += Sheet.Option(tr("Go to artist"), R.drawable.ic_people_outline) { openArtist(song.artist.substringBefore(",")) }
+        contextPlaylist?.let { list -> options += Sheet.Option(tr("Remove from this playlist"), R.drawable.ic_close, 0xFFFF6B6B.toInt()) { Library.removeFrom(list, song) } }
         Sheet.show(this, song.title, song.artist, song.cover, options)
     }
 
@@ -552,13 +552,13 @@ class MainActivity : Activity(), SongHost {
 
     private fun pickPlaylist(song: Song) {
         val options = ArrayList<Sheet.Option>()
-        options += Sheet.Option("New playlist", R.drawable.ic_add) {
-            val input = field("Playlist name")
-            ask("Give your playlist a name", content = input, ok = "Create") { Library.addTo(Library.createPlaylist(input.text.toString()), song) }
+        options += Sheet.Option(tr("New playlist"), R.drawable.ic_add) {
+            val input = field(tr("Playlist name"))
+            ask(tr("Give your playlist a name"), content = input, ok = tr("Create")) { Library.addTo(Library.createPlaylist(input.text.toString()), song) }
         }
         Library.playlists.forEach { list ->
-            options += Sheet.Option(list.name + if (list.songs.any { it.id == song.id }) "  (already in)" else "", R.drawable.ic_library) { Library.addTo(list, song) }
+            options += Sheet.Option(list.name + if (list.songs.any { it.id == song.id }) tr("  (already in)") else "", R.drawable.ic_library) { Library.addTo(list, song) }
         }
-        Sheet.show(this, "Add to playlist", song.title, song.cover, options)
+        Sheet.show(this, tr("Add to playlist"), song.title, song.cover, options)
     }
 }

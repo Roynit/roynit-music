@@ -1,6 +1,6 @@
 [package]
 name = "riff-core"
-version = "0.5.0"
+version = "0.5.1"
 edition = "2024"
 build = "build.rs"
 license = "MIT"
@@ -32,7 +32,7 @@ required-features = ["chromium-audit"]
 [features]
 chromium-audit = ["dep:webview2-com", "dep:windows"]
 default = []
-desktop = ["dep:eframe", "dep:egui_extras", "dep:image", "dep:rfd", "dep:open", "dep:tray-icon", "dep:souvlaki", "dep:raw-window-handle", "dep:unicode-segmentation"]
+desktop = ["dep:eframe", "dep:egui_extras", "dep:image", "dep:rfd", "dep:open", "dep:tray-icon", "dep:souvlaki", "dep:raw-window-handle", "dep:unicode-segmentation", "dep:memmap2"]
 
 [dependencies]
 unicode-segmentation = { version = "1.13.3", optional = true }
@@ -50,6 +50,7 @@ egui_extras = { version = "0.33.3", features = ["image", "http"], optional = tru
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"], optional = true }
 rfd = { version = "0.15", optional = true }
 open = { version = "5", optional = true }
+memmap2 = { version = "0.9", optional = true }
 tray-icon = { version = "0.21", default-features = false, optional = true }
 souvlaki = { version = "0.8.3", optional = true }
 raw-window-handle = { version = "0.6", optional = true }
@@ -69,7 +70,7 @@ uuid = { version = "1", features = ["v4", "serde"] }
 walkdir = "2"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Security", "Win32_Security_Cryptography", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Security", "Win32_Security_Cryptography", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse"] }
 
 
 webview2-com = { version = "0.39.1", optional = true }

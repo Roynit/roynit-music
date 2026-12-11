@@ -48,7 +48,7 @@ fun Context.say(text: String) {
 }
 
 /** A centred question or form card, in the same dark rounded style as the sheets, instead of the system dialog. */
-fun Activity.ask(title: String, message: String = "", content: View? = null, ok: String, cancel: String = "Cancel", danger: Boolean = false, run: () -> Unit) {
+fun Activity.ask(title: String, message: String = "", content: View? = null, ok: String, cancel: String = tr("Cancel"), danger: Boolean = false, run: () -> Unit) {
     val dialog = android.app.Dialog(this)
     dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
     val card = LinearLayout(this).apply {

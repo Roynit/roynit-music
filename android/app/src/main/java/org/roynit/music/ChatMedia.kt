@@ -201,7 +201,7 @@ object VoicePlayer {
             main.post {
                 if (loading != url) return@post
                 loading = null
-                if (!file.isFile || file.length() == 0L) { context.say("That voice message could not be played."); return@post }
+                if (!file.isFile || file.length() == 0L) { context.say(tr("That voice message could not be played.")); return@post }
                 val p = MediaPlayer()
                 runCatching {
                     p.setDataSource(file.absolutePath)
@@ -210,7 +210,7 @@ object VoicePlayer {
                     p.start()
                     player = p
                     current = url
-                }.onFailure { p.release(); context.say("That voice message could not be played.") }
+                }.onFailure { p.release(); context.say(tr("That voice message could not be played.")) }
                 changed()
             }
         }
@@ -266,8 +266,8 @@ class PhotoTray(private val c: Context, private val onSend: (List<Uri>) -> Unit,
         val head = LinearLayout(c).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(c.dp(16), c.dp(10), c.dp(16), c.dp(8))
-            addView(c.label(16f, Ui.TEXT, bold = true).apply { text = "All photos" }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(c.label(14f, Ui.GREEN, bold = true).apply { text = "Browse"; setPadding(c.dp(8), c.dp(4), c.dp(8), c.dp(4)); setOnClickListener { onBrowse() } })
+            addView(c.label(16f, Ui.TEXT, bold = true).apply { text = tr("All photos") }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(c.label(14f, Ui.GREEN, bold = true).apply { text = tr("Browse"); setPadding(c.dp(8), c.dp(4), c.dp(8), c.dp(4)); setOnClickListener { onBrowse() } })
         }
         addView(head)
         val area = FrameLayout(c)
@@ -278,7 +278,7 @@ class PhotoTray(private val c: Context, private val onSend: (List<Uri>) -> Unit,
 
     private fun refreshSend() {
         send.visibility = if (chosen.isEmpty()) GONE else VISIBLE
-        send.text = "Send" + if (chosen.size > 1) " (${chosen.size})" else ""
+        send.text = tr("Send") + if (chosen.size > 1) " (${chosen.size})" else ""
         for (i in 0 until grid.childCount) (grid.getChildAt(i).tag as? Uri)?.let { uri -> grid.getChildAt(i).findViewWithTag<View>("mark")?.visibility = if (uri in chosen) VISIBLE else GONE }
     }
 
@@ -311,7 +311,7 @@ class PhotoTray(private val c: Context, private val onSend: (List<Uri>) -> Unit,
             }
             cell.addView(image, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             cell.addView(mark, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            cell.setOnClickListener { if (!chosen.remove(uri)) { if (chosen.size < 5) chosen += uri else c.say("You can send up to 5 photos at once") }; refreshSend() }
+            cell.setOnClickListener { if (!chosen.remove(uri)) { if (chosen.size < 5) chosen += uri else c.say(tr("You can send up to 5 photos at once")) }; refreshSend() }
             grid.addView(cell, GridLayout.LayoutParams().apply { width = side - 2; height = side - 2; setMargins(1, 1, 1, 1) })
             workers.execute {
                 val bitmap = runCatching {

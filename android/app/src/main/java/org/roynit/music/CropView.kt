@@ -47,14 +47,14 @@ class CropView(context: Context, private val onDone: (Bitmap?) -> Unit) : FrameL
             })
         }
         val cancel = c.label(15f, Color.WHITE, bold = true).apply {
-            text = "Cancel"
+            text = tr("Cancel")
             gravity = Gravity.CENTER
             background = roundRect(0xFF2A2A2A.toInt(), c.dp(24))
             setPadding(c.dp(28), c.dp(12), c.dp(28), c.dp(12))
             setOnClickListener { finish(null) }
         }
         val apply = c.label(15f, Color.BLACK, bold = true).apply {
-            text = "Apply"
+            text = tr("Apply")
             gravity = Gravity.CENTER
             background = roundRect(Color.WHITE, c.dp(24))
             setPadding(c.dp(36), c.dp(12), c.dp(36), c.dp(12))
@@ -72,7 +72,7 @@ class CropView(context: Context, private val onDone: (Bitmap?) -> Unit) : FrameL
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = c.dp(16) })
         }
         addView(bar, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
-        addView(c.label(16f, Color.WHITE, bold = true).apply { text = "Move and zoom"; gravity = Gravity.CENTER; setPadding(0, c.dp(20), 0, 0) },
+        addView(c.label(16f, Color.WHITE, bold = true).apply { text = tr("Move and zoom"); gravity = Gravity.CENTER; setPadding(0, c.dp(20), 0, 0) },
             LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
     }
 
