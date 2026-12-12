@@ -12,6 +12,22 @@ static DIRECT_FAILURES: std::sync::OnceLock<
     std::sync::Mutex<std::collections::HashMap<String, std::time::Instant>>,
 > = std::sync::OnceLock::new();
 
+thread_local! {
+    /// True while a song is being looked for somewhere else, so those lookups do not start another search of their own.
+    static NESTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+struct Nested(bool);
+impl Nested {
+    fn enter() -> Self {
+        Nested(NESTED.with(|n| n.replace(true)))
+    }
+}
+impl Drop for Nested {
+    fn drop(&mut self) {
+        NESTED.with(|n| n.set(self.0));
+    }
+}
+
 pub struct Providers {
     pub cookies: Option<PathBuf>,
     pub proxy: Option<String>,
@@ -91,7 +107,7 @@ impl Providers {
             cache.remove(&self.cache_key(track));
         }
     }
-    pub(crate) fn recover_stream(&self, track: &Track) {
+    pub fn recover_stream(&self, track: &Track) {
         if let Some(stream) = self.cached(track)
             && stream["resolver"] == "direct_youtube"
         {
@@ -159,7 +175,95 @@ impl Providers {
         }
         Ok(value)
     }
+    /// Opens a song from its own source; when that fails, the same song from another source (see [`Self::fallback`]).
     fn resolve_uncached(&self, track: &Track) -> Result<Value> {
+        let first = self.resolve_source(track);
+        let Err(error) = first else { return first };
+        let wanted = !["spotify", "catalog", "audius"].contains(&track.platform.as_str())
+            && !crate::dang::is_shelf_track(track)
+            && !track.title.trim().is_empty()
+            && track.duration > 0.
+            && !NESTED.with(|n| n.get());
+        if !wanted {
+            return Err(error);
+        }
+        let _nested = Nested::enter();
+        self.fallback(track).map_err(|other| anyhow::anyhow!("{error:#}; other sources: {other:#}"))
+    }
+
+    /// The same song from somewhere else: YouTube Music, plain YouTube, SoundCloud and Audius are searched together, the
+    /// matches are ranked by title, artist and length (a different version is never played), and the best few are opened
+    /// until one works.
+    fn fallback(&self, track: &Track) -> Result<Value> {
+        let client = crate::network::Config { proxy: self.proxy.clone() }.client()?;
+        let query = crate::spotify::match_queries(track).into_iter().next().unwrap_or_default();
+        let own = crate::youtube_stream::video_id(&track.source).unwrap_or_default();
+        let (tx, rx) = std::sync::mpsc::channel::<Vec<Track>>();
+        let tracks_of = |result: Result<Value>| -> Vec<Track> { result.ok().and_then(|r| serde_json::from_value(r["tracks"].clone()).ok()).unwrap_or_default() };
+        {
+            let (client, tx, query, cookies) = (client.clone(), tx.clone(), query.clone(), self.cookies.clone());
+            std::thread::spawn(move || {
+                let _ = tx.send(tracks_of(crate::youtube::Music { client: &client, cookies: cookies.as_ref() }.search_filtered(&query, "songs")));
+            });
+        }
+        {
+            let (client, tx, query) = (client.clone(), tx.clone(), query.clone());
+            std::thread::spawn(move || {
+                let _ = tx.send(tracks_of(crate::sources::youtube_search(&client, &query)));
+            });
+        }
+        {
+            let (client, tx, query) = (client.clone(), tx.clone(), query.clone());
+            std::thread::spawn(move || {
+                let _ = tx.send(tracks_of(crate::sources::soundcloud_search(&client, &query, 8)));
+            });
+        }
+        {
+            let (client, tx, query) = (client.clone(), tx.clone(), query.clone());
+            std::thread::spawn(move || {
+                let _ = tx.send(tracks_of(crate::sources::audius_search(&client, &query, 8)));
+            });
+        }
+        drop(tx);
+        // Candidates are tried as the sources answer, so a slow source does not hold the fast ones back.
+        let started = std::time::Instant::now();
+        let mut pool: Vec<Track> = Vec::new();
+        let mut tried: Vec<String> = Vec::new();
+        let mut failures: Vec<String> = Vec::new();
+        while let Ok(found) = rx.recv_timeout(Duration::from_secs(8).saturating_sub(started.elapsed())) {
+            crate::jobs::check_cancelled()?;
+            pool.extend(found.into_iter().filter(|t| t.id != track.id && (own.is_empty() || !t.source.contains(&own))));
+            for candidate in crate::spotify::ranked_matches(track, &pool) {
+                if tried.len() >= 6 || started.elapsed() > Duration::from_secs(22) {
+                    break;
+                }
+                if tried.contains(&candidate.id) {
+                    continue;
+                }
+                tried.push(candidate.id.clone());
+                crate::jobs::check_cancelled()?;
+                let opened = match candidate.platform.as_str() {
+                    "soundcloud" => crate::sources::soundcloud_resolve(&client, candidate.id.trim_start_matches("soundcloud:")),
+                    "audius" => crate::sources::audius_resolve(&client, candidate.id.trim_start_matches("audius:")),
+                    _ => self.resolve_source(candidate),
+                };
+                match opened.and_then(|value| validate_match_duration(track, &value).map(|_| value)) {
+                    Ok(mut value) => {
+                        value["playback_source"] = json!(candidate.source);
+                        value["matched_title"] = json!(candidate.title);
+                        value["matched_artist"] = json!(candidate.artist);
+                        value["fallback"] = json!(candidate.platform);
+                        return Ok(value);
+                    }
+                    Err(error) => failures.push(format!("{}: {error}", candidate.platform)),
+                }
+            }
+        }
+        let tried = failures;
+        anyhow::bail!("No other source could play '{}'. {}", track.title, tried.join("; "))
+    }
+
+    fn resolve_source(&self, track: &Track) -> Result<Value> {
         if crate::dang::is_shelf_track(track) {
             return Ok(json!({"url":track.source,"headers":{},"duration":track.duration,"format":"audio"}));
         }
@@ -223,7 +327,7 @@ impl Providers {
                 let ranked = crate::spotify::ranked_matches(track, &candidates);
                 for matched in ranked.into_iter().filter(|m| tried.insert(m.id.clone())).take(5) {
                     crate::jobs::check_cancelled()?;
-                    match self.resolve(matched) {
+                    match { let _nested = Nested::enter(); self.resolve(matched) } {
                         Ok(mut value) => {
                             if let Err(error) = validate_match_duration(track, &value) {
                                 rejected.push(error.to_string());

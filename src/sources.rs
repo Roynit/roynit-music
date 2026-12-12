@@ -169,6 +169,54 @@ pub fn soundcloud_resolve(client: &reqwest::blocking::Client, number: &str) -> R
     Ok(json!({"url":url,"duration":track["duration"].as_f64().unwrap_or(0.) / 1000.,"format":"hls","resolver":"soundcloud"}))
 }
 
+// ---- Audius: an open catalogue with full-length streams and no key ----
+
+const AUDIUS: &str = "https://api.audius.co/v1";
+
+pub fn audius_search(client: &reqwest::blocking::Client, query: &str, limit: usize) -> Result<Value> {
+    ensure!(!query.trim().is_empty(), "Type something to search for");
+    let response: Value = client
+        .get(format!("{AUDIUS}/tracks/search"))
+        .query(&[("query", query), ("app_name", "roymusic"), ("limit", &(limit * 2).to_string())])
+        .send()?
+        .error_for_status()?
+        .json()?;
+    let tracks: Vec<Track> = response["data"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|row| {
+            if row["is_streamable"] == false || row["is_delete"] == true || row["is_unlisted"] == true {
+                return None;
+            }
+            let id = row["id"].as_str()?;
+            Some(Track {
+                id: format!("audius:{id}"),
+                title: row["title"].as_str()?.to_owned(),
+                artist: row["user"]["name"].as_str().unwrap_or_default().to_owned(),
+                album: String::new(),
+                duration: row["duration"].as_f64().unwrap_or(0.),
+                source: format!("https://audius.co{}", row["permalink"].as_str().unwrap_or_default()),
+                platform: "audius".into(),
+                cover: row["artwork"]["480x480"].as_str().map(str::to_owned),
+                local_path: None,
+                cache_path: None,
+            })
+        })
+        .take(limit)
+        .collect();
+    Ok(json!({"tracks":tracks,"source":"audius"}))
+}
+
+/// The address of an Audius track's audio (it redirects to a content node, which the players follow).
+pub fn audius_resolve(client: &reqwest::blocking::Client, id: &str) -> Result<Value> {
+    ensure!(!id.is_empty() && id.len() <= 20 && id.bytes().all(|b| b.is_ascii_alphanumeric()), "Invalid Audius track");
+    let track: Value = client.get(format!("{AUDIUS}/tracks/{id}")).query(&[("app_name", "roymusic")]).send()?.error_for_status()?.json()?;
+    let row = &track["data"];
+    ensure!(row["is_streamable"] != false, "This Audius track cannot be streamed");
+    Ok(json!({"url":format!("{AUDIUS}/tracks/{id}/stream?app_name=roymusic"),"duration":row["duration"].as_f64().unwrap_or(0.),"format":"mp3","resolver":"audius"}))
+}
+
 // ---- Spotify: the catalogue, played from the matching YouTube Music song ----
 
 pub fn spotify_search(client: &reqwest::blocking::Client, query: &str, limit: usize) -> Result<Value> {

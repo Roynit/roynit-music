@@ -47,24 +47,51 @@ fn radio(video_id: &str, limit: usize) -> Result<Value> {
     Music { client: client()?, cookies: None }.radio(video_id, limit, None)
 }
 
-/// A readable address for a YouTube video: `{"url","duration","format","headers"}`.
-fn resolve(video_id: &str) -> Result<Value> {
-    riff_core::youtube::validate_video(video_id)?;
-    let track = Track {
-        id: video_id.to_owned(),
-        title: String::new(),
-        artist: String::new(),
+/// The song a queue entry stands for: a YouTube video id, "sc:<number>" for SoundCloud, "sp:<id>" for a Spotify song.
+fn song_track(id: &str, title: &str, artist: &str, seconds: f64) -> Track {
+    let (platform, source, id) = if let Some(number) = id.strip_prefix("sc:") {
+        ("soundcloud", "https://soundcloud.com/".to_owned(), format!("soundcloud:{number}"))
+    } else if id.starts_with("sp:") {
+        ("catalog", String::new(), id.to_owned())
+    } else {
+        ("ytmusic", format!("https://music.youtube.com/watch?v={id}"), id.to_owned())
+    };
+    Track {
+        id,
+        title: title.to_owned(),
+        artist: artist.to_owned(),
         album: String::new(),
-        duration: 0.,
-        source: format!("https://music.youtube.com/watch?v={video_id}"),
-        platform: "ytmusic".into(),
+        duration: seconds,
+        source,
+        platform: platform.into(),
         cover: None,
         local_path: None,
         cache_path: None,
-    };
+    }
+}
+
+fn providers() -> Providers {
     Providers { cookies: None, proxy: None, browser: None }
-        .resolve(&track)
+}
+
+/// A readable address for a YouTube video: `{"url","duration","format","headers"}`. With the song's title, artist and
+/// length, a video that cannot be opened is replaced by the same song from another upload or source.
+fn resolve_song(video_id: &str, title: &str, artist: &str, seconds: f64) -> Result<Value> {
+    riff_core::youtube::validate_video(video_id)?;
+    providers()
+        .resolve(&song_track(video_id, title, artist, seconds))
         .map_err(|e| anyhow::anyhow!("{e:#} [{}]", riff_core::youtube_stream::last_notes()))
+}
+
+fn resolve(video_id: &str) -> Result<Value> {
+    resolve_song(video_id, "", "", 0.)
+}
+
+/// A song that was opened but would not play: forget the address, so the next try starts again (and, for a YouTube
+/// video that the direct route could not read, looks for the same song elsewhere).
+fn recover(id: &str, title: &str, artist: &str, seconds: f64) -> Result<Value> {
+    providers().recover_stream(&song_track(id, title, artist, seconds));
+    Ok(json!({"ok": true}))
 }
 
 /// Mixes made from what this person likes and plays, given as `{"tracks":{..},"favorites":[..],"history":[..]}`
@@ -111,15 +138,18 @@ fn search_source(query: &str, source: &str) -> Result<Value> {
 /// a Spotify song, which is played from the same song on YouTube Music (found from its title, artist and length).
 fn resolve_any(id: &str, title: &str, artist: &str, seconds: f64) -> Result<Value> {
     if let Some(number) = id.strip_prefix("sc:") {
-        return riff_core::sources::soundcloud_resolve(client()?, number);
+        let first = riff_core::sources::soundcloud_resolve(client()?, number);
+        if first.is_ok() || title.trim().is_empty() || seconds <= 0. {
+            return first;
+        }
+        // SoundCloud would not open it: look for the same song elsewhere.
+        return providers().resolve(&song_track(id, title, artist, seconds)).or(first);
     }
     if id.starts_with("sp:") {
-        let video = riff_core::sources::match_video(&Music { client: client()?, cookies: None }, title, artist, seconds)?;
-        let mut found = resolve(&video)?;
-        found["video"] = json!(video);
-        return Ok(found);
+        // A Spotify song plays from the same song elsewhere: the provider searches, checks the length and tries the best few.
+        return providers().resolve(&song_track(id, title, artist, seconds));
     }
-    resolve(id)
+    resolve_song(id, title, artist, seconds)
 }
 
 /// Word-by-word timings from a provider, merged into the lines the app already has (the same merge the PC app does).
@@ -327,6 +357,12 @@ pub extern "system" fn Java_org_roynit_music_Core_searchSource(mut env: JNIEnv, 
 pub extern "system" fn Java_org_roynit_music_Core_resolveAny(mut env: JNIEnv, _: JClass, id: JString, title: JString, artist: JString, seconds: jni::sys::jdouble) -> jstring {
     let (id, title, artist) = (text(&mut env, id), text(&mut env, title), text(&mut env, artist));
     reply(&mut env, answer(|| resolve_any(&id, &title, &artist, seconds)))
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_org_roynit_music_Core_recover(mut env: JNIEnv, _: JClass, id: JString, title: JString, artist: JString, seconds: jni::sys::jdouble) -> jstring {
+    let (id, title, artist) = (text(&mut env, id), text(&mut env, title), text(&mut env, artist));
+    reply(&mut env, answer(|| recover(&id, &title, &artist, seconds)))
 }
 
 #[unsafe(no_mangle)]

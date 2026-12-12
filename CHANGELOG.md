@@ -1,3 +1,8 @@
+# Roy Music 0.5.8
+
+- A song that cannot be opened from its own source is now looked for elsewhere: YouTube Music, YouTube, SoundCloud and Audius are searched, the matches are checked by title, artist and length, and the best one plays. Piped is used as a second route when YouTube refuses.
+- Songs are skipped less often.
+
 # Roy Music 0.5.7
 
 - A friend's profile card now lists the artists they play most, and so does your own profile menu.

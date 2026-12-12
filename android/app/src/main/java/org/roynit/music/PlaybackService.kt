@@ -119,8 +119,23 @@ class PlaybackService : MediaSessionService() {
                 // connection or server cannot run through the whole queue.
                 failures++
                 if (failures == 1) {
-                    player.prepare()
-                    player.play()
+                    // Forget the address that would not play, so this try asks for a fresh one (or finds the same song elsewhere).
+                    val song = player.currentMediaItem?.localConfiguration?.uri?.takeIf { it.scheme == "roy" }
+                    if (song == null) {
+                        player.prepare()
+                        player.play()
+                    } else {
+                        val handler = android.os.Handler(player.applicationLooper)
+                        Thread {
+                            runCatching {
+                                Core.recover(song.lastPathSegment.orEmpty(), song.getQueryParameter("t").orEmpty(), song.getQueryParameter("a").orEmpty(), song.getQueryParameter("d")?.toDoubleOrNull() ?: 0.0)
+                            }
+                            handler.post {
+                                player.prepare()
+                                player.play()
+                            }
+                        }.start()
+                    }
                 } else if (failures <= 3 && player.hasNextMediaItem()) {
                     player.seekToNextMediaItem()
                     player.prepare()

@@ -3,7 +3,10 @@ use std::{
     collections::HashMap,
     io::{BufRead, BufReader, Write},
     net::{TcpListener, TcpStream},
-    sync::{Mutex, OnceLock, mpsc},
+    sync::{
+        Arc, Mutex, OnceLock, mpsc,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -327,24 +330,88 @@ pub(crate) fn resolve(source: &str) -> Option<Value> {
     resolve_id(&video_id(source)?)
 }
 
+/// Public Piped servers, tried when YouTube's own clients are refused or slow. Many of them come and go, so a server
+/// that failed is left alone for ten minutes.
+const PIPED: [&str; 3] = ["https://api.piped.private.coffee", "https://pipedapi.kavin.rocks", "https://pipedapi.leptons.xyz"];
+
+fn piped(client: &reqwest::blocking::Client, id: &str) -> Option<Value> {
+    static DEAD: Mutex<Vec<(&'static str, Instant)>> = Mutex::new(Vec::new());
+    let started = Instant::now();
+    for base in PIPED {
+        if started.elapsed() > Duration::from_secs(4) {
+            break;
+        }
+        if DEAD.lock().ok()?.iter().any(|(b, at)| *b == base && at.elapsed() < Duration::from_secs(600)) {
+            continue;
+        }
+        let response = client.get(format!("{base}/streams/{id}")).timeout(Duration::from_secs(3)).send().ok();
+        // The video itself being refused (not found, private) says nothing about the server: do not blame it.
+        if response.as_ref().is_some_and(|r| r.status().is_client_error() && r.status() != reqwest::StatusCode::TOO_MANY_REQUESTS) {
+            return None;
+        }
+        let reply = response.filter(|r| r.status().is_success()).and_then(|r| r.json::<Value>().ok());
+        let Some(reply) = reply else {
+            if let Ok(mut dead) = DEAD.lock() {
+                dead.retain(|(b, _)| *b != base);
+                dead.push((base, Instant::now()));
+            }
+            note(format!("piped {base}: no answer"));
+            continue;
+        };
+        let duration = reply["duration"].as_u64().filter(|d| *d > 0)?;
+        let best = reply["audioStreams"]
+            .as_array()?
+            .iter()
+            .filter(|s| s["videoOnly"] != true && s["mimeType"].as_str().is_some_and(|m| m.starts_with("audio/")))
+            .filter_map(|s| Some((s["mimeType"].as_str()?.starts_with("audio/mp4"), s["bitrate"].as_u64().unwrap_or(0), s["url"].as_str()?)))
+            .filter(|(_, _, url)| url.starts_with("https://"))
+            .max_by_key(|(mp4, bitrate, _)| (*mp4, *bitrate));
+        let Some((mp4, _, url)) = best else { continue };
+        let ok = client.get(url).header("Range", "bytes=0-1").timeout(Duration::from_secs(4)).send().ok().is_some_and(|r| r.status().is_success());
+        if ok {
+            return Some(json!({"url":url,"headers":{},"duration":duration,"format":if mp4 {"m4a"} else {"webm"},"resolver":"piped"}));
+        }
+    }
+    None
+}
+
 fn resolve_id(id: &str) -> Option<Value> {
     if let Some(hit) = cached(id) {
         return Some(hit);
     }
     let client = client()?;
     let (tx, rx) = mpsc::channel();
+    let finished = Arc::new(AtomicUsize::new(0));
+    let done = Arc::new(AtomicBool::new(false));
     for profile in PROFILES {
-        let tx = tx.clone();
+        let (tx, finished) = (tx.clone(), finished.clone());
         let id = id.to_owned();
         std::thread::spawn(move || {
-            let _ = tx.send(query(client, profile, &id));
+            let result = query(client, profile, &id);
+            finished.fetch_add(1, Ordering::SeqCst);
+            let _ = tx.send(result);
+        });
+    }
+    // A second route through Piped: started once YouTube's own clients have all answered with nothing, or are slow.
+    {
+        let (tx, finished, done) = (tx.clone(), finished.clone(), done.clone());
+        let id = id.to_owned();
+        std::thread::spawn(move || {
+            let begun = Instant::now();
+            while !done.load(Ordering::SeqCst) && finished.load(Ordering::SeqCst) < PROFILES.len() && begun.elapsed() < Duration::from_millis(2500) {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            if !done.load(Ordering::SeqCst) {
+                let _ = tx.send(piped(client, &id));
+            }
         });
     }
     drop(tx);
-    let deadline = Instant::now() + Duration::from_millis(7000);
+    let deadline = Instant::now() + Duration::from_millis(10_000);
     while let Ok(result) = rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
         crate::jobs::check_cancelled().ok()?;
         if let Some(stream) = result {
+            done.store(true, Ordering::SeqCst);
             if let Ok(mut cache) = cache().lock() {
                 cache.insert(id.to_owned(), (Instant::now(), stream.clone()));
             }

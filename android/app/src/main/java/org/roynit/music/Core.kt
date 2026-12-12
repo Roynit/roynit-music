@@ -48,5 +48,8 @@ object Core {
     /** An address for a song from any source; Spotify songs are matched to YouTube Music by title, artist and length. */
     @JvmStatic external fun resolveAny(id: String, title: String, artist: String, seconds: Double): String
 
+    /** Forgets the address of a song that was opened but would not play, so the next try asks again. */
+    @JvmStatic external fun recover(id: String, title: String, artist: String, seconds: Double): String
+
     @JvmStatic external fun version(): String
 }
