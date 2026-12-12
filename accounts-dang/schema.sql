@@ -42,3 +42,10 @@ CREATE TABLE IF NOT EXISTS frame_worn (
   user_id TEXT PRIMARY KEY,
   frame TEXT NOT NULL
 );
+
+-- The artists each person plays most, shown on their profile.
+CREATE TABLE IF NOT EXISTS top_artists (
+  user_id TEXT PRIMARY KEY,
+  data TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);

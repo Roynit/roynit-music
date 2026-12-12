@@ -1,3 +1,4 @@
 # Roy Music for Android
 
-- New Name style tab in the shop: every font, effect and the free colour shown on your own name, with its price and Buy or Wear.
+- A friend's profile now lists the artists they play most.
+- Your own top artists are shared so friends can see them.

@@ -67,6 +67,7 @@ class MainActivity : Activity(), SongHost {
         Sync.resume()
         lookForUpdate()
         Sync.watching(true)
+        TopArtists.publish()
         Notifier.foreground = true
         window.decorView.postDelayed({ Notifier.wishInApp(this) }, 1500)
     }

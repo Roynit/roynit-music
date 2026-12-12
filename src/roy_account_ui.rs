@@ -421,6 +421,10 @@ impl State {
         self.style_editor.reload();
     }
 
+    pub(super) fn token_str(&self) -> Option<&str> {
+        self.token.as_deref()
+    }
+
     /// The signed-in account's id.
     pub(super) fn user_id(&self) -> Option<String> {
         self.profile["id"].as_str().map(str::to_owned)
@@ -1183,7 +1187,7 @@ pub(super) fn tint_for(name: &str) -> Color32 {
     egui::ecolor::Hsva::new((hash % 360) as f32 / 360., 0.5, 0.34, 1.).into()
 }
 
-fn initials(name: &str) -> String {
+pub(super) fn initials(name: &str) -> String {
     let letters: String = name
         .split_whitespace()
         .take(2)
@@ -1984,17 +1988,7 @@ impl App {
             .as_i64()
             .map(month_year)
             .unwrap_or_default();
-        let mut activity = std::collections::HashMap::<&str, usize>::new();
-        for event in self.library.history.iter().rev().take(250) {
-            if let Some(track) = self.library.tracks.get(&event.track_id)
-                && !track.artist.trim().is_empty()
-            {
-                *activity.entry(&track.artist).or_default() += 1;
-            }
-        }
-        let mut artists: Vec<_> = activity.into_iter().collect();
-        artists.sort_by(|(a, left), (b, right)| right.cmp(left).then(a.cmp(b)));
-        let artists: Vec<(String, usize)> = artists.into_iter().take(6).map(|(a, n)| (a.to_owned(), n)).collect();
+        let artists = Self::top_artists_from(&self.library, 6);
         // Ask YouTube Music once for each artist's photo; the circles show the initials until it arrives.
         for (artist, _) in &artists {
             let name = artist.split(',').next().unwrap_or(artist).trim().to_owned();
@@ -2003,26 +1997,62 @@ impl App {
             }
         }
 
+        let me = account.profile["id"].as_str().unwrap_or("").to_owned();
+        let worn = account.equipped();
+        let banner_uri = account.banner_uri();
+        let (plays, liked, lists) = (self.library.history.len(), self.library.favorites.len(), self.library.playlists.len());
+        let width = ui.available_width().min(920.);
+        let (banner, _) = ui.allocate_exact_size(egui::vec2(width, 200.), egui::Sense::hover());
+        let tint = tint_for(&name);
+        ui.painter().rect_filled(banner, 18., Color32::from_rgb((tint.r() as f32 * 1.35) as u8, (tint.g() as f32 * 1.35) as u8, (tint.b() as f32 * 1.35) as u8));
+        if let Some(uri) = &banner_uri {
+            super::App::paint_cover(ui, banner, uri, 18.);
+        }
+        // A soft fade at the foot of the banner so the picture and name read over any photo.
+        let foot = egui::Rect::from_min_max(egui::pos2(banner.left(), banner.bottom() - 70.), banner.right_bottom());
+        let mut fade = egui::Mesh::default();
+        let (clear, dark) = (Color32::from_black_alpha(0), Color32::from_black_alpha(120));
+        for (pos, color) in [(foot.left_top(), clear), (foot.right_top(), clear), (foot.right_bottom(), dark), (foot.left_bottom(), dark)] {
+            fade.colored_vertex(pos, color);
+        }
+        fade.add_triangle(0, 1, 2);
+        fade.add_triangle(0, 2, 3);
+        ui.painter().add(fade);
+        let art = egui::Rect::from_min_size(banner.left_bottom() + egui::vec2(28., -78.), egui::vec2(156., 156.));
+        ui.painter().circle_filled(art.center(), 86., ui.visuals().panel_fill);
+        // A child of its own, so the picture overlaps the banner without moving what follows.
+        let mut picture = ui.new_child(egui::UiBuilder::new().max_rect(art));
+        if avatar(&mut picture, account, 156., true).clicked() {
+            account.editing = true;
+        }
+        super::shop_ui::paint_decoration(ui, art, &worn);
         ui.horizontal(|ui| {
-            if avatar(ui, account, 176., true).clicked() {
-                account.editing = true;
-            }
-            ui.add_space(12.);
+            ui.add_space(28. + 156. + 20.);
             ui.vertical(|ui| {
-                ui.set_width(ui.available_width());
-                ui.add_space(24.);
-                ui.label(RichText::new(tr("Profile")).size(13.).color(crate::skins::text()));
-                let id = account.profile["id"].as_str().unwrap_or("").to_owned();
-                super::friends_ui::put_name(ui, &id, &name, 54., true);
-                if !bio.is_empty() {
-                    ui.add(egui::Label::new(RichText::new(&bio).color(crate::skins::muted())).wrap());
-                }
-                ui.label(
-                    RichText::new(trf("{} plays  ·  {} liked  ·  {} playlists", &[&self.library.history.len(), &self.library.favorites.len(), &self.library.playlists.len()]))
-                    .color(crate::skins::muted()),
-                );
+                ui.set_min_height(72.);
+                ui.add_space(6.);
+                super::friends_ui::put_name(ui, &me, &name, 44., true);
+                ui.label(RichText::new(format!("@{username}")).color(crate::skins::muted()));
             });
         });
+        ui.add_space(14.);
+        if !bio.is_empty() {
+            ui.add(egui::Label::new(RichText::new(&bio).size(16.)).wrap());
+            ui.add_space(10.);
+        }
+        ui.horizontal(|ui| {
+            for (n, label) in [(plays, tr("Plays")), (liked, tr("Liked")), (lists, tr("Playlists"))] {
+                egui::Frame::new().fill(crate::skins::overlay(10)).corner_radius(14).inner_margin(egui::Margin::symmetric(18, 10)).show(ui, |ui| {
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 0.;
+                        ui.label(RichText::new(n.to_string()).size(24.).bold());
+                        ui.label(RichText::new(label).small().color(crate::skins::muted()));
+                    });
+                });
+            }
+        });
+        // What they wear drifts over the whole header.
+        super::shop_ui::paint_effect(ui, egui::Rect::from_min_max(banner.min, egui::pos2(banner.right(), ui.min_rect().bottom())), &worn);
         let mut connected = false;
         ui.add_space(18.);
         ui.horizontal(|ui| {
@@ -2034,17 +2064,6 @@ impl App {
                     account.request(Action::SignOut, Value::Null);
                 }
             });
-        });
-        ui.add_space(26.);
-        ui.scope(|ui| {
-            ui.set_max_width(640.);
-            services_card(ui, account);
-        });
-        ui.add_space(26.);
-        let my_id = account.profile["id"].as_str().unwrap_or("").to_owned();
-        ui.scope(|ui| {
-            ui.set_max_width(640.);
-            super::name_style::editor(ui, &mut account.style_editor, &my_id, &name, account.token.as_deref(), &account.client);
         });
         if !artists.is_empty() {
             ui.add_space(26.);
@@ -2078,6 +2097,17 @@ impl App {
                 });
             });
         }
+        ui.add_space(26.);
+        ui.scope(|ui| {
+            ui.set_max_width(640.);
+            services_card(ui, account);
+        });
+        ui.add_space(26.);
+        let my_id = account.profile["id"].as_str().unwrap_or("").to_owned();
+        ui.scope(|ui| {
+            ui.set_max_width(640.);
+            super::name_style::editor(ui, &mut account.style_editor, &my_id, &name, account.token.as_deref(), &account.client);
+        });
         ui.add_space(26.);
         ui.scope(|ui| {
             ui.set_max_width(640.);

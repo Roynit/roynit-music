@@ -484,6 +484,59 @@ impl App {
 
     /// Discord-style profile that opens from your status card: cover, name, bio, what you are playing,
     /// then Edit profile and your status.
+    /// The artists played most in the last 250 plays, most played first.
+    pub(super) fn top_artists_from(library: &riff_core::model::Library, take: usize) -> Vec<(String, u32)> {
+        let mut activity = HashMap::<&str, u32>::new();
+        for event in library.history.iter().rev().take(250) {
+            if let Some(track) = library.tracks.get(&event.track_id)
+                && !track.artist.trim().is_empty()
+            {
+                *activity.entry(&track.artist).or_default() += 1;
+            }
+        }
+        let mut artists: Vec<_> = activity.into_iter().collect();
+        artists.sort_by(|(a, left), (b, right)| right.cmp(left).then(a.cmp(b)));
+        artists.into_iter().take(take).map(|(a, n)| (a.to_owned(), n)).collect()
+    }
+
+    /// The artists someone plays most, as a card: their picture, name and how many plays.
+    pub(super) fn top_artists_card(&mut self, ui: &mut egui::Ui, artists: &[(String, u32)]) {
+        if artists.is_empty() {
+            return;
+        }
+        for (artist, _) in artists {
+            let key = artist.split(',').next().unwrap_or(artist).trim().to_owned();
+            if !key.is_empty() && self.artist_pics_asked.insert(key.clone()) {
+                self.artist_pic_queue.push(key);
+            }
+        }
+        ui.add_space(12.);
+        egui::Frame::new().fill(crate::skins::overlay(10)).corner_radius(10).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new(tr("TOP ARTISTS")).small().bold().color(crate::skins::muted()));
+            ui.add_space(6.);
+            for (artist, count) in artists.iter().take(5) {
+                ui.horizontal(|ui| {
+                    let (rect, _) = ui.allocate_exact_size(egui::vec2(32., 32.), egui::Sense::hover());
+                    let key = artist.split(',').next().unwrap_or(artist).trim();
+                    ui.painter().circle_filled(rect.center(), 16., roy_account_ui::tint_for(artist));
+                    match self.artist_pics.get(key).filter(|cover| !cover.is_empty()) {
+                        Some(cover) => Self::paint_cover(ui, rect, cover, 16.),
+                        None => {
+                            ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, roy_account_ui::initials(artist), egui::FontId::proportional(12.), crate::skins::overlay(220));
+                        }
+                    }
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 0.;
+                        ui.add(egui::Label::new(RichText::new(artist.as_str()).bold()).truncate());
+                        ui.label(RichText::new(format!("{count} {}", if *count == 1 { "play" } else { "plays" })).small().color(crate::skins::muted()));
+                    });
+                });
+                ui.add_space(2.);
+            }
+        });
+    }
+
     fn own_profile_popover(&mut self, ui: &mut egui::Ui) {
         let art = self.roy_account.user_id().and_then(|id| name_style::of(ui.ctx(), &id)).map(|s| s.frame).filter(|f| !f.is_empty());
         let Some(art) = art else { return self.own_profile_inner(ui) };
@@ -519,6 +572,7 @@ impl App {
         let art = egui::Rect::from_min_size(banner.left_bottom() + egui::vec2(12., -28.), egui::vec2(60., 60.));
         ui.painter().circle_filled(art.center(), 33., ring);
         roy_account_ui::paint_avatar(ui, &self.roy_account, art);
+        shop_ui::paint_decoration(ui, art, &self.roy_account.equipped());
         let hidden = self.social.invisible;
         let dot = art.right_bottom() - egui::vec2(8., 8.);
         ui.painter().circle_filled(dot, 9., ring);
@@ -526,7 +580,7 @@ impl App {
         ui.add_space(36.);
         egui::Frame::new().inner_margin(egui::Margin::symmetric(10, 0)).show(ui, |ui| {
             ui.set_width(170.);
-            ui.add(egui::Label::new(RichText::new(self.roy_account.name()).size(18.).bold()).truncate());
+            put_name(ui, &self.roy_account.user_id().unwrap_or_default(), self.roy_account.name(), 18., true);
             ui.add(egui::Label::new(RichText::new(format!("@{}", self.roy_account.username())).color(crate::skins::muted())).truncate());
             let bio = self.roy_account.bio().to_owned();
             if !bio.is_empty() {
@@ -557,6 +611,8 @@ impl App {
                         self.listen_card(ui, &listening, position);
                     });
             }
+            let mine = Self::top_artists_from(&self.library, 3);
+            self.top_artists_card(ui, &mine);
             ui.add_space(8.);
             egui::Frame::new()
                 .fill(crate::skins::overlay(10))
@@ -783,6 +839,8 @@ impl App {
                     });
                 }
             }
+            let artists = top_artists::of(ui.ctx(), &person.id);
+            self.top_artists_card(ui, &artists);
             ui.add_space(12.);
             egui::Frame::new()
                 .fill(crate::skins::overlay(10))
@@ -1358,7 +1416,8 @@ impl App {
                 .corner_radius(22)
                 .inner_margin(egui::Margin::symmetric(16, 6))
                 .show(ui, |ui| {
-                    ui.set_width(ui.available_width() - 56.);
+                    // Room for the Send button beside this box: the frame's own padding and border are outside this width.
+                    ui.set_width(ui.available_width() - 104.);
                     ui.horizontal(|ui| {
                         let draft = &mut self.social.chats.entry(id.clone()).or_default().draft;
                         let field = ui.add(

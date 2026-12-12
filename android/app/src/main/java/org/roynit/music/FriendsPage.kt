@@ -663,6 +663,22 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
             })
         }
 
+        // The artists they play most.
+        TopArtists.need(id) { if (viewing?.optString("id") == id && mode == Mode.Person) render() }
+        val artists = TopArtists.of(id).take(5)
+        if (artists.isNotEmpty()) card(*(listOf<View>(c.label(14f, Ui.MUTED, bold = true).apply { text = tr("Top artists"); setPadding(0, 0, 0, c.dp(8)) }) + artists.map { (artist, count) ->
+            LinearLayout(c).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, c.dp(4), 0, c.dp(4))
+                addView(avatar(artist, null, 36), LinearLayout.LayoutParams(c.dp(36), c.dp(36)))
+                addView(LinearLayout(c).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(c.label(15f, Ui.TEXT, bold = true).apply { text = artist })
+                    addView(c.label(13f, Ui.MUTED).apply { text = if (count == 1) "1 play" else "$count plays" })
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = c.dp(12) })
+            }
+        }).toTypedArray())
+
         if (listening != null) card(listenCard(listening)).apply {
             foreground = pressable()
             setOnClickListener { playHeard(listening) }

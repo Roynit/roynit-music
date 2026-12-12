@@ -1,3 +1,10 @@
+# Roy Music 0.5.7
+
+- A friend's profile card now lists the artists they play most, and so does your own profile menu.
+- The profile page has a banner, your picture with its decoration, your name in its style with the verified badge, and your stats.
+- Your profile menu shows your name style, badge and picture decoration.
+- The Send button in a chat is no longer hidden behind the friend's profile card.
+
 # Roy Music 0.5.6
 
 - New Name style tab in the shop: every font, effect and the free colour shown on your own name, with its price and Buy or Wear.

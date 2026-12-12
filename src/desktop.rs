@@ -3,6 +3,7 @@ mod friends;
 mod crop_ui;
 mod friends_ui;
 mod name_style;
+mod top_artists;
 mod frame_art;
 mod image_cache;
 mod import_ui;
@@ -5174,6 +5175,9 @@ impl App {
         }
         let mut anchor = None;
         self.update_banner(ctx);
+        if top_artists::due() && let Some(token) = self.roy_account.token_str() {
+            top_artists::publish(token, &Self::top_artists_from(&self.library, 6));
+        }
         for name in std::mem::take(&mut self.artist_pic_queue) {
             self.send(&format!("artistpic/{name}"), "job.submit", json!({"operation":"music.search","params":{"query":name,"filter":"artists"}}));
         }

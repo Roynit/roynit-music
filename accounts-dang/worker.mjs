@@ -78,6 +78,24 @@ async function route(request, env) {
     const rows = await env.DB.prepare("SELECT * FROM dang_tracks ORDER BY added_at DESC, id").all();
     return reply({ tracks: rows.results.map((r) => view(env, r)) });
   }
+  // The artists a person plays most, kept so friends can see them on the profile. Anyone reads by id (as names do); only you write yours.
+  if (path === "/artists" && get) {
+    const id = url.searchParams.get("id") || "";
+    if (!/^[0-9a-f-]{8,40}$/.test(id)) return reply({ artists: [] });
+    const row = await env.DB.prepare("SELECT data FROM top_artists WHERE user_id=?").bind(id).first();
+    let artists = [];
+    try { artists = JSON.parse(row?.data || "[]"); } catch {}
+    return reply({ artists });
+  }
+  if (path === "/artists/me" && request.method === "PUT") {
+    const userId = await signedIn(request, env);
+    const body = await request.json().catch(() => ({}));
+    const list = (Array.isArray(body.artists) ? body.artists : []).slice(0, 6)
+      .map((a) => ({ name: text(a?.name, 80), count: Math.max(0, Math.min(100000, Math.floor(Number(a?.count) || 0))) }))
+      .filter((a) => a.name);
+    await env.DB.prepare("INSERT INTO top_artists (user_id, data, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT(user_id) DO UPDATE SET data=?2, updated_at=?3").bind(userId, JSON.stringify(list), now()).run();
+    return reply({ ok: true, artists: list });
+  }
   if (path === "/names" && get) {
     const ids = (url.searchParams.get("ids") || "").split(",").filter((i) => /^[0-9a-f-]{8,40}$/.test(i)).slice(0, 60);
     const styles = {};
