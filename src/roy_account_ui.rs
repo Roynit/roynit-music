@@ -416,6 +416,11 @@ impl State {
         (&mut self.art_shop, self.token.as_deref(), &self.client)
     }
 
+    /// Something was bought or worn in the shop: the Name style editor reads it all again.
+    pub(super) fn shop_changed(&mut self) {
+        self.style_editor.reload();
+    }
+
     /// The signed-in account's id.
     pub(super) fn user_id(&self) -> Option<String> {
         self.profile["id"].as_str().map(str::to_owned)

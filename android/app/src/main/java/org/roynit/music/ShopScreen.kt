@@ -72,7 +72,7 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
     private val chosen = HashMap<String, Int>() // item id -> variant index
     private var nameShop: NameStyle.Shop? = null // art borders are sold by the Dang Worker
 
-    private val tabs = listOf("quests" to tr("Quests"), "decoration" to tr("Avatar"), "nameplate" to tr("Nameplates"), "frame" to tr("Frames"), "effect" to tr("Effects"), LyricLook.FX to tr("Lyric effects"), LyricLook.BG to tr("Lyric backgrounds"))
+    private val tabs = listOf("quests" to tr("Quests"), "decoration" to tr("Avatar"), "nameplate" to tr("Nameplates"), "frame" to tr("Frames"), "namestyle" to tr("Name style"), "effect" to tr("Effects"), LyricLook.FX to tr("Lyric effects"), LyricLook.BG to tr("Lyric backgrounds"))
 
     private enum class Kind { Primary, Quiet, Off }
 
@@ -163,7 +163,7 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
             // The page is built again on every tap: keep the open tab in view.
             post { chips.getChildAt(tabs.indexOfFirst { it.first == tab })?.let { scrollTo(it.left - (width - it.width) / 2, 0) } }
         }, matchWrap.apply { topMargin = c.dp(12); bottomMargin = c.dp(6) })
-        if (tab == "quests") drawQuests(body) else drawItems(body, tab)
+        when (tab) { "quests" -> drawQuests(body); "namestyle" -> drawNames(body); else -> drawItems(body, tab) }
         body.addView(View(c), LinearLayout.LayoutParams(1, c.dp(40)))
     }
 
@@ -259,13 +259,79 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
         }
     }.apply { layoutParams = FrameLayout.LayoutParams(c.dp(widthDp), c.dp(heightDp), Gravity.CENTER) }
 
-    private fun wearArt(id: String) {
+    private fun wearArt(id: String) = saveLook((NameStyle.lookOf(Account.profile.optString("id")) ?: NameStyle.Look()).copy(frame = id))
+
+    private fun saveLook(look: NameStyle.Look) {
         val myId = Account.profile.optString("id")
-        val look = (NameStyle.lookOf(myId) ?: NameStyle.Look()).copy(frame = id)
         Thread {
             val ok = NameStyle.save(look)
             (c as Activity).runOnUiThread { if (ok) { NameStyle.remember(myId, look); onChange() } else c.say(tr("Could not save the name style.")) }
         }.start()
+    }
+
+    /** One font, effect or the free colour of Name style, shown on my own name. */
+    private fun nameCard(kind: String, key: String, label: String, look: NameStyle.Look): View {
+        val shop = nameShop
+        val k = "$kind:$key"
+        val price = shop?.prices?.get(k) ?: 0
+        val owns = shop != null && (shop.admin || price == 0 || k in shop.owned)
+        val wearing = when (kind) { "font" -> look.font == key; "effect" -> look.effect == key; else -> false }
+        val orbs = shop?.orbs ?: Shop.orbs
+        fun buy() = (c as Activity).ask(tr("Buy {}?", label), tr("{} for {} Orbs. You have {}.", label, price, orbs), ok = tr("Buy")) {
+            Thread {
+                val code = NameStyle.buy(kind, key)
+                (c as Activity).runOnUiThread {
+                    if (code == 200) { c.say(tr("{} is yours", label)); load() } else c.say(if (code == 402) tr("Not enough Orbs.") else tr("Could not buy it."))
+                }
+            }.start()
+        }
+        val action = when {
+            shop == null -> pill("…", Kind.Off)
+            kind == "color" -> when {
+                owns -> pill(tr("Owned"), Kind.Off)
+                price > orbs -> pill(grouped(price), Kind.Off, withOrb = true)
+                else -> pill(grouped(price), Kind.Primary, withOrb = true) { buy() }
+            }
+            wearing -> pill(tr("Wearing"), Kind.Quiet) { saveLook(if (kind == "font") look.copy(font = "default") else look.copy(effect = "solid")) }
+            owns -> pill(tr("Wear"), Kind.Primary) { saveLook(if (kind == "font") look.copy(font = key) else look.copy(effect = key)) }
+            price > orbs -> pill(grouped(price), Kind.Off, withOrb = true)
+            else -> pill(grouped(price), Kind.Primary, withOrb = true) { buy() }
+        }
+        val shown = when (kind) { "font" -> look.copy(font = key); "effect" -> look.copy(effect = key); else -> look.copy(color = 0xFFE11D48.toInt()) }
+        val sample = c.label(20f, Ui.TEXT, bold = true).apply { text = Account.name.ifEmpty { tr("Your name") }; gravity = Gravity.CENTER; setPadding(c.dp(8), 0, c.dp(8), 0) }
+        NameStyle.apply(sample, shown)
+        val stage = FrameLayout(c).apply {
+            background = roundRect(0xFF15151B.toInt(), c.dp(12))
+            addView(sample, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        }
+        return LinearLayout(c).apply {
+            orientation = LinearLayout.VERTICAL
+            background = roundRect(Skins.overlay(24), c.dp(16))
+            setPadding(c.dp(10), c.dp(10), c.dp(10), c.dp(10))
+            addView(stage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, c.dp(72)))
+            addView(c.label(15f, Ui.TEXT, bold = true).apply { text = label; setPadding(c.dp(2), c.dp(10), 0, c.dp(8)) })
+            addView(action, matchWrap)
+        }
+    }
+
+    private fun drawNames(body: LinearLayout) {
+        val myId = Account.profile.optString("id")
+        if (myId.isNotEmpty()) NameStyle.need(myId) { onChange() }
+        val look = NameStyle.lookOf(myId) ?: NameStyle.Look()
+        fun section(title: String, kind: String, items: List<Pair<String, String>>) {
+            body.addView(c.label(13f, Ui.MUTED, bold = true).apply { text = title; setPadding(0, c.dp(18), 0, 0) })
+            items.chunked(2).forEach { pair ->
+                val row = LinearLayout(c).apply { clipChildren = false }
+                body.addView(row, matchWrap.apply { topMargin = c.dp(10) })
+                pair.forEachIndexed { i, (key, label) ->
+                    row.addView(nameCard(kind, key, label, look), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (i == 0) marginEnd = c.dp(6) else marginStart = c.dp(6) })
+                }
+                if (pair.size == 1) row.addView(View(c), LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = c.dp(6) })
+            }
+        }
+        section(tr("Font"), "font", NameStyle.FONTS.map { it.first to tr(it.second) })
+        section(tr("Effect"), "effect", NameStyle.EFFECTS.map { it.first to tr(it.second) })
+        section(tr("Colour"), "color", listOf("custom" to tr("Any colour")))
     }
 
     /** One art border: its picture, price and Buy / Wear. Owning is kept by the Dang Worker, the same Orbs pay for it. */

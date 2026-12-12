@@ -36,13 +36,13 @@ impl Style {
 }
 
 /// (id, label); the ids are the ones the Worker accepts.
-const FONTS: [(&str, &str); 24] = [
+pub(super) const FONTS: [(&str, &str); 24] = [
     ("default", "Default"), ("eightbit", "8 bit"), ("arcade", "Arcade"), ("pixel", "Pixel"), ("medieval", "Medieval"), ("gothic", "Gothic"),
     ("cherry", "Cherry"), ("rounded", "Rounded"), ("script", "Script"), ("marker", "Marker"), ("bungee", "Bungee"), ("creepster", "Creepy"),
     ("orbitron", "Sci-fi"), ("bangers", "Comic"), ("lobster", "Retro"), ("caveat", "Handwriting"), ("cinzel", "Roman"),
     ("serif", "Serif"), ("mono", "Mono"), ("signature", "Signature"), ("impact", "Impact"), ("ink", "Ink"), ("condensed", "Condensed"), ("light", "Light"),
 ];
-const EFFECTS: [(&str, &str); 7] = [
+pub(super) const EFFECTS: [(&str, &str); 7] = [
     ("solid", "Solid"), ("gradient", "Gradient"), ("neon", "Neon"), ("animated", "Toon"),
     ("pop", "Pop"), ("gummy", "Gummy"), ("prism", "Prism"),
 ];
@@ -335,6 +335,14 @@ pub struct Editor {
     buying: Option<mpsc::Receiver<Result<Option<Shop>, String>>>,
 }
 
+impl Editor {
+    /// Read the shop and my saved style again, after something was bought or worn in the shop.
+    pub fn reload(&mut self) {
+        self.asked = false;
+        self.loaded = false;
+    }
+}
+
 /// A small gold price in the corner of a tile that is not yours yet.
 fn price_tag(ui: &egui::Ui, rect: egui::Rect, cost: u64) {
     if cost > 0 {
@@ -570,20 +578,22 @@ impl ArtShop {
     pub fn ready(&self) -> bool { self.shop.is_some() }
     pub fn busy(&self) -> bool { self.act.is_some() }
     pub fn orbs(&self) -> u64 { self.shop.as_ref().map_or(0, |s| s.orbs) }
-    pub fn price(&self, key: &str) -> u64 { self.shop.as_ref().and_then(|s| s.prices.get(&format!("frame:{key}")).copied()).unwrap_or(0) }
+    /// Asks for the price list again the next time it is polled.
+    pub fn refresh(&mut self) { self.asked = false; }
+    pub fn price(&self, kind: &str, key: &str) -> u64 { self.shop.as_ref().and_then(|s| s.prices.get(&format!("{kind}:{key}")).copied()).unwrap_or(0) }
     /// Mine to wear: bought, free, or I am the admin.
-    pub fn owns(&self, key: &str) -> bool {
-        let k = format!("frame:{key}");
+    pub fn owns(&self, kind: &str, key: &str) -> bool {
+        let k = format!("{kind}:{key}");
         self.shop.as_ref().is_some_and(|s| s.admin || s.owned.contains(&k) || s.prices.get(&k) == Some(&0))
     }
 
-    pub fn buy(&mut self, key: &str, token: Option<&str>, client: &reqwest::blocking::Client) {
+    pub fn buy(&mut self, kind: &str, key: &str, token: Option<&str>, client: &reqwest::blocking::Client) {
         let Some(t) = token else { return };
         let (tx, rx) = mpsc::channel();
         self.act = Some(rx);
-        let (client, t, key) = (client.clone(), t.to_owned(), key.to_owned());
+        let (client, t, key, kind) = (client.clone(), t.to_owned(), key.to_owned(), kind.to_owned());
         std::thread::spawn(move || {
-            let result = match client.post(format!("{}/names/buy", riff_core::dang::base())).bearer_auth(&t).json(&json!({"kind": "frame", "id": key})).send() {
+            let result = match client.post(format!("{}/names/buy", riff_core::dang::base())).bearer_auth(&t).json(&json!({"kind": kind, "id": key})).send() {
                 Err(_) => Err(tr("Could not reach Roynit.").to_owned()),
                 Ok(r) if r.status().as_u16() == 402 => Err(tr("Not enough Orbs.").to_owned()),
                 Ok(r) if !r.status().is_success() => Err(tr("Could not buy it.").to_owned()),
@@ -593,11 +603,15 @@ impl ArtShop {
         });
     }
 
-    /// Wears the border `key` ("" for none) and leaves the rest of my saved name style as it is.
-    pub fn wear(&mut self, key: &str, id: &str, token: Option<&str>, client: &reqwest::blocking::Client) {
+    /// Wears `key` as my font, effect or border (`kind`; "" for none) and leaves the rest of my saved name style as it is.
+    pub fn wear(&mut self, kind: &str, key: &str, id: &str, token: Option<&str>, client: &reqwest::blocking::Client) {
         let Some(t) = token else { return };
         let mut style = book().styles.get(id).and_then(|(s, _)| s.clone()).unwrap_or_default();
-        style.frame = key.to_owned();
+        match kind {
+            "font" => style.font = if key.is_empty() { "default".into() } else { key.to_owned() },
+            "effect" => style.effect = if key.is_empty() { "solid".into() } else { key.to_owned() },
+            _ => style.frame = key.to_owned(),
+        }
         let (tx, rx) = mpsc::channel();
         self.act = Some(rx);
         let (client, t, id) = (client.clone(), t.to_owned(), id.to_owned());

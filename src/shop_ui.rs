@@ -292,6 +292,7 @@ impl App {
     pub(super) fn open_shop(&mut self) {
         self.shop_open = true;
         self.social.refresh_shop();
+        self.roy_account.art().0.refresh();
     }
 
     /// The Orbs shop: daily quests, then decorations, nameplates, frames and effects.
@@ -320,7 +321,7 @@ impl App {
             ui.add_space(12.);
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = egui::vec2(6., 6.);
-                for (key, label) in [("quests", tr("Quests")), ("decoration", tr("Avatar")), ("nameplate", tr("Nameplates")), ("frame", tr("Frames")), ("effect", tr("Effects")), ("lyric_fx", tr("Lyric effects")), ("lyric_bg", tr("Lyric backgrounds"))] {
+                for (key, label) in [("quests", tr("Quests")), ("decoration", tr("Avatar")), ("nameplate", tr("Nameplates")), ("frame", tr("Frames")), ("namestyle", tr("Name style")), ("effect", tr("Effects")), ("lyric_fx", tr("Lyric effects")), ("lyric_bg", tr("Lyric backgrounds"))] {
                     if shop_tab(ui, label, self.shop_tab == key).clicked() {
                         self.shop_tab = key.to_owned();
                     }
@@ -441,6 +442,10 @@ impl App {
         let (cols, gap) = (if width >= 900. { 4 } else if width >= 640. { 3 } else { 2 }, 14.);
         let card_width = ((width - 18. - gap * (cols - 1) as f32) / cols as f32).floor();
         let kind = self.shop_tab.clone();
+        if kind == "namestyle" {
+            self.name_styles_view(ui, card_width, cols, gap);
+            return;
+        }
         // Moving backgrounds and effects built on known motions come from the server, so new ones need no app update.
         let served = match kind.as_str() {
             "lyric_bg" => super::video_bg::looks(),
@@ -564,16 +569,16 @@ impl App {
                             ui.label(RichText::new(label).size(15.).bold());
                             ui.add_space(6.);
                             let wide = ui.available_width();
-                            let price = art.price(key);
+                            let price = art.price("frame", key);
                             if !art.ready() {
                                 pill(ui, wide, "…", false, Pill::Off);
                             } else if worn == *key {
                                 if pill(ui, wide, tr("Wearing"), false, Pill::Quiet).clicked() && known && !art.busy() {
-                                    art.wear("", &id, token, client);
+                                    art.wear("frame", "", &id, token, client);
                                 }
-                            } else if art.owns(key) {
+                            } else if art.owns("frame", key) {
                                 if pill(ui, wide, tr("Wear"), false, Pill::Primary).clicked() && known && !art.busy() {
-                                    art.wear(key, &id, token, client);
+                                    art.wear("frame", key, &id, token, client);
                                 }
                             } else if art.orbs() < price {
                                 pill(ui, wide, &grouped(price), true, Pill::Off);
@@ -585,7 +590,7 @@ impl App {
                                     .show()
                                     == rfd::MessageDialogResult::Yes;
                                 if sure {
-                                    art.buy(key, token, client);
+                                    art.buy("frame", key, token, client);
                                 }
                             }
                         }));
@@ -600,6 +605,97 @@ impl App {
         }
         if finished {
             self.social.refresh_shop();
+            self.roy_account.shop_changed();
+        }
+    }
+
+    /// Fonts, effects and the free colour of Name style: each shown on my own name, with its price and Buy or Wear.
+    fn name_styles_view(&mut self, ui: &mut egui::Ui, card_width: f32, cols: usize, gap: f32) {
+        let ctx = ui.ctx().clone();
+        let id = self.roy_account.user_id().unwrap_or_default();
+        let name = if self.roy_account.name().is_empty() { tr("Your name").to_owned() } else { self.roy_account.name().to_owned() };
+        let mine = super::name_style::of(&ctx, &id).unwrap_or_default();
+        let known = super::name_style::loaded(&id);
+        let sections: [(&str, &str, Vec<(String, String)>); 3] = [
+            (tr("Font"), "font", super::name_style::FONTS.iter().map(|(k, l)| (k.to_string(), tr(l).to_owned())).collect()),
+            (tr("Effect"), "effect", super::name_style::EFFECTS.iter().map(|(k, l)| (k.to_string(), tr(l).to_owned())).collect()),
+            (tr("Colour"), "color", vec![("custom".to_owned(), tr("Any colour").to_owned())]),
+        ];
+        let finished;
+        {
+            let (art, token, client) = self.roy_account.art();
+            finished = art.poll(&ctx, token, client);
+            for (title, kind, items) in &sections {
+                ui.label(RichText::new(*title).color(crate::skins::muted()));
+                ui.add_space(8.);
+                for row in items.chunks(cols) {
+                    ui.horizontal_top(|ui| {
+                        ui.spacing_mut().item_spacing.x = gap;
+                        for (key, label) in row {
+                            ui.allocate_ui_with_layout(egui::vec2(card_width, 0.), egui::Layout::top_down(egui::Align::Min), |ui| egui::Frame::new().fill(crate::skins::overlay(10)).corner_radius(16).inner_margin(12.).show(ui, |ui| {
+                                ui.set_width(card_width - 24.);
+                                let mut shown = mine.clone();
+                                match *kind {
+                                    "font" => shown.font = key.clone(),
+                                    "effect" => shown.effect = key.clone(),
+                                    _ => shown.color = "#e11d48".to_owned(),
+                                }
+                                shown.frame.clear();
+                                let (stage, _) = ui.allocate_exact_size(egui::vec2(card_width - 24., 64.), egui::Sense::hover());
+                                ui.painter().rect_filled(stage, 12, Color32::from_rgb(0x15, 0x15, 0x1B));
+                                let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(stage.shrink2(egui::vec2(10., 6.))).layout(egui::Layout::left_to_right(egui::Align::Center)));
+                                super::name_style::show(&mut inner, &name, 20., true, &shown, stage.width() - 20.);
+                                ui.add_space(8.);
+                                ui.label(RichText::new(label).size(15.).bold());
+                                ui.add_space(6.);
+                                let wide = ui.available_width();
+                                let price = art.price(kind, key);
+                                let wearing = match *kind { "font" => mine.font == *key, "effect" => mine.effect == *key, _ => false };
+                                if !art.ready() {
+                                    pill(ui, wide, "…", false, Pill::Off);
+                                } else if *kind == "color" {
+                                    if art.owns(kind, key) {
+                                        pill(ui, wide, tr("Owned"), false, Pill::Off);
+                                    } else if art.orbs() < price {
+                                        pill(ui, wide, &grouped(price), true, Pill::Off);
+                                    } else if pill(ui, wide, &grouped(price), true, Pill::Primary).clicked() && !art.busy() {
+                                        art.buy(kind, key, token, client);
+                                    }
+                                } else if wearing {
+                                    if pill(ui, wide, tr("Wearing"), false, Pill::Quiet).clicked() && known && !art.busy() {
+                                        art.wear(kind, "", &id, token, client);
+                                    }
+                                } else if art.owns(kind, key) {
+                                    if pill(ui, wide, tr("Wear"), false, Pill::Primary).clicked() && known && !art.busy() {
+                                        art.wear(kind, key, &id, token, client);
+                                    }
+                                } else if art.orbs() < price {
+                                    pill(ui, wide, &grouped(price), true, Pill::Off);
+                                } else if pill(ui, wide, &grouped(price), true, Pill::Primary).clicked() && !art.busy() {
+                                    let sure = rfd::MessageDialog::new()
+                                        .set_title(trf("Buy {}?", &[label]))
+                                        .set_description(trf("{} for {} Orbs. You have {}.", &[label, &price, &art.orbs()]))
+                                        .set_buttons(rfd::MessageButtons::YesNo)
+                                        .show()
+                                        == rfd::MessageDialogResult::Yes;
+                                    if sure {
+                                        art.buy(kind, key, token, client);
+                                    }
+                                }
+                            }));
+                        }
+                    });
+                    ui.add_space(gap);
+                }
+                ui.add_space(8.);
+            }
+            if !art.status.is_empty() {
+                ui.label(RichText::new(&art.status).color(Color32::from_rgb(255, 170, 178)));
+            }
+        }
+        if finished {
+            self.social.refresh_shop();
+            self.roy_account.shop_changed();
         }
     }
 

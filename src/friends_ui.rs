@@ -472,7 +472,7 @@ impl App {
         );
         text.spacing_mut().item_spacing.y = 0.;
         text.add_space(9.);
-        text.add(egui::Label::new(RichText::new(self.roy_account.name()).bold()).truncate().selectable(false));
+        put_name(&mut text, &self.roy_account.user_id().unwrap_or_default(), self.roy_account.name(), 14., true);
         text.add(egui::Label::new(RichText::new(if hidden { tr("Invisible") } else { tr("Online") }).small().color(crate::skins::muted())).selectable(false));
         response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tr("Your status")));
         let framed = self.roy_account.user_id().and_then(|id| name_style::of(ui.ctx(), &id)).is_some_and(|s| !s.frame.is_empty());

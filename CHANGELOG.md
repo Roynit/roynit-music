@@ -1,3 +1,8 @@
+# Roy Music 0.5.6
+
+- New Name style tab in the shop: every font, effect and the free colour shown on your own name, with its price and Buy or Wear.
+- Your name in the status card now shows your Name style and the verified badge.
+
 # Roy Music 0.5.5
 
 - Profile frames are now sold in the shop under Frames, marked Special edition and priced higher. They are no longer in Name style.
