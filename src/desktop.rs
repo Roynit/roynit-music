@@ -312,6 +312,9 @@ struct App {
     search_limit: usize,
     live_search_at: Option<Instant>,
     mixes: Vec<riff_core::mixes::Mix>,
+    /// Songs on the "Dang's" shelf, and whether they were asked for (0 no, 1 asked, 2 answered).
+    dang: Vec<Track>,
+    dang_state: u8,
     suggested: Vec<Track>,
     mix_signature: Option<(usize, Option<u64>, Vec<String>)>,
     mix_loading: bool,
@@ -688,6 +691,8 @@ impl App {
             search_limit: 10,
             live_search_at: None,
             mixes: Vec::new(),
+            dang: Vec::new(),
+            dang_state: 0,
             suggested: Vec::new(),
             mix_signature: None,
             mix_loading: false,
@@ -1208,6 +1213,13 @@ impl App {
                     self.page = Page::Favorites;
                     self.status = trf("Added {} songs to Favorites", &[&tracks.len()]);
                 }
+            }
+            "dang" => {
+                self.dang_state = 2;
+                self.dang = data["tracks"]
+                    .as_array()
+                    .map(|items| items.iter().filter_map(|i| serde_json::from_value(i["track"].clone()).ok()).collect())
+                    .unwrap_or_default();
             }
             "mixes" => {
                 self.mix_loading = false;
@@ -7246,7 +7258,7 @@ impl App {
         let width = ui.available_width() - 12.;
         let columns = (((width + 12.) / 252.).floor() as usize).clamp(2, 4);
         picks.truncate(if columns == 2 { 6 } else { 8 });
-        let cell = (width - 12. * (columns as f32 - 1.)) / columns as f32;
+        let cell = ((width - 12. * (columns as f32 - 1.)) / columns as f32).max(1.);
         let mut hovered = None;
         let mut chosen = None;
         for row in picks.chunks(columns) {
@@ -7365,6 +7377,32 @@ impl App {
         ui.add_space(8.);
     }
 
+    /// "Dang's": songs the admin account hosts for everyone. A card plays the shelf from that song.
+    fn dang_shelf(&mut self, ui: &mut egui::Ui) {
+        if self.dang_state == 0 {
+            self.dang_state = 1;
+            self.send("dang", "dang.shelf", json!({}));
+        }
+        if self.dang.is_empty() {
+            return;
+        }
+        ui.add_space(8.);
+        ui.label(RichText::new(tr("Dang's")).size(22.).bold());
+        let tracks: Vec<Track> = self.dang.iter().take(12).cloned().collect();
+        let (columns, side) = Self::card_layout(ui.available_width() - 12., tracks.len(), 6);
+        for (row, chunk) in tracks.chunks(columns).enumerate() {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 14.;
+                for (i, track) in chunk.iter().enumerate() {
+                    let (_, open, play) =
+                        self.cover_card(ui, side, track.cover.as_deref(), &track.title, &track.artist, true);
+                    if open || play {
+                        self.send("play", "dang.play", json!({"tracks": tracks, "index": row * columns + i}));
+                    }
+                }
+            });
+        }
+    }
     fn personal_mixes(&mut self, ui: &mut egui::Ui) {
         self.load_mixes_if_needed();
         if !self.mixes.is_empty() {
@@ -7843,6 +7881,7 @@ impl App {
                 if self.page == Page::Home {
                     self.quick_picks(ui);
                     self.personal_mixes(ui);
+                    self.dang_shelf(ui);
                     if self.page != Page::Home {
                         return;
                     }

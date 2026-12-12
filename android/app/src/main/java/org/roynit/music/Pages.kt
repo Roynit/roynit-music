@@ -80,7 +80,7 @@ class HomePage(context: Context, host: SongHost) : Page(context, host) {
     private var drawn = ""
 
     /** What the page shows, as one string: when it has not changed there is nothing to rebuild. */
-    private fun signature() = listOf(chip, Library.favorites.size, Library.history.take(12).joinToString(",") { it.id }, mixes.size, picks.size, friendsNow.size, Account.signedIn).joinToString("|")
+    private fun signature() = listOf(chip, Library.favorites.size, Library.history.take(12).joinToString(",") { it.id }, mixes.size, picks.size, friendsNow.size, Dang.songs.size, Account.signedIn).joinToString("|")
 
     private val redraw = Runnable { if (signature() != drawn) draw() }
 
@@ -150,6 +150,7 @@ class HomePage(context: Context, host: SongHost) : Page(context, host) {
             else -> {
                 quickPicks()
                 if (mixes.isNotEmpty()) mixStrip()
+                if (Dang.songs.isNotEmpty()) strip(tr("Dang's"), Dang.songs)
                 recent()
                 if (picks.isNotEmpty()) strip(tr("Recommended for you"), picks)
             }
@@ -390,6 +391,7 @@ class HomePage(context: Context, host: SongHost) : Page(context, host) {
     /** Fetches the feed once; tapping the message tries again after a failure. */
     fun load(force: Boolean = false) {
         loadMixes()
+        if (force || Dang.songs.isEmpty()) Thread { if (Dang.fetch()) post { draw() } }.start()
         if (chip == "Friends") loadFriendsNow()
         if (loaded && !force) return
         status.text = tr("Loading...")

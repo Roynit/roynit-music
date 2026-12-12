@@ -530,7 +530,7 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
         drawLyricPreview()
         updateTeaser()
         Thread {
-            val reply = runCatching { JSONObject(Core.lyrics(song.title, song.artist, song.seconds.toDouble(), c.filesDir.path)) }.getOrDefault(JSONObject())
+            val reply = Dang.lyricsReply(song.id) ?: runCatching { JSONObject(Core.lyrics(song.title, song.artist, song.seconds.toDouble(), c.filesDir.path)) }.getOrDefault(JSONObject())
             val lines = reply.optJSONArray("lines")
             post {
                 if (lyricsFor != song.id) return@post

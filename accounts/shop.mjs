@@ -2,15 +2,18 @@
 import { SHOP as ITEMS } from "./shop_catalog.mjs";
 import SCENES from "./scenes.json";
 import EFFECTS from "./effects.json";
+import PRICES from "./shop_prices.json";
 
 // Moving lyric backgrounds (scenes.json, scripts/add_scene.py) and lyric effects built on the apps' motions
 // (effects.json, scripts/add_effect.py) come from here, so a new one needs no app update.
 export { SCENES };
+// shop_prices.json ({"item_id": price}) overrides a price without touching the generated catalog; Roy Admin writes it.
+const priced = (i) => (Number.isInteger(PRICES[i.id]) && PRICES[i.id] > 0 ? {...i, price: PRICES[i.id]} : i);
 const SHOP = [
   ...ITEMS,
   ...SCENES.map((s) => ({id: s.id, kind: "lyric_bg", price: s.price, variants: ["default"], scene: s})),
   ...EFFECTS.map((e) => ({id: e.id, kind: "lyric_fx", price: e.price, variants: e.variants.map((v) => v[0]), effect: e})),
-];
+].map(priced);
 
 // Vietnam time (UTC+7): a day starts at 00:00 there.
 const DAY_OFFSET = 7 * 3600;

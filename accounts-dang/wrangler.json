@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developers.cloudflare.com/workers/wrangler/config-schema.json",
+  "name": "roynit-dang",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-01-01",
+  "workers_dev": false,
+  "vars": { "PUBLIC_BASE": "https://roynit.dangz.org/api/dang", "ADMIN_USER_ID": "9aca9c93-df43-4f74-b0b9-93e864af78c6" },
+  "routes": [{ "pattern": "roynit.dangz.org/api/dang/*", "zone_name": "dangz.org" }],
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "roynit-chat-media" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "roynit-accounts", "database_id": "0000e6ee-0fe3-4176-842e-78e102c67c19" }]
+}

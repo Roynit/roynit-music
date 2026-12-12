@@ -51,6 +51,8 @@ class PlaybackService : MediaSessionService() {
             val saved = if (spec.uri.scheme == "roy") Downloads.file(wanted) else null
             if (saved != null) {
                 spec.withUri(Uri.fromFile(saved))
+            } else if (spec.uri.scheme == "roy" && Dang.isShelf(wanted)) {
+                spec.withUri(Uri.parse(Dang.audioUrl(wanted)))
             } else if (spec.uri.scheme == "roy") {
                 val reply = JSONObject(
                     Core.resolveAny(

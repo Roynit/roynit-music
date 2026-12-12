@@ -160,6 +160,9 @@ impl Providers {
         Ok(value)
     }
     fn resolve_uncached(&self, track: &Track) -> Result<Value> {
+        if crate::dang::is_shelf_track(track) {
+            return Ok(json!({"url":track.source,"headers":{},"duration":track.duration,"format":"audio"}));
+        }
         if ["spotify", "catalog"].contains(&track.platform.as_str()) {
             let client = crate::network::Config {
                 proxy: self.proxy.clone(),

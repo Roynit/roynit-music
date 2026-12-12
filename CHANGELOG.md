@@ -1,3 +1,8 @@
+# Roy Music 0.5.3
+
+- New "Dang's" shelf on the home page: songs added by the maker, with their own lyrics, playable by everyone without signing in.
+- Fixes a crash when the window is made very small.
+
 # Roy Music 0.5.2
 
 - Settings is simpler: six groups (Playback, Appearance, Accounts, Downloads & data, Updates, Advanced). Rarely needed tools like the media engine, proxy, plugins and Last.fm moved to Advanced, and Appearance now includes skins and lyric styles.

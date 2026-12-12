@@ -37,6 +37,14 @@ def main():
 
     sid = "lbg_vid_" + a.name_id
     assert all(c.isalnum() or c == "_" for c in a.name_id) and len(sid) <= 38, "id: letters, numbers, _"
+    # A picture works too: it becomes a quiet 6-second looping clip, and the picture is its still.
+    a_clip_in = a.clip
+    if os.path.splitext(a.clip)[1].lower() in (".jpg", ".jpeg", ".png", ".webp"):
+        work = tempfile.mkdtemp()
+        still, a.clip = os.path.join(work, "still.jpg"), os.path.join(work, "clip.mp4")
+        run("ffmpeg", "-v", "error", "-y", "-i", a_clip_in, "-frames:v", "1", "-vf", "scale=1280:-2", "-q:v", "3", still)
+        run("ffmpeg", "-v", "error", "-y", "-loop", "1", "-i", still, "-t", "6", "-r", "24", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p", "-c:v", "libx264", "-an", "-movflags", "+faststart", a.clip)
+        a.poster = a.poster or still
     data = open(a.clip, "rb").read()
     sha = hashlib.sha256(data).hexdigest()
     probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,width,height", "-of", "json", a.clip], capture_output=True, check=True, text=True)

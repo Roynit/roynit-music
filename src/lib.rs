@@ -2,6 +2,7 @@ pub mod account_music;
 pub mod appearance;
 pub mod cache;
 pub mod catalog;
+pub mod dang;
 pub mod discord;
 pub mod extensions;
 pub mod i18n;
@@ -1098,6 +1099,7 @@ impl Engine {
                 "lastfm.auto",
                 "autoplay.fill",
                 "music.mixes",
+                "dang.shelf",
                 "music.home",
                 "music.charts",
                 "music.browse",
@@ -1136,6 +1138,7 @@ impl Engine {
                 "music.mixes" => search_cache.run(mix_key, || {
                     mixes::account_mixes(&youtube::Music{client:&client,cookies:providers.cookies.as_ref()}, google_token.as_deref(), &mix_taste)
                 }),
+                "dang.shelf" => dang::shelf(&client, &root),
                 "music.home" => youtube::Music{client:&client,cookies:providers.cookies.as_ref()}.home(),
                 "music.charts" => youtube::Music{client:&client,cookies:providers.cookies.as_ref()}.charts(),
                 "music.browse" => youtube::Music{client:&client,cookies:providers.cookies.as_ref()}.browse(text(&params,"id")?,params["params"].as_str()),
@@ -1728,6 +1731,7 @@ impl Engine {
             | "music.charts"
             | "music.browse"
             | "music.mixes"
+            | "dang.shelf"
             | "recommendations.radio" => self.submit_job(&json!({"operation":command,"params":p})),
             "radio.personal"=>{
                 let ids:Vec<_>=if p["kind"]=="favorites"{self.store.data.favorites.clone()}else{self.store.data.history.iter().rev().take(20).map(|h|h.track_id.clone()).collect()};
@@ -1957,6 +1961,14 @@ impl Engine {
                 self.store.data.history.clear();
                 self.store.save()?;
                 Ok(json!(true))
+            }
+            "dang.play" => {
+                let tracks = dang::validate(&p["tracks"])?;
+                let ids: Vec<String> = tracks.iter().map(|t| t.id.clone()).collect();
+                for track in tracks {
+                    self.store.data.tracks.insert(track.id.clone(), track);
+                }
+                self.dispatch(&json!({"command":"queue.play","params":{"tracks":ids,"index":p["index"].as_u64().unwrap_or(0)}}))
             }
             "mix.apply" => {
                 let tracks = mixes::validate_tracks(&p["tracks"])?;
@@ -2480,6 +2492,8 @@ pub const COMMANDS: &[&str] = &[
     "playlist.save",
     "playlist.cover",
     "mix.apply",
+    "dang.play",
+    "dang.shelf",
     "music.mixes",
     "playlist.delete",
     "playlist.reorder",

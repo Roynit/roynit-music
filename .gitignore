@@ -22,3 +22,4 @@
 *.keystore
 /.wrangler/
 /assets/shop/_preview_*.png
+accounts-dang/.wrangler/
