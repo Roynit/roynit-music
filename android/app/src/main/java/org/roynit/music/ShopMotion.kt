@@ -410,7 +410,7 @@ class FrameOverlay(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         val d = resources.displayMetrics.density
         rect.set(0f, 0f, width.toFloat(), height.toFloat())
-        art?.let { Frames.draw(context, canvas, it, rect); return }
+        art?.let { Frames.drawProfile(context, canvas, it, width, height); return }
         ShopMotion.frame(canvas, rect, stem, color, radiusDp * d, d, if (still) 2f else ShopMotion.now())
         if (isShown && !still) postInvalidateDelayed(33)
     }

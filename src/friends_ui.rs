@@ -435,10 +435,6 @@ impl App {
                     friends.sort_by_key(|f| (!f.online, f.listening.is_none(), f.person.display_name.to_lowercase()));
                     let room = (ui.available_height() - 70.).max(60.);
                     egui::ScrollArea::vertical().id_salt("dm-list").max_height(room).auto_shrink([false, false]).show(ui, |ui| {
-                        if friends.is_empty() {
-                            ui.add_space(6.);
-                            ui.label(RichText::new(tr("Add friends to chat and see what they are listening to.")).small().color(crate::skins::muted()));
-                        }
                         for friend in &friends {
                             let id = friend.person.id.clone();
                             let unread = self.social.unread.get(&id).copied().unwrap_or(0);
@@ -479,19 +475,24 @@ impl App {
         text.add(egui::Label::new(RichText::new(self.roy_account.name()).bold()).truncate().selectable(false));
         text.add(egui::Label::new(RichText::new(if hidden { tr("Invisible") } else { tr("Online") }).small().color(crate::skins::muted())).selectable(false));
         response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tr("Your status")));
-        egui::Popup::menu(&response)
-            .align(egui::RectAlign::TOP_START)
-            .show(|ui| self.own_profile_popover(ui));
+        let framed = self.roy_account.user_id().and_then(|id| name_style::of(ui.ctx(), &id)).is_some_and(|s| !s.frame.is_empty());
+        let popup = egui::Popup::menu(&response).align(egui::RectAlign::TOP_START);
+        // A worn art frame is the whole popover: no grey box behind it.
+        let popup = if framed { popup.frame(egui::Frame::NONE) } else { popup };
+        popup.show(|ui| self.own_profile_popover(ui));
     }
 
     /// Discord-style profile that opens from your status card: cover, name, bio, what you are playing,
-    /// then Edit profile, your status and your Orbs.
+    /// then Edit profile and your status.
     fn own_profile_popover(&mut self, ui: &mut egui::Ui) {
         let art = self.roy_account.user_id().and_then(|id| name_style::of(ui.ctx(), &id)).map(|s| s.frame).filter(|f| !f.is_empty());
         let Some(art) = art else { return self.own_profile_inner(ui) };
-        let outer = frame_art::outer_for(&art, 190.);
-        let Some(margin) = frame_art::margins(&art, outer) else { return self.own_profile_inner(ui) };
-        let shown = egui::Frame::new().inner_margin(margin).show(ui, |ui| self.own_profile_inner(ui));
+        let Some(room) = frame_art::margins(&art, frame_art::outer_for(&art, 190.)) else { return self.own_profile_inner(ui) };
+        // The popover has no box of its own here (see the caller): only the art, with the card in its window.
+        let card = egui::Frame::menu(ui.style()).inner_margin(0).stroke(egui::Stroke::NONE).shadow(egui::Shadow::NONE).corner_radius(10);
+        let shown = egui::Frame::new().inner_margin(room).show(ui, |ui| {
+            card.show(ui, |ui| self.own_profile_inner(ui));
+        });
         frame_art::paint(ui, shown.response.rect, &art);
     }
 
@@ -592,20 +593,6 @@ impl App {
                         .clicked()
                     {
                         self.social.set_invisible(!hidden);
-                    }
-                    let orbs = self.roy_account.orbs();
-                    let response = row(ui, &format!("      {orbs} Orbs"));
-                    // A small diamond stands in for the Orbs icon.
-                    let c = response.rect.left_center() + egui::vec2(20., 0.);
-                    let points = [(0., -7.), (7., 0.), (0., 7.), (-7., 0.)].map(|(x, y)| c + egui::vec2(x, y)).to_vec();
-                    ui.painter().add(egui::Shape::convex_polygon(
-                        points,
-                        Color32::from_rgb(0x4F, 0xD1, 0xC5).gamma_multiply(0.25),
-                        egui::Stroke::new(1.6_f32, Color32::from_rgb(0x4F, 0xD1, 0xC5)),
-                    ));
-                    if response.on_hover_text(tr("Open the shop and daily quests")).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                        self.open_shop();
-                        ui.close();
                     }
                 });
             ui.add_space(8.);
@@ -1084,7 +1071,6 @@ impl App {
 
     fn add_friend(&mut self, ui: &mut egui::Ui) {
         ui.label(RichText::new(tr("Add friend")).size(20.).bold());
-        ui.label(RichText::new(tr("Add a friend with their Roynit username.")).color(crate::skins::muted()));
         ui.add_space(10.);
         let mut submit = false;
         egui::Frame::new()

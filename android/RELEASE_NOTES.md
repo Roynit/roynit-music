@@ -1,7 +1,6 @@
 # Roy Music for Android
 
-- Name style: pick a font, an effect and a colour for your name, and friends see it everywhere. Open it from your profile ("Name style").
-- Profile frames: eight hand-made art frames (Dragon, two cats, Eclipse, Star, Snow fox, Galaxy, Porsche 911) that go round your profile page.
-- Name styles and frames are in the shop, from 80 Orbs.
-- A blue verified badge now shows next to the maker's name.
-- New "Dang's" shelf on the home page: songs added by the maker, with their own lyrics, playable by everyone without signing in.
+- Profile frames are now sold in the shop under Frames, marked Special edition and priced higher. They are no longer in Name style.
+- A frame no longer covers your profile while you scroll: the page keeps its full width and stays inside the frame.
+- The Orbs balance is gone from your profile; the shop shows it.
+- Less explanatory text across the shop, sign-in, groups and profile.

@@ -411,14 +411,9 @@ pub fn editor(ui: &mut egui::Ui, state: &mut Editor, id: &str, name: &str, token
         let c = cost("color:custom".into());
         if c > 0 { need.push(("color", "custom".into(), c)); }
     }
-    if !state.style.frame.is_empty() {
-        let c = cost(format!("frame:{}", state.style.frame));
-        if c > 0 { need.push(("frame", state.style.frame.clone(), c)); }
-    }
     let total: u64 = need.iter().map(|n| n.2).sum();
     let preview = if name.is_empty() { tr("Your name") } else { name };
     ui.label(RichText::new(tr("Name style")).size(18.).strong());
-    ui.label(RichText::new(tr("Pick how your name looks to everyone. Friends see it in the app.")).color(crate::skins::muted()));
     ui.add_space(8.);
     let style = state.style.clone();
     egui::Frame::new().fill(ui.visuals().extreme_bg_color).corner_radius(10.).inner_margin(14.).show(ui, |ui| {
@@ -475,22 +470,6 @@ pub fn editor(ui: &mut egui::Ui, state: &mut Editor, id: &str, name: &str, token
         if c > 0 { ui.label(RichText::new(format!("{} {c}", tr("Any colour:"))).small().color(Color32::from_rgb(240, 190, 70))); }
     });
     ui.add_space(10.);
-    ui.label(RichText::new(tr("Frame")).strong());
-    ui.horizontal_wrapped(|ui| {
-        let (rect, response) = tile(ui, Vec2::new(64., 92.), state.style.frame.is_empty());
-        ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "∅", FontId::proportional(16.), crate::skins::muted());
-        if response.on_hover_text(tr("No frame")).clicked() {
-            state.style.frame.clear();
-        }
-        for (key, label) in super::frame_art::all() {
-            let (rect, response) = tile(ui, Vec2::new(64., 92.), state.style.frame == key);
-            super::frame_art::thumb(ui, rect.shrink2(Vec2::new(4., 6.)), &key);
-            price_tag(ui, rect, cost(format!("frame:{key}")));
-            if response.on_hover_text(label).clicked() {
-                state.style.frame = key;
-            }
-        }
-    });
     ui.add_space(12.);
     ui.horizontal(|ui| {
         let changed = state.style != state.saved;
@@ -532,11 +511,107 @@ pub fn editor(ui: &mut egui::Ui, state: &mut Editor, id: &str, name: &str, token
                 let _ = tx.send(result);
             });
         }
-        if ui.add_enabled(state.style != Style::default(), egui::Button::new(tr("Reset"))).clicked() {
-            state.style = Style::default();
+        let plain = Style { frame: state.style.frame.clone(), ..Style::default() };
+        if ui.add_enabled(state.style != plain, egui::Button::new(tr("Reset"))).clicked() {
+            state.style = plain;
         }
         if !state.status.is_empty() {
             ui.label(RichText::new(&state.status).color(crate::skins::muted()));
         }
     });
+}
+
+/// Whether this person's style has arrived, so wearing something does not overwrite it with the default.
+pub fn loaded(id: &str) -> bool {
+    book().styles.contains_key(id)
+}
+
+/// The art borders in the shop: what they cost, which are mine, and buying or wearing one. Owning is kept by the Dang Worker, the Orbs are the same.
+#[derive(Default)]
+pub struct ArtShop {
+    shop: Option<Shop>,
+    asked: bool,
+    load: Option<mpsc::Receiver<Option<Shop>>>,
+    act: Option<mpsc::Receiver<Result<Option<Shop>, String>>>,
+    pub status: String,
+}
+
+impl ArtShop {
+    /// Fetches the price list once and settles a buy or wear that has finished; true when one just succeeded.
+    pub fn poll(&mut self, ctx: &egui::Context, token: Option<&str>, client: &reqwest::blocking::Client) -> bool {
+        if !self.asked {
+            if let Some(t) = token {
+                self.asked = true;
+                let (tx, rx) = mpsc::channel();
+                self.load = Some(rx);
+                let (client, t) = (client.clone(), t.to_owned());
+                std::thread::spawn(move || { let _ = tx.send(load_shop(&client, &t)); });
+            }
+        }
+        if let Some(rx) = &self.load {
+            match rx.try_recv() {
+                Ok(shop) => { if shop.is_some() { self.shop = shop; } self.load = None; }
+                Err(mpsc::TryRecvError::Empty) => ctx.request_repaint_after(Duration::from_millis(100)),
+                Err(_) => self.load = None,
+            }
+        }
+        let mut done = false;
+        if let Some(rx) = &self.act {
+            match rx.try_recv() {
+                Ok(Ok(shop)) => { if shop.is_some() { self.shop = shop; } self.status.clear(); self.act = None; done = true; }
+                Ok(Err(error)) => { self.status = error; self.act = None; }
+                Err(mpsc::TryRecvError::Empty) => ctx.request_repaint_after(Duration::from_millis(100)),
+                Err(_) => self.act = None,
+            }
+        }
+        done
+    }
+
+    pub fn ready(&self) -> bool { self.shop.is_some() }
+    pub fn busy(&self) -> bool { self.act.is_some() }
+    pub fn orbs(&self) -> u64 { self.shop.as_ref().map_or(0, |s| s.orbs) }
+    pub fn price(&self, key: &str) -> u64 { self.shop.as_ref().and_then(|s| s.prices.get(&format!("frame:{key}")).copied()).unwrap_or(0) }
+    /// Mine to wear: bought, free, or I am the admin.
+    pub fn owns(&self, key: &str) -> bool {
+        let k = format!("frame:{key}");
+        self.shop.as_ref().is_some_and(|s| s.admin || s.owned.contains(&k) || s.prices.get(&k) == Some(&0))
+    }
+
+    pub fn buy(&mut self, key: &str, token: Option<&str>, client: &reqwest::blocking::Client) {
+        let Some(t) = token else { return };
+        let (tx, rx) = mpsc::channel();
+        self.act = Some(rx);
+        let (client, t, key) = (client.clone(), t.to_owned(), key.to_owned());
+        std::thread::spawn(move || {
+            let result = match client.post(format!("{}/names/buy", riff_core::dang::base())).bearer_auth(&t).json(&json!({"kind": "frame", "id": key})).send() {
+                Err(_) => Err(tr("Could not reach Roynit.").to_owned()),
+                Ok(r) if r.status().as_u16() == 402 => Err(tr("Not enough Orbs.").to_owned()),
+                Ok(r) if !r.status().is_success() => Err(tr("Could not buy it.").to_owned()),
+                Ok(_) => Ok(load_shop(&client, &t)),
+            };
+            let _ = tx.send(result);
+        });
+    }
+
+    /// Wears the border `key` ("" for none) and leaves the rest of my saved name style as it is.
+    pub fn wear(&mut self, key: &str, id: &str, token: Option<&str>, client: &reqwest::blocking::Client) {
+        let Some(t) = token else { return };
+        let mut style = book().styles.get(id).and_then(|(s, _)| s.clone()).unwrap_or_default();
+        style.frame = key.to_owned();
+        let (tx, rx) = mpsc::channel();
+        self.act = Some(rx);
+        let (client, t, id) = (client.clone(), t.to_owned(), id.to_owned());
+        std::thread::spawn(move || {
+            let body = json!({"font": style.font, "effect": style.effect, "color": style.color, "frame": style.frame});
+            let result = match client.put(format!("{}/names/me", riff_core::dang::base())).bearer_auth(&t).json(&body).send() {
+                Err(_) => Err(tr("Could not reach Roynit.").to_owned()),
+                Ok(r) if !r.status().is_success() => Err(tr("Could not save the name style.").to_owned()),
+                Ok(_) => {
+                    book().styles.insert(id, ((!style.plain()).then(|| style.clone()), Instant::now()));
+                    Ok(None)
+                }
+            };
+            let _ = tx.send(result);
+        });
+    }
 }

@@ -1,6 +1,6 @@
 //! Picture frames round a profile card: art made by hand, one image each (made by scripts/frame_art.py).
-//! The picture has a see-through window; the card sits in the window and the art spills round it. The top and the
-//! bottom of the art keep their proportions; the sides stretch to the card's height.
+//! The picture has a see-through window; the card sits in the window and the art fills the space round it. The top and the
+//! bottom of the art keep their proportions; the sides stretch to the card's height. (The phone app draws only the top.)
 use super::*;
 use std::sync::LazyLock;
 
@@ -42,6 +42,11 @@ pub fn thumb(ui: &egui::Ui, rect: egui::Rect, id: &str) {
     }
 }
 
+/// Width over height of the picture, for drawing it whole in a small box.
+pub fn aspect(id: &str) -> f32 {
+    hole(id).map_or(0.6, |(_, a)| a)
+}
+
 fn hole(id: &str) -> Option<([f32; 4], f32)> {
     let meta = INDEX.get(id)?;
     let hole: Vec<f32> = meta["hole"].as_array()?.iter().filter_map(|v| v.as_f64().map(|v| v as f32)).collect();
@@ -54,7 +59,7 @@ fn hole(id: &str) -> Option<([f32; 4], f32)> {
 pub fn margins(id: &str, outer: f32) -> Option<egui::Margin> {
     let ([l, t, r, b], aspect) = hole(id)?;
     let high = outer / aspect;
-    let m = |v: f32| v.round().clamp(0., 120.) as i8;
+    let m = |v: f32| v.round().clamp(0., 160.) as i8;
     Some(egui::Margin { left: m(l * outer), right: m((1. - r) * outer), top: m(t * high), bottom: m((1. - b) * high) })
 }
 
@@ -63,7 +68,7 @@ pub fn outer_for(id: &str, inner: f32) -> f32 {
     hole(id).map_or(inner, |([l, _, r, _], _)| inner / (r - l))
 }
 
-/// The frame filling `outer`: the top and bottom of the art keep their proportions, the sides stretch between them.
+/// The frame filling `outer`: the top and the bottom of the art keep their proportions, the sides stretch between them.
 pub fn paint(ui: &egui::Ui, outer: egui::Rect, id: &str) {
     let (Some(uri), Some(([_, t, _, b], aspect))) = (uri(ui.ctx(), id), hole(id)) else { return };
     let high = outer.width() / aspect;

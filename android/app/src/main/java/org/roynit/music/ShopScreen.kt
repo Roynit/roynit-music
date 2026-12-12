@@ -70,6 +70,7 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
     private var quests: JSONObject? = null
     private var loading = false
     private val chosen = HashMap<String, Int>() // item id -> variant index
+    private var nameShop: NameStyle.Shop? = null // art borders are sold by the Dang Worker
 
     private val tabs = listOf("quests" to tr("Quests"), "decoration" to tr("Avatar"), "nameplate" to tr("Nameplates"), "frame" to tr("Frames"), "effect" to tr("Effects"), LyricLook.FX to tr("Lyric effects"), LyricLook.BG to tr("Lyric backgrounds"))
 
@@ -86,8 +87,10 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
         Thread {
             val shop = Account.call("GET", "/shop")
             val daily = Account.call("GET", "/quests")
+            val names = NameStyle.loadShop()
             (c as Activity).runOnUiThread {
                 loading = false
+                nameShop = names ?: nameShop
                 if (!shop.has("error")) { Shop.apply(shop); LyricLook.take(c, shop) }
                 quests = daily.takeIf { !it.has("error") }
                 onChange()
@@ -138,7 +141,6 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
                 orientation = LinearLayout.VERTICAL
                 setPadding(c.dp(6), 0, c.dp(8), 0)
                 addView(c.label(28f, Ui.TEXT, bold = true).apply { text = tr("Shop") })
-                addView(c.label(13f, Ui.MUTED, lines = 2).apply { text = tr("Spend the Orbs you earn by listening."); setPadding(0, c.dp(2), 0, 0) })
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(chip(grouped(Shop.orbs), 17f, 20, Skins.overlay(36), 40))
         }
@@ -179,11 +181,6 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
         val week = q.optLong("week_resets_in")
         section(body, tr("Daily quests"), tr("New quests in {}h {}m", day / 3600, day / 60 % 60), daily, 12)
         if (weekly.isNotEmpty()) section(body, tr("Weekly quests"), tr("New quests in {}d {}h", week / 86400, week / 3600 % 24), weekly, 26)
-        body.addView(c.label(12f, Ui.MUTED, lines = 4).apply {
-            text = tr("Daily quests pay once a day and weekly ones once a week. Days start at midnight in Vietnam, weeks on Monday. Orbs are earned only by listening, and they cannot be turned into money.")
-            ellipsize = null
-            setPadding(0, c.dp(18), 0, 0)
-        })
     }
 
     private fun section(body: LinearLayout, title: String, resets: String, quests: List<JSONObject>, gap: Int) {
@@ -252,13 +249,82 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
         body.addView(card, matchWrap.apply { topMargin = c.dp(10) })
     }
 
+    /** A small picture of an art border round a profile page, drawn the way the profile draws it. */
+    private fun artPreview(id: String, widthDp: Int, heightDp: Int) = object : View(c) {
+        override fun onDraw(canvas: Canvas) {
+            val p = Frames.profileInsets(width)
+            val card = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.BG }
+            canvas.drawRoundRect(RectF(p[0].toFloat(), p[1].toFloat(), (width - p[2]).toFloat(), (height - p[3]).toFloat()), c.dp(6).toFloat(), c.dp(6).toFloat(), card)
+            Frames.drawProfile(context, canvas, id, width, height)
+        }
+    }.apply { layoutParams = FrameLayout.LayoutParams(c.dp(widthDp), c.dp(heightDp), Gravity.CENTER) }
+
+    private fun wearArt(id: String) {
+        val myId = Account.profile.optString("id")
+        val look = (NameStyle.lookOf(myId) ?: NameStyle.Look()).copy(frame = id)
+        Thread {
+            val ok = NameStyle.save(look)
+            (c as Activity).runOnUiThread { if (ok) { NameStyle.remember(myId, look); onChange() } else c.say(tr("Could not save the name style.")) }
+        }.start()
+    }
+
+    /** One art border: its picture, price and Buy / Wear. Owning is kept by the Dang Worker, the same Orbs pay for it. */
+    private fun artCard(f: Frames.Meta): View {
+        val shop = nameShop
+        val key = "frame:${f.id}"
+        val price = shop?.prices?.get(key) ?: 0
+        val owns = shop != null && (shop.admin || price == 0 || key in shop.owned)
+        val wearing = NameStyle.lookOf(Account.profile.optString("id"))?.frame == f.id
+        val orbs = shop?.orbs ?: Shop.orbs
+        val action = when {
+            shop == null -> pill("…", Kind.Off)
+            wearing -> pill(tr("Wearing"), Kind.Quiet) { wearArt("") }
+            owns -> pill(tr("Wear"), Kind.Primary) { wearArt(f.id) }
+            price > orbs -> pill(grouped(price), Kind.Off, withOrb = true)
+            else -> pill(grouped(price), Kind.Primary, withOrb = true) {
+                (c as Activity).ask(tr("Buy {}?", f.name), tr("{} for {} Orbs. You have {}.", f.name, price, orbs), ok = tr("Buy")) {
+                    Thread {
+                        val code = NameStyle.buy("frame", f.id)
+                        (c as Activity).runOnUiThread {
+                            if (code == 200) { c.say(tr("{} is yours", f.name)); load() } else c.say(if (code == 402) tr("Not enough Orbs.") else tr("Could not buy it."))
+                        }
+                    }.start()
+                }
+            }
+        }
+        val stage = FrameLayout(c).apply {
+            background = roundRect(0xFF15151B.toInt(), c.dp(12))
+            addView(artPreview(f.id, 82, 148).also { it.layoutParams = FrameLayout.LayoutParams(c.dp(82), c.dp(148), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = c.dp(6) } })
+            addView(badge("SPECIAL EDITION", 0xFFFFC857.toInt()), FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START).apply { setMargins(c.dp(8), c.dp(8), 0, 0) })
+        }
+        return LinearLayout(c).apply {
+            orientation = LinearLayout.VERTICAL
+            background = roundRect(Skins.overlay(24), c.dp(16))
+            setPadding(c.dp(10), c.dp(10), c.dp(10), c.dp(10))
+            addView(stage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, c.dp(190)))
+            addView(c.label(15f, Ui.TEXT, bold = true).apply { text = f.name; setPadding(c.dp(2), c.dp(10), 0, c.dp(8)) })
+            addView(action, matchWrap)
+        }
+    }
+
+    private fun drawArtFrames(body: LinearLayout) {
+        val frames = Frames.all(c)
+        if (frames.isEmpty()) return
+        Account.profile.optString("id").takeIf { it.isNotEmpty() }?.let { NameStyle.need(it) { onChange() } }
+        frames.chunked(2).forEach { pair ->
+            val row = LinearLayout(c).apply { clipChildren = false }
+            body.addView(row, matchWrap.apply { topMargin = c.dp(12) })
+            pair.forEachIndexed { i, f ->
+                row.addView(artCard(f), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (i == 0) marginEnd = c.dp(6) else marginStart = c.dp(6) })
+            }
+            if (pair.size == 1) row.addView(View(c), LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = c.dp(6) })
+        }
+        body.addView(c.label(13f, Ui.MUTED).apply { text = tr("Glow borders"); setPadding(0, c.dp(22), 0, 0) })
+    }
+
     private fun drawItems(body: LinearLayout, kind: String) {
+        if (kind == "frame") drawArtFrames(body)
         val lyric = kind == LyricLook.FX || kind == LyricLook.BG
-        if (lyric) body.addView(c.label(13f, Ui.MUTED, lines = 3).apply {
-            text = (if (kind == LyricLook.FX) tr("How the words appear") else tr("Behind the words")) + tr(" on the lyrics page. \"Use\" sets it for every song; Style on the lyrics page can set it for one song.")
-            ellipsize = null
-            setPadding(0, c.dp(8), 0, 0)
-        })
         val list = if (lyric) LyricLook.items(c, kind).filter { it.tier != "free" } else Shop.items.filter { it.kind == kind }
         var row: LinearLayout? = null
         list.forEachIndexed { i, item ->

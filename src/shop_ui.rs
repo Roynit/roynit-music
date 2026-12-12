@@ -314,7 +314,6 @@ impl App {
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 0.;
                     ui.label(RichText::new(tr("Shop")).size(28.).bold());
-                    ui.label(RichText::new(tr("Spend the Orbs you earn by listening.")).color(crate::skins::muted()));
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| orbs_chip(ui, orbs));
             });
@@ -363,8 +362,6 @@ impl App {
             ui.add_space(18.);
             self.quest_section(ui, tr("Weekly quests"), &trf("New quests in {}d {}h", &[&(week / 86400), &(week / 3600 % 24)]), &weekly);
         }
-        ui.add_space(14.);
-        ui.add(egui::Label::new(RichText::new(tr("Daily quests pay once a day and weekly ones once a week. Days start at midnight in Vietnam, weeks on Monday. Orbs are earned only by listening, and they cannot be turned into money.")).small().color(crate::skins::muted())).wrap());
     }
 
     fn quest_section(&mut self, ui: &mut egui::Ui, title: &str, resets: &str, quests: &[Value]) {
@@ -450,6 +447,11 @@ impl App {
             "lyric_fx" => super::video_bg::effects(),
             _ => Vec::new(),
         };
+        if kind == "frame" {
+            self.art_frames_view(ui, card_width, cols, gap);
+            ui.label(RichText::new(tr("Glow borders")).color(crate::skins::muted()));
+            ui.add_space(8.);
+        }
         let scenes: Vec<Item> = served.into_iter().map(|l| look_item(&kind, l)).collect();
         let items: Vec<&Item> = catalog().items.iter().filter(|i| i.kind == kind).chain(&scenes).collect();
         for row in items.chunks(cols) {
@@ -530,6 +532,74 @@ impl App {
                 }
             });
             ui.add_space(gap);
+        }
+    }
+
+    /// The art borders, sold by the Dang Worker: a picture, a price, and Buy or Wear.
+    fn art_frames_view(&mut self, ui: &mut egui::Ui, card_width: f32, cols: usize, gap: f32) {
+        let frames = super::frame_art::all();
+        if frames.is_empty() {
+            return;
+        }
+        let ctx = ui.ctx().clone();
+        let id = self.roy_account.user_id().unwrap_or_default();
+        let worn = super::name_style::of(&ctx, &id).map(|s| s.frame).unwrap_or_default();
+        let known = super::name_style::loaded(&id);
+        ui.add_space(10.);
+        let finished;
+        {
+            let (art, token, client) = self.roy_account.art();
+            finished = art.poll(&ctx, token, client);
+            for row in frames.chunks(cols) {
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = gap;
+                    for (key, label) in row {
+                        ui.allocate_ui_with_layout(egui::vec2(card_width, 0.), egui::Layout::top_down(egui::Align::Min), |ui| egui::Frame::new().fill(crate::skins::overlay(10)).corner_radius(16).inner_margin(12.).show(ui, |ui| {
+                            ui.set_width(card_width - 24.);
+                            let (stage, _) = ui.allocate_exact_size(egui::vec2(card_width - 24., 190.), egui::Sense::hover());
+                            ui.painter().rect_filled(stage, 12, Color32::from_rgb(0x15, 0x15, 0x1B));
+                            super::frame_art::thumb(ui, egui::Rect::from_center_size(stage.center() + egui::vec2(0., 16.), egui::vec2(150. * super::frame_art::aspect(key), 150.)), key);
+                            badge(ui, stage.left_top() + egui::vec2(8., 8.), "SPECIAL EDITION", Color32::from_rgb(0xFF, 0xC8, 0x57));
+                            ui.add_space(8.);
+                            ui.label(RichText::new(label).size(15.).bold());
+                            ui.add_space(6.);
+                            let wide = ui.available_width();
+                            let price = art.price(key);
+                            if !art.ready() {
+                                pill(ui, wide, "…", false, Pill::Off);
+                            } else if worn == *key {
+                                if pill(ui, wide, tr("Wearing"), false, Pill::Quiet).clicked() && known && !art.busy() {
+                                    art.wear("", &id, token, client);
+                                }
+                            } else if art.owns(key) {
+                                if pill(ui, wide, tr("Wear"), false, Pill::Primary).clicked() && known && !art.busy() {
+                                    art.wear(key, &id, token, client);
+                                }
+                            } else if art.orbs() < price {
+                                pill(ui, wide, &grouped(price), true, Pill::Off);
+                            } else if pill(ui, wide, &grouped(price), true, Pill::Primary).clicked() && !art.busy() {
+                                let sure = rfd::MessageDialog::new()
+                                    .set_title(trf("Buy {}?", &[label]))
+                                    .set_description(trf("{} for {} Orbs. You have {}.", &[label, &price, &art.orbs()]))
+                                    .set_buttons(rfd::MessageButtons::YesNo)
+                                    .show()
+                                    == rfd::MessageDialogResult::Yes;
+                                if sure {
+                                    art.buy(key, token, client);
+                                }
+                            }
+                        }));
+                    }
+                });
+                ui.add_space(gap);
+            }
+            if !art.status.is_empty() {
+                ui.label(RichText::new(&art.status).color(Color32::from_rgb(255, 170, 178)));
+                ui.add_space(8.);
+            }
+        }
+        if finished {
+            self.social.refresh_shop();
         }
     }
 

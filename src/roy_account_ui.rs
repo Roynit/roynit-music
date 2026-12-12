@@ -162,6 +162,7 @@ pub struct State {
     new_email: String,
     changing_email: bool,
     style_editor: super::name_style::Editor,
+    art_shop: super::name_style::ArtShop,
 }
 
 /// The "Forgot password?" flow on the sign-in form: ask for the account, then enter the emailed code.
@@ -268,6 +269,7 @@ impl State {
             new_email: String::new(),
             changing_email: false,
             style_editor: Default::default(),
+            art_shop: Default::default(),
         };
         if state.token.is_some() {
             state.request(Action::Check, Value::Null);
@@ -407,6 +409,11 @@ impl State {
         self.name_due = (self.name_state == NameState::Waiting)
             .then(|| Instant::now() + Duration::from_millis(450));
         self.new_username = text;
+    }
+
+    /// What the shop's art-border cards need: their own state, my token and the HTTP client.
+    pub(super) fn art(&mut self) -> (&mut super::name_style::ArtShop, Option<&str>, &Client) {
+        (&mut self.art_shop, self.token.as_deref(), &self.client)
     }
 
     /// The signed-in account's id.

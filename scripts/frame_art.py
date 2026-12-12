@@ -68,6 +68,7 @@ def main():
     p.add_argument("--crop")
     p.add_argument("--erase", action="append", default=[])
     p.add_argument("--price", type=int)
+    p.add_argument("--pad", type=int, default=0, help="empty border to keep round the art, in pixels")
     args = p.parse_args()
 
     img = Image.open(args.source)
@@ -81,7 +82,7 @@ def main():
     gone = drop_watermark(arr)
 
     ys, xs = np.where(arr[..., 3] > 12)
-    pad = 20
+    pad = args.pad
     l, t = max(0, xs.min() - pad), max(0, ys.min() - pad)
     r, b = min(arr.shape[1], xs.max() + pad), min(arr.shape[0], ys.max() + pad)
     arr = arr[t:b, l:r]

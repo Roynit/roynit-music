@@ -1,3 +1,10 @@
+# Roy Music 0.5.5
+
+- Profile frames are now sold in the shop under Frames, marked Special edition and priced higher. They are no longer in Name style.
+- The frame fills the whole profile card, edge to edge.
+- The Orbs balance is gone from your profile; the shop shows it.
+- Less explanatory text across the shop, Name style and friends screens.
+
 # Roy Music 0.5.4
 
 - Name style: pick a font, an effect and a colour for your name, and friends see it everywhere. 24 fonts, 7 effects (Solid, Gradient, Neon, Toon, Pop, Gummy, Prism). Find it on your profile page.
