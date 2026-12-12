@@ -23,6 +23,83 @@ pub(super) fn paint_avatar_small(ui: &egui::Ui, rect: egui::Rect, person: &Perso
     paint_person(ui, rect, &person.display_name, uri, None, crate::skins::shade(0x1D));
 }
 
+/// A filled eight-lobed rosette; `color` gives each rim point's colour from its direction, `centre` the middle's.
+fn rosette(painter: &egui::Painter, center: egui::Pos2, r: f32, centre: Color32, color: impl Fn(egui::Vec2) -> Color32) {
+    const STEPS: usize = 96;
+    let mut mesh = egui::Mesh::default();
+    mesh.colored_vertex(center, centre);
+    for i in 0..STEPS {
+        let a = i as f32 / STEPS as f32 * std::f32::consts::TAU;
+        let dir = egui::vec2(a.cos(), a.sin());
+        mesh.colored_vertex(center + dir * r * (0.93 + 0.07 * (a * 8.).cos()), color(dir));
+    }
+    for i in 0..STEPS as u32 { mesh.add_triangle(0, 1 + i, 1 + (i + 1) % STEPS as u32); }
+    painter.add(egui::Shape::mesh(mesh));
+}
+
+/// The verified badge, in a liquid-glass style: a soft blue glow, a rosette that shades from light blue (top left) to deep blue,
+/// a bright rim, a glossy highlight over the top and a white check with a little depth.
+pub(super) fn paint_badge(painter: &egui::Painter, center: egui::Pos2, size: f32) {
+    let r = size / 2.;
+    let glow = |alpha: u8| Color32::from_rgba_unmultiplied(40, 150, 255, alpha);
+    for (scale, alpha) in [(1.55, 14), (1.38, 22), (1.2, 34)] { rosette(painter, center, r * scale, glow(alpha), |_| glow(0)); }
+    let light = egui::vec2(-0.7, -0.7);
+    rosette(painter, center, r, Color32::from_rgb(34, 150, 245), |dir| {
+        let t = (dir.x * light.x + dir.y * light.y) * 0.5 + 0.5; // 1 towards the light, 0 away
+        let mix = |a: u8, b: u8| (b as f32 + (a as f32 - b as f32) * t) as u8;
+        Color32::from_rgb(mix(120, 8), mix(212, 96), mix(255, 214))
+    });
+    // bright rim, brighter on the lit side
+    let ring: Vec<egui::Pos2> = (0..=96).map(|i| { let a = i as f32 / 96. * std::f32::consts::TAU; center + egui::vec2(a.cos(), a.sin()) * r * (0.9 + 0.07 * (a * 8.).cos()) * 0.97 }).collect();
+    painter.add(egui::Shape::line(ring, egui::Stroke::new((r * 0.07).max(0.6), Color32::from_white_alpha(70))));
+    // glossy highlight: a crescent over the upper part, fading downwards
+    let mut gloss = egui::Mesh::default();
+    const G: usize = 24;
+    for i in 0..=G {
+        let a = (195. + 150. * i as f32 / G as f32).to_radians();
+        gloss.colored_vertex(center + egui::vec2(a.cos() * 0.80, a.sin() * 0.84) * r, Color32::from_white_alpha(120));
+        gloss.colored_vertex(center + egui::vec2(a.cos() * 0.76, a.sin() * 0.40 - 0.06) * r, Color32::from_white_alpha(0));
+    }
+    for i in 0..G as u32 { let k = i * 2; gloss.add_triangle(k, k + 1, k + 2); gloss.add_triangle(k + 1, k + 3, k + 2); }
+    painter.add(egui::Shape::mesh(gloss));
+    // check, with a soft shadow under it
+    let at = |dy: f32| [(-0.42, 0.02), (-0.12, 0.32), (0.44, -0.30)].map(|(x, y)| center + egui::vec2(x, y + dy) * r);
+    let width = (r * 0.24).max(1.5);
+    painter.add(egui::Shape::line(at(0.07).to_vec(), egui::Stroke::new(width, Color32::from_rgba_unmultiplied(0, 40, 110, 90))));
+    let check = at(0.);
+    painter.add(egui::Shape::line(check.to_vec(), egui::Stroke::new(width, Color32::WHITE)));
+    for point in [check[0], check[2]] { painter.circle_filled(point, (r * 0.12).max(0.75), Color32::WHITE); }
+}
+
+/// A name in the style its owner chose, with the verified badge after it when the account is verified.
+pub(super) fn put_name(ui: &mut egui::Ui, id: &str, name: &str, size: f32, bold: bool) {
+    let style = super::name_style::of(ui.ctx(), id);
+    let verified = riff_core::dang::verified(id);
+    if style.is_none() && !verified {
+        let mut text = RichText::new(name).size(size);
+        if bold { text = text.bold(); }
+        ui.add(egui::Label::new(text).truncate().selectable(false));
+        return;
+    }
+    let badge = (size * 0.95).max(13.);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 5.;
+        let room = (ui.available_width() - if verified { badge + 5. } else { 0. }).max(24.);
+        match &style {
+            Some(style) => { super::name_style::show(ui, name, size, bold, style, room - 8.); }
+            None => {
+                let mut text = RichText::new(name).size(size);
+                if bold { text = text.bold(); }
+                ui.add(egui::Label::new(text).truncate().selectable(false));
+            }
+        }
+        if verified {
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(badge, badge), egui::Sense::hover());
+            paint_badge(ui.painter(), rect.center(), badge);
+        }
+    });
+}
+
 fn initials(name: &str) -> String {
     let letters: String = name
         .split_whitespace()
@@ -285,7 +362,7 @@ impl App {
         text.set_clip_rect(rect.intersect(text.clip_rect()));
         text.spacing_mut().item_spacing.y = 0.;
         text.add_space((height - 34.) / 2.);
-        text.add(egui::Label::new(RichText::new(&person.display_name).bold()).truncate().selectable(false));
+        put_name(&mut text, &person.id, &person.display_name, 14., true);
         text.add(egui::Label::new(RichText::new(line.0).small().color(line.1)).truncate().selectable(false));
         if badge > 0 {
             let at = egui::pos2(rect.right() - 18., rect.center().y);
@@ -410,6 +487,15 @@ impl App {
     /// Discord-style profile that opens from your status card: cover, name, bio, what you are playing,
     /// then Edit profile, your status and your Orbs.
     fn own_profile_popover(&mut self, ui: &mut egui::Ui) {
+        let art = self.roy_account.user_id().and_then(|id| name_style::of(ui.ctx(), &id)).map(|s| s.frame).filter(|f| !f.is_empty());
+        let Some(art) = art else { return self.own_profile_inner(ui) };
+        let outer = frame_art::outer_for(&art, 190.);
+        let Some(margin) = frame_art::margins(&art, outer) else { return self.own_profile_inner(ui) };
+        let shown = egui::Frame::new().inner_margin(margin).show(ui, |ui| self.own_profile_inner(ui));
+        frame_art::paint(ui, shown.response.rect, &art);
+    }
+
+    fn own_profile_inner(&mut self, ui: &mut egui::Ui) {
         // As wide as the Direct Messages column it opens from.
         ui.set_width(190.);
         ui.spacing_mut().item_spacing.y = 4.;
@@ -527,7 +613,9 @@ impl App {
         let card = egui::Rect::from_min_max(banner.min, egui::pos2(banner.right(), ui.min_rect().bottom()));
         let worn = self.roy_account.equipped();
         shop_ui::paint_effect(ui, card, &worn);
-        shop_ui::paint_frame(ui, card, &worn, 8.);
+        if self.roy_account.user_id().and_then(|id| name_style::of(ui.ctx(), &id)).is_none_or(|s| s.frame.is_empty()) {
+            shop_ui::paint_frame(ui, card, &worn, 8.);
+        }
     }
 
     /// Right panel while Friends is open: who is listening now, or the profile of the open chat.
@@ -583,7 +671,7 @@ impl App {
                                         ui.horizontal(|ui| {
                                             let (rect, _) = ui.allocate_exact_size(egui::vec2(28., 28.), egui::Sense::hover());
                                             paint_person(ui, rect, &friend.person.display_name, self.social.avatar_uri(&friend.person), Some(true), crate::skins::shade(0x25));
-                                            ui.add(egui::Label::new(RichText::new(&friend.person.display_name).bold()).truncate().selectable(false));
+                                            put_name(ui, &friend.person.id, &friend.person.display_name, 14., true);
                                         });
                                         ui.add_space(6.);
                                         if let Some(listening) = &friend.listening {
@@ -641,6 +729,13 @@ impl App {
 
     /// Discord-style profile: coloured banner, round picture over it, name, bio and what they are playing.
     fn profile_card(&mut self, ui: &mut egui::Ui, friend: &Friend) {
+        let Some(art) = name_style::of(ui.ctx(), &friend.person.id).map(|s| s.frame).filter(|f| !f.is_empty()) else { return self.profile_card_inner(ui, friend) };
+        let Some(margin) = frame_art::margins(&art, ui.available_width()) else { return self.profile_card_inner(ui, friend) };
+        let shown = egui::Frame::new().inner_margin(margin).show(ui, |ui| self.profile_card_inner(ui, friend));
+        frame_art::paint(ui, shown.response.rect, &art);
+    }
+
+    fn profile_card_inner(&mut self, ui: &mut egui::Ui, friend: &Friend) {
         let person = &friend.person;
         let width = ui.available_width();
         let (banner, _) = ui.allocate_exact_size(egui::vec2(width, 96.), egui::Sense::hover());
@@ -665,7 +760,7 @@ impl App {
         ui.add_space(46.);
         egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 0)).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(RichText::new(&person.display_name).size(20.).bold());
+            put_name(ui, &person.id, &person.display_name, 20., true);
             ui.label(RichText::new(format!("@{}", person.username)).color(crate::skins::muted()));
             ui.add_space(2.);
             let (line, color) = self.friend_line(friend);
@@ -754,7 +849,9 @@ impl App {
         // What they wear on the whole card: an effect drifting over it, then the frame around it.
         let card = egui::Rect::from_min_max(banner.min, egui::pos2(banner.right(), ui.min_rect().bottom()));
         shop_ui::paint_effect(ui, card, &person.equipped);
-        shop_ui::paint_frame(ui, card, &person.equipped, 8.);
+        if name_style::of(ui.ctx(), &person.id).is_none_or(|s| s.frame.is_empty()) {
+            shop_ui::paint_frame(ui, card, &person.equipped, 8.);
+        }
     }
 
     /// The main area of the Friends space: the lists, or the open conversation.
@@ -1061,7 +1158,7 @@ impl App {
             shop_ui::paint_decoration(ui, rect, &friend.person.equipped);
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 0.;
-                ui.label(RichText::new(&friend.person.display_name).size(18.).bold());
+                put_name(ui, &friend.person.id, &friend.person.display_name, 18., true);
                 let (line, color) = self.friend_line(friend);
                 ui.label(RichText::new(line).small().color(color));
             });

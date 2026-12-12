@@ -383,7 +383,16 @@ class FrameOverlay(context: Context) : View(context) {
     private val rect = RectF()
     private val still = ShopMotion.reduced(context)
 
+    private var art: String? = null
+
     init { isClickable = false; isFocusable = false }
+
+    /** An art frame (see [Frames]) that fills the page instead of the shop's drawn frame; null puts the drawn one back. */
+    fun art(id: String?) {
+        art = id
+        if (id != null) visibility = VISIBLE
+        invalidate()
+    }
 
     /** [corner] is the radius, in dp, of the card the frame goes round. */
     fun show(item: Shop.Item?, variant: Shop.Variant?, corner: Int = 22) {
@@ -401,6 +410,7 @@ class FrameOverlay(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         val d = resources.displayMetrics.density
         rect.set(0f, 0f, width.toFloat(), height.toFloat())
+        art?.let { Frames.draw(context, canvas, it, rect); return }
         ShopMotion.frame(canvas, rect, stem, color, radiusDp * d, d, if (still) 2f else ShopMotion.now())
         if (isShown && !still) postInvalidateDelayed(33)
     }

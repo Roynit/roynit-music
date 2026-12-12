@@ -43,7 +43,7 @@ impl Default for SceneForm {
 }
 
 #[derive(PartialEq, Clone, Copy)]
-enum Page { Songs, Backgrounds, Effects, Shop, Users, Settings }
+enum Page { Songs, Backgrounds, Effects, Shop, Names, Users, Settings }
 
 struct App {
     client: reqwest::blocking::Client,
@@ -53,6 +53,7 @@ struct App {
     effects: Vec<Value>, effect_edits: std::collections::HashMap<String, String>, new_effect: String,
     scenes: Vec<Value>, scene: SceneForm, publish_dirty_ok: bool,
     shop_items: Vec<Value>, prices: serde_json::Map<String, Value>, price_edits: std::collections::HashMap<String, String>, shop_filter: String,
+    name_items: Vec<Value>, name_edits: std::collections::HashMap<String, String>,
     catalog: Vec<Value>, query: String, users: Vec<Value>, chosen: Option<String>, grant: usize, orbs_amount: String,
     status: (String, bool), busy: bool,
     tx: mpsc::Sender<(&'static str, Reply)>, rx: mpsc::Receiver<(&'static str, Reply)>,
@@ -102,13 +103,13 @@ impl App {
             form: Form { artist: "haidang".into(), ..Form::default() }, tracks: vec![], editing: None,
             effects: vec![], effect_edits: Default::default(), new_effect: EFFECT_TEMPLATE.into(), scenes: vec![], scene: SceneForm::default(), publish_dirty_ok: false,
             shop_items: vec![], prices: Default::default(), price_edits: Default::default(), shop_filter: String::new(),
-            catalog: vec![], query: String::new(), users: vec![], chosen: None, grant: 0, orbs_amount: "1000".into(),
+            name_items: vec![], name_edits: Default::default(), catalog: vec![], query: String::new(), users: vec![], chosen: None, grant: 0, orbs_amount: "1000".into(),
             status: (String::new(), false), busy: false, tx, rx,
         };
         if cfg!(debug_assertions) { app.token = std::env::var("ROYNIT_ADMIN_TOKEN").ok(); }
         app.reload_lists();
         app.refresh();
-        if app.token.is_some() { app.admin("catalog", "GET", "/admin/catalog".into(), None); app.search(); }
+        if app.token.is_some() { app.admin("catalog", "GET", "/admin/catalog".into(), None); app.admin("name_prices", "GET", "/admin/name-prices".into(), None); app.search(); }
         app
     }
     fn style(ctx: &egui::Context) {
@@ -142,7 +143,7 @@ impl App {
         let Some(token) = self.token.clone() else { return };
         self.run(tag, move |c| {
             let url = format!("{}{path}", dang());
-            let request = match method { "POST" => c.post(url), "PATCH" => c.patch(url), "DELETE" => c.delete(url), _ => c.get(url) }.bearer_auth(token);
+            let request = match method { "POST" => c.post(url), "PATCH" => c.patch(url), "PUT" => c.put(url), "DELETE" => c.delete(url), _ => c.get(url) }.bearer_auth(token);
             let request = if let Some(body) = body { request.json(&body) } else { request };
             request.send().map_err(|e| e.to_string()).and_then(message)
         });
@@ -230,8 +231,11 @@ impl eframe::App for App {
                     if let Some(t) = &self.token { let _ = std::fs::create_dir_all(home()); let _ = std::fs::write(home().join("token"), t); }
                     self.say("Signed in.", false);
                     self.admin("catalog", "GET", "/admin/catalog".into(), None);
+                    self.admin("name_prices", "GET", "/admin/name-prices".into(), None);
                     self.search();
                 }
+                ("name_prices", Ok(v)) => self.name_items = v["items"].as_array().cloned().unwrap_or_default(),
+                ("name_saved", Ok(_)) => { self.say("Price saved. Everyone sees it right away.", false); self.name_edits.clear(); self.admin("name_prices", "GET", "/admin/name-prices".into(), None); }
                 ("catalog", Ok(v)) => self.catalog = v["items"].as_array().cloned().unwrap_or_default(),
                 ("users", Ok(v)) => self.users = v["users"].as_array().cloned().unwrap_or_default(),
                 ("list", Ok(v)) => self.tracks = v["tracks"].as_array().cloned().unwrap_or_default(),
@@ -251,7 +255,7 @@ impl eframe::App for App {
             ui.label(RichText::new("Roy Admin").size(22.).strong().color(ACCENT));
             ui.label(RichText::new("haidang").small().color(Color32::GRAY));
             ui.add_space(14.);
-            for (page, icon, name) in [(Page::Songs, "♪", "Songs"), (Page::Backgrounds, "▣", "Backgrounds"), (Page::Effects, "✦", "Lyric effects"), (Page::Shop, "◆", "Shop items"), (Page::Users, "☺", "Users & Orbs"), (Page::Settings, "⚙", "Connect & AI")] {
+            for (page, icon, name) in [(Page::Songs, "♪", "Songs"), (Page::Backgrounds, "▣", "Backgrounds"), (Page::Effects, "✦", "Lyric effects"), (Page::Shop, "◆", "Shop items"), (Page::Names, "Aa", "Name styles"), (Page::Users, "☺", "Users & Orbs"), (Page::Settings, "⚙", "Connect & AI")] {
                 let on = self.page == page;
                 let text = RichText::new(format!("{icon}   {name}")).size(16.).color(if on { Color32::BLACK } else { Color32::WHITE });
                 if ui.add_sized([ui.available_width(), 38.], egui::Button::new(text).fill(if on { ACCENT } else { Color32::TRANSPARENT })).clicked() { self.page = page; }
@@ -271,6 +275,7 @@ impl eframe::App for App {
                 Page::Effects => self.effects_page(ui),
                 Page::Users => self.people(ui),
                 Page::Shop => self.shop(ui),
+                Page::Names => self.names(ui),
                 Page::Settings => self.settings(ui),
             });
         });
@@ -595,6 +600,34 @@ impl App {
         self.publish_bar(ui);
     }
 
+    fn names(&mut self, ui: &mut egui::Ui) {
+        title(ui, "Name styles", "Fonts, effects and the custom colour people can buy for their name. Price 0 makes one free for everyone; a change is live at once, no app update.");
+        ui.label(RichText::new("Your own account can use all of them without buying. Colours from the seven swatches are always free.").small().color(Color32::GRAY));
+        let mut set: Option<(String, String, Option<u64>)> = None;
+        for (kind, heading) in [("font", "Fonts"), ("effect", "Effects"), ("color", "Custom colour"), ("frame", "Profile frames")] {
+            let group: Vec<Value> = self.name_items.iter().filter(|i| i["kind"] == kind).cloned().collect();
+            if group.is_empty() { continue; }
+            ui.add_space(6.);
+            ui.label(RichText::new(format!("{heading} ({})", group.len())).strong().size(17.));
+            for item in group {
+                let id = item["id"].as_str().unwrap_or("").to_string();
+                let (price, default) = (item["price"].as_u64().unwrap_or(0), item["default"].as_u64().unwrap_or(0));
+                let key = format!("{kind}:{id}");
+                card(ui, |ui| ui.horizontal(|ui| {
+                    ui.label(RichText::new(&id).strong().size(16.));
+                    ui.label(RichText::new(if price == 0 { "free".to_string() } else { format!("{price} Orbs") }).small().color(if price == 0 { ACCENT } else { Color32::GRAY }));
+                    if price != default { ui.label(RichText::new(format!("was {default}")).small().color(Color32::from_rgb(230, 160, 60))); }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if price != default && ui.button("Reset").clicked() { set = Some((kind.to_string(), id.clone(), None)); }
+                        let text = self.name_edits.entry(key.clone()).or_insert_with(|| price.to_string());
+                        if let Ok(new) = text.trim().parse::<u64>() { if new != price && ui.add(primary("Save price")).clicked() { set = Some((kind.to_string(), id.clone(), Some(new))); } }
+                        ui.add(egui::TextEdit::singleline(text).desired_width(80.));
+                    });
+                }));
+            }
+        }
+        if let Some((kind, id, price)) = set { self.admin("name_saved", "PUT", "/admin/name-prices".into(), Some(json!({"kind": kind, "id": id, "price": price}))); }
+    }
     fn people(&mut self, ui: &mut egui::Ui) {
         title(ui, "Users & Orbs", "Find someone, then give Orbs or shop items.");
         ui.horizontal(|ui| {

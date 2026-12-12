@@ -53,3 +53,10 @@ pub fn validate(value: &Value) -> Result<Vec<Track>> {
     ensure!((1..=200).contains(&tracks.len()) && tracks.iter().all(is_shelf_track), "Invalid shelf track");
     Ok(tracks)
 }
+
+/// Accounts that get the blue tick next to their name. By account id, so a changed name or username cannot take it over.
+pub const VERIFIED: [&str; 1] = ["9aca9c93-df43-4f74-b0b9-93e864af78c6"];
+
+pub fn verified(id: &str) -> bool {
+    VERIFIED.contains(&id)
+}

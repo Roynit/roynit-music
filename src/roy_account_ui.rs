@@ -161,6 +161,7 @@ pub struct State {
     verify_code: String,
     new_email: String,
     changing_email: bool,
+    style_editor: super::name_style::Editor,
 }
 
 /// The "Forgot password?" flow on the sign-in form: ask for the account, then enter the emailed code.
@@ -266,6 +267,7 @@ impl State {
             verify_code: String::new(),
             new_email: String::new(),
             changing_email: false,
+            style_editor: Default::default(),
         };
         if state.token.is_some() {
             state.request(Action::Check, Value::Null);
@@ -1998,7 +2000,8 @@ impl App {
                 ui.set_width(ui.available_width());
                 ui.add_space(24.);
                 ui.label(RichText::new(tr("Profile")).size(13.).color(crate::skins::text()));
-                ui.add(egui::Label::new(RichText::new(&name).size(54.).bold()).truncate());
+                let id = account.profile["id"].as_str().unwrap_or("").to_owned();
+                super::friends_ui::put_name(ui, &id, &name, 54., true);
                 if !bio.is_empty() {
                     ui.add(egui::Label::new(RichText::new(&bio).color(crate::skins::muted())).wrap());
                 }
@@ -2024,6 +2027,12 @@ impl App {
         ui.scope(|ui| {
             ui.set_max_width(640.);
             services_card(ui, account);
+        });
+        ui.add_space(26.);
+        let my_id = account.profile["id"].as_str().unwrap_or("").to_owned();
+        ui.scope(|ui| {
+            ui.set_max_width(640.);
+            super::name_style::editor(ui, &mut account.style_editor, &my_id, &name, account.token.as_deref(), &account.client);
         });
         if !artists.is_empty() {
             ui.add_space(26.);

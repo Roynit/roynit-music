@@ -227,7 +227,7 @@ class ChatView(private val c: Context, private val onProfile: (JSONObject) -> Un
         header.addView(LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
             if (!inChannel) setOnClickListener { onProfile(who) }
-            addView(c.label(17f, Ui.TEXT, bold = true).apply { text = who.optString("display_name") })
+            addView(c.label(17f, Ui.TEXT, bold = true).also { NameStyle.bind(it, who.optString("id"), who.optString("display_name"), 17f) })
             addView(c.label(12f, Ui.MUTED).apply { text = if (inChannel) who.optString("subtitle") else "@" + who.optString("username") })
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = c.dp(12) })
     }

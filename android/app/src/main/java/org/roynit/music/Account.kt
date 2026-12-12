@@ -9,6 +9,8 @@ import java.net.URL
 object Account {
     const val BASE = "https://roynit.dangz.org/api/account"
     private var token: String? = null
+    /** The signed-in session token, for the few calls that go to another Worker on our own host. */
+    val bearer: String? get() = token
     private var prefs: android.content.SharedPreferences? = null
 
     /** The signed-in account as the server describes it (name, bio, orbs, avatar_url...), empty when signed out. */

@@ -12,3 +12,33 @@ CREATE TABLE IF NOT EXISTS dang_tracks (
   effect TEXT,
   added_at INTEGER NOT NULL
 );
+
+-- How each person's name looks (font, effect, colour). Anyone signed in sets their own.
+CREATE TABLE IF NOT EXISTS name_styles (
+  user_id TEXT PRIMARY KEY,
+  font TEXT NOT NULL,
+  effect TEXT NOT NULL,
+  color TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+-- Name styles sold in the shop: prices the admin changed, and what each person bought.
+CREATE TABLE IF NOT EXISTS name_prices (
+  kind TEXT NOT NULL,
+  id TEXT NOT NULL,
+  price INTEGER NOT NULL,
+  PRIMARY KEY (kind, id)
+);
+CREATE TABLE IF NOT EXISTS name_owned (
+  user_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  id TEXT NOT NULL,
+  acquired_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, kind, id)
+);
+
+-- The art frame each person wears round their profile card (one per person).
+CREATE TABLE IF NOT EXISTS frame_worn (
+  user_id TEXT PRIMARY KEY,
+  frame TEXT NOT NULL
+);

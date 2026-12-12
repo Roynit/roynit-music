@@ -1,0 +1,90 @@
+{
+ "dragon": {
+  "name": "Dragon",
+  "hole": [
+   0.1387,
+   0.1497,
+   0.8263,
+   0.9031
+  ],
+  "aspect": 0.6703,
+  "price": 500
+ },
+ "cat_orange": {
+  "name": "Orange cat",
+  "hole": [
+   0.1022,
+   0.1485,
+   0.9027,
+   0.9132
+  ],
+  "aspect": 0.5756,
+  "price": 300
+ },
+ "cat_white": {
+  "name": "White cat",
+  "hole": [
+   0.1024,
+   0.1485,
+   0.9049,
+   0.9132
+  ],
+  "aspect": 0.5742,
+  "price": 300
+ },
+ "eclipse": {
+  "name": "Eclipse",
+  "hole": [
+   0.0717,
+   0.1469,
+   0.9092,
+   0.9046
+  ],
+  "aspect": 0.5664,
+  "price": 400
+ },
+ "star": {
+  "name": "Star",
+  "hole": [
+   0.0881,
+   0.1544,
+   0.8875,
+   0.9185
+  ],
+  "aspect": 0.5645,
+  "price": 400
+ },
+ "snowfox": {
+  "name": "Snow fox",
+  "hole": [
+   0.1074,
+   0.1438,
+   0.9294,
+   0.9003
+  ],
+  "aspect": 0.5855,
+  "price": 350
+ },
+ "galaxy": {
+  "name": "Galaxy",
+  "hole": [
+   0.0874,
+   0.1437,
+   0.916,
+   0.9726
+  ],
+  "aspect": 0.5624,
+  "price": 350
+ },
+ "porsche": {
+  "name": "Porsche 911",
+  "hole": [
+   0.1592,
+   0.1629,
+   0.834,
+   0.8746
+  ],
+  "aspect": 0.5982,
+  "price": 500
+ }
+}

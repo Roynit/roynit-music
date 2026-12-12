@@ -24,10 +24,16 @@ impl Presence {
     pub fn update(&mut self, p: &Value) -> Result<Value> {
         let title = p["title"].as_str().context("Missing presence title")?;
         let artist = p["artist"].as_str().unwrap_or("");
+        // Discord refuses a field shorter than 2 or longer than 128 characters, and a refused update drops the whole presence.
+        let fit = |s: &str| -> String { s.chars().take(128).collect() };
+        let title = fit(&if title.chars().count() < 2 { format!("{title}\u{2800}") } else { title.to_owned() });
+        let artist = fit(artist);
         let mut payload = activity::Activity::new()
-            .details(title)
-            .state(artist)
+            .details(&title)
             .activity_type(activity::ActivityType::Listening);
+        if artist.chars().count() >= 2 {
+            payload = payload.state(&artist);
+        }
         if let Some(start) = p["started_at"].as_i64() {
             let mut times = activity::Timestamps::new().start(start);
             if let Some(end) = p["ends_at"].as_i64() {

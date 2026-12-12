@@ -3,6 +3,7 @@ import { SHOP } from "../accounts/shop_catalog.mjs";
 import SCENES from "../accounts/scenes.json";
 import EFFECTS from "../accounts/effects.json";
 import PRICES from "../accounts/shop_prices.json";
+import FRAMES from "../assets/frames/index.json";
 const ITEMS = [
   ...SHOP.map((i) => ({ id: i.id, kind: i.kind, name: i.id, price: PRICES[i.id] || i.price, variants: i.variants })),
   ...SCENES.map((x) => ({ id: x.id, kind: "lyric_bg", name: x.name, price: x.price, variants: ["default"] })),
@@ -17,12 +18,38 @@ const AUDIO = { mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", flac: "au
 const COVER = { "image/jpeg": 1, "image/png": 1, "image/webp": 1 };
 const text = (v, max) => (typeof v === "string" ? v : "").trim().slice(0, max);
 
-async function admin(request, env) {
+async function signedIn(request, env) {
   const token = request.headers.get("authorization")?.match(/^Bearer ([0-9a-f]{64})$/)?.[1];
   if (!token) throw new HttpError(401, "Sign in to continue.");
   const row = await env.DB.prepare("SELECT sessions.user_id AS id FROM sessions WHERE token_hash=? AND expires_at>?").bind(await digest(token), now()).first();
-  if (!row || row.id !== env.ADMIN_USER_ID) throw new HttpError(403, "Admin only.");
+  if (!row) throw new HttpError(401, "Sign in to continue.");
+  return row.id;
 }
+async function admin(request, env) {
+  if ((await signedIn(request, env)) !== env.ADMIN_USER_ID) throw new HttpError(403, "Admin only.");
+}
+// Name styles: what a person picked for how their name looks. Anyone signed in sets their own; everyone can read.
+const NAME_FONTS = new Set(["default", "eightbit", "arcade", "pixel", "medieval", "gothic", "cherry", "rounded", "script", "marker", "bungee", "creepster", "orbitron", "bangers", "lobster", "caveat", "cinzel", "serif", "mono", "signature", "impact", "ink", "condensed", "light"]);
+const NAME_EFFECTS = new Set(["solid", "gradient", "neon", "animated", "pop", "gummy", "prism"]);
+const NAME_COLOR = /^#[0-9a-fA-F]{6}$/;
+const NAME_SWATCHES = new Set(["#7c4dff", "#25d366", "#1d9bf0", "#c026d3", "#e11d48", "#ff5722", "#e0b100"]);
+// Starting prices in Orbs (0 = free for everyone); the admin app can change any of them.
+const NAME_PRICES = {
+  font: { default: 0, serif: 0, mono: 0, light: 0, condensed: 0, rounded: 80, caveat: 80, impact: 80, ink: 80, pixel: 100, cherry: 100, script: 100, marker: 100, bungee: 100, lobster: 100, cinzel: 100, signature: 100, eightbit: 120, arcade: 120, orbitron: 120, bangers: 120, medieval: 150, gothic: 150, creepster: 150 },
+  effect: { solid: 0, gradient: 150, pop: 200, neon: 250, animated: 250, gummy: 300, prism: 350 },
+  color: { custom: 100 },
+  // Art frames round the profile card: ids and starting prices come from assets/frames/index.json (scripts/frame_art.py).
+  frame: Object.fromEntries(Object.entries(FRAMES).map(([id, f]) => [id, f.price])),
+};
+const NAME_KINDS = { font: NAME_FONTS, effect: NAME_EFFECTS, color: new Set(["custom"]), frame: new Set(Object.keys(FRAMES)) };
+async function namePrices(env) {
+  const out = {};
+  for (const [kind, ids] of Object.entries(NAME_PRICES)) for (const [id, price] of Object.entries(ids)) out[`${kind}:${id}`] = price;
+  const rows = await env.DB.prepare("SELECT kind, id, price FROM name_prices").all();
+  for (const r of rows.results) if (`${r.kind}:${r.id}` in out) out[`${r.kind}:${r.id}`] = r.price;
+  return out;
+}
+const ownedNames = async (env, userId) => new Set((await env.DB.prepare("SELECT kind, id FROM name_owned WHERE user_id=?").bind(userId).all()).results.map((r) => `${r.kind}:${r.id}`));
 const view = (env, r) => ({
   id: r.id, title: r.title, artist: r.artist, album: r.album, duration: r.duration,
   audio: `${env.PUBLIC_BASE}/audio/${r.id}`, cover: r.has_cover ? `${env.PUBLIC_BASE}/cover/${r.id}` : null,
@@ -50,6 +77,65 @@ async function route(request, env) {
   if (path === "/tracks" && get) {
     const rows = await env.DB.prepare("SELECT * FROM dang_tracks ORDER BY added_at DESC, id").all();
     return reply({ tracks: rows.results.map((r) => view(env, r)) });
+  }
+  if (path === "/names" && get) {
+    const ids = (url.searchParams.get("ids") || "").split(",").filter((i) => /^[0-9a-f-]{8,40}$/.test(i)).slice(0, 60);
+    const styles = {};
+    if (ids.length) {
+      const marks = ids.map(() => "?").join(",");
+      const [rows, worn] = await Promise.all([
+        env.DB.prepare(`SELECT user_id, font, effect, color FROM name_styles WHERE user_id IN (${marks})`).bind(...ids).all(),
+        env.DB.prepare(`SELECT user_id, frame FROM frame_worn WHERE user_id IN (${marks})`).bind(...ids).all(),
+      ]);
+      for (const r of rows.results) styles[r.user_id] = { font: r.font, effect: r.effect, color: r.color, frame: "" };
+      for (const r of worn.results) if (FRAMES[r.frame]) styles[r.user_id] = { ...(styles[r.user_id] || { font: "default", effect: "solid", color: "" }), frame: r.frame };
+    }
+    return reply({ styles });
+  }
+  if (path === "/names/me" && request.method === "PUT") {
+    const userId = await signedIn(request, env);
+    const body = await request.json().catch(() => ({}));
+    const font = NAME_FONTS.has(body.font) ? body.font : "default";
+    const effect = NAME_EFFECTS.has(body.effect) ? body.effect : "solid";
+    const color = NAME_COLOR.test(body.color || "") ? body.color.toLowerCase() : "";
+    const frame = FRAMES[body.frame] ? body.frame : "";
+    if (userId !== env.ADMIN_USER_ID) {
+      const [prices, owned] = await Promise.all([namePrices(env), ownedNames(env, userId)]);
+      const wanted = [`font:${font}`, `effect:${effect}`, ...(color && !NAME_SWATCHES.has(color) ? ["color:custom"] : []), ...(frame ? [`frame:${frame}`] : [])];
+      const locked = wanted.find((k) => prices[k] > 0 && !owned.has(k));
+      if (locked) throw new HttpError(403, `Buy ${locked.replace(":", " ")} in the shop first.`);
+    }
+    if (font === "default" && effect === "solid" && !color) await env.DB.prepare("DELETE FROM name_styles WHERE user_id=?").bind(userId).run();
+    else await env.DB.prepare("INSERT INTO name_styles (user_id, font, effect, color, updated_at) VALUES (?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET font=excluded.font, effect=excluded.effect, color=excluded.color, updated_at=excluded.updated_at").bind(userId, font, effect, color, now()).run();
+    if (frame) await env.DB.prepare("INSERT INTO frame_worn (user_id, frame) VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET frame=excluded.frame").bind(userId, frame).run();
+    else await env.DB.prepare("DELETE FROM frame_worn WHERE user_id=?").bind(userId).run();
+    return reply({ id: userId, font, effect, color, frame });
+  }
+  if (path === "/names/shop" && get) {
+    const prices = await namePrices(env);
+    const userId = await signedIn(request, env).catch(() => null);
+    const me = userId && (await env.DB.prepare("SELECT orbs FROM users WHERE id=?").bind(userId).first());
+    const owned = userId ? [...(await ownedNames(env, userId))] : [];
+    return reply({ items: Object.entries(prices).map(([k, price]) => ({ kind: k.split(":")[0], id: k.split(":")[1], price })), owned, orbs: me?.orbs ?? null, admin: userId === env.ADMIN_USER_ID });
+  }
+  if (path === "/names/buy" && request.method === "POST") {
+    const userId = await signedIn(request, env);
+    const b = await request.json().catch(() => ({}));
+    const kind = text(b.kind, 12), id = text(b.id, 24);
+    if (!NAME_KINDS[kind]?.has(id)) throw new HttpError(404, "No such item.");
+    const price = (await namePrices(env))[`${kind}:${id}`];
+    const at = now();
+    if (price > 0) {
+      await env.DB.batch([
+        env.DB.prepare("UPDATE users SET orbs=orbs-?1 WHERE id=?2 AND orbs>=?1 AND NOT EXISTS(SELECT 1 FROM name_owned WHERE user_id=?2 AND kind=?3 AND id=?4)").bind(price, userId, kind, id),
+        env.DB.prepare("INSERT INTO name_owned(user_id,kind,id,acquired_at) SELECT ?1,?2,?3,?4 WHERE changes()>0").bind(userId, kind, id, at),
+        env.DB.prepare("INSERT INTO orb_log(user_id,delta,reason,at) SELECT ?1,?2,?3,?4 WHERE changes()>0").bind(userId, -price, `name:${kind}:${id}`, at),
+      ]);
+    }
+    const have = price === 0 || (await env.DB.prepare("SELECT 1 AS x FROM name_owned WHERE user_id=? AND kind=? AND id=?").bind(userId, kind, id).first());
+    if (!have) throw new HttpError(402, "Not enough Orbs.");
+    const me = await env.DB.prepare("SELECT orbs FROM users WHERE id=?").bind(userId).first();
+    return reply({ kind, id, orbs: me?.orbs ?? 0 });
   }
   const media = path.match(/^\/(audio|cover)\/([0-9a-f]{16})$/);
   if (media && get) {
@@ -103,6 +189,22 @@ async function route(request, env) {
       env.DB.prepare("INSERT INTO orb_log(user_id,delta,reason,at) VALUES (?,?,?,?)").bind(user.id, amount, "admin:grant", now()),
     ]);
     return reply({ orbs: user.orbs + amount });
+  }
+  if (path === "/admin/name-prices" && get) {
+    const now_ = await namePrices(env);
+    return reply({ items: Object.keys(now_).map((k) => ({ kind: k.split(":")[0], id: k.split(":")[1], price: now_[k], default: NAME_PRICES[k.split(":")[0]][k.split(":")[1]] })) });
+  }
+  if (path === "/admin/name-prices" && request.method === "PUT") {
+    const b = await request.json().catch(() => ({}));
+    const kind = text(b.kind, 12), id = text(b.id, 24);
+    if (!NAME_KINDS[kind]?.has(id)) throw new HttpError(404, "No such item.");
+    if (b.price === null) await env.DB.prepare("DELETE FROM name_prices WHERE kind=? AND id=?").bind(kind, id).run();
+    else {
+      const price = Math.trunc(Number(b.price));
+      if (!Number.isFinite(price) || price < 0 || price > 100000) throw new HttpError(400, "Price must be 0 to 100000 Orbs.");
+      await env.DB.prepare("INSERT INTO name_prices(kind,id,price) VALUES (?,?,?) ON CONFLICT(kind,id) DO UPDATE SET price=excluded.price").bind(kind, id, price).run();
+    }
+    return reply({ kind, id });
   }
   if (path === "/admin/catalog" && get) return reply({ items: ITEMS });
   if (path === "/admin/users" && get) {

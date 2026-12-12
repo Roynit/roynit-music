@@ -217,11 +217,17 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
             mode == Mode.Person -> details?.optJSONObject("equipped") ?: viewing?.optJSONObject("equipped")
             else -> null
         }
-        Shop.worn(worn, "frame").let { frameView.show(it?.first, it?.second) }
+        // An art frame, if this person picked one, goes round the whole page and the content sits inside its window.
+        val whoId = if (profile) (if (mode == Mode.Profile) Account.profile.optString("id") else viewing?.optString("id")) else null
+        if (!whoId.isNullOrEmpty()) NameStyle.need(whoId) { render() }
+        val art = NameStyle.lookOf(whoId)?.frame?.takeIf { it.isNotEmpty() && Frames.meta(c, it) != null }
+        val room = art?.let { Frames.margins(c, it, c.resources.displayMetrics.widthPixels) }
+        if (art != null) frameView.art(art) else { frameView.art(null); Shop.worn(worn, "frame").let { frameView.show(it?.first, it?.second) } }
         Shop.worn(worn, "effect").let { effectView.show(it?.first, it?.second) }
         body.removeAllViews()
         // The profile runs edge to edge so its cover can; everything else has a margin.
-        body.setPadding(if (profile) 0 else c.dp(20), if (profile) 0 else c.dp(16), if (profile) 0 else c.dp(20), c.dp(16))
+        if (room != null) body.setPadding(room[0], room[1], room[2], maxOf(room[3], c.dp(16)))
+        else body.setPadding(if (profile) 0 else c.dp(20), if (profile) 0 else c.dp(16), if (profile) 0 else c.dp(20), c.dp(16))
         when {
             !Account.signedIn -> signInForm()
             mode == Mode.Person -> drawPerson()
@@ -381,7 +387,7 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
             addView(avatar(Account.name, link(me, "avatar_url"), 44, me.optJSONObject("equipped")))
             addView(LinearLayout(c).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(c.label(15f, Ui.TEXT, bold = true).apply { text = Account.name })
+                addView(c.label(15f, Ui.TEXT, bold = true).also { NameStyle.bind(it, me.optString("id"), Account.name, 15f) })
                 addView(c.label(13f, Ui.MUTED).apply { text = (if (Account.invisible) tr("Invisible") else tr("Online")) + "  -  ${Account.orbs} Orbs" })
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = c.dp(12) })
             setOnClickListener { mode = Mode.Profile; render() }
@@ -480,7 +486,7 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
         val name = person.optString("display_name").ifEmpty { person.optString("username") }
         val texts = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
-            addView(c.label(15f, Ui.TEXT, bold = true).apply { text = name })
+            addView(c.label(15f, Ui.TEXT, bold = true).also { NameStyle.bind(it, person.optString("id"), name, 15f) })
             addView(c.label(13f, Ui.MUTED).apply { text = line; setPadding(0, c.dp(2), 0, 0) })
         }
         val plate = Shop.plate(c, person.optJSONObject("equipped"))
@@ -575,7 +581,7 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
             }, LayoutParams(c.dp(24), c.dp(24), Gravity.BOTTOM or Gravity.END))
         }
         body.addView(ring, LinearLayout.LayoutParams(c.dp(96), c.dp(96)).apply { topMargin = -c.dp(46); marginStart = c.dp(if (Shop.worn(details?.optJSONObject("equipped") ?: person.optJSONObject("equipped"), "decoration") != null) 40 else 14) })
-        body.addView(c.label(25f, Ui.TEXT, bold = true).apply { text = name; setPadding(c.dp(18), c.dp(if (Shop.worn(details?.optJSONObject("equipped") ?: person.optJSONObject("equipped"), "decoration") != null) 30 else 8), c.dp(18), 0) })
+        body.addView(c.label(25f, Ui.TEXT, bold = true).apply { setPadding(c.dp(18), c.dp(if (Shop.worn(details?.optJSONObject("equipped") ?: person.optJSONObject("equipped"), "decoration") != null) 30 else 8), c.dp(18), 0); NameStyle.bind(this, id, name, 25f) })
         body.addView(c.label(14f, Ui.MUTED).apply { text = "@" + person.optString("username"); setPadding(c.dp(18), c.dp(2), c.dp(18), 0) })
 
         // Message and the rest, like the buttons under a Discord profile.
@@ -892,7 +898,7 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
         }
         body.addView(ring, LinearLayout.LayoutParams(c.dp(96), c.dp(96)).apply { topMargin = -c.dp(46); marginStart = c.dp(if (Shop.worn(me.optJSONObject("equipped"), "decoration") != null) 40 else 14) })
 
-        body.addView(c.label(25f, Ui.TEXT, bold = true).apply { text = Account.name; setPadding(c.dp(18), c.dp(if (Shop.worn(me.optJSONObject("equipped"), "decoration") != null) 30 else 8), c.dp(18), 0) })
+        body.addView(c.label(25f, Ui.TEXT, bold = true).apply { setPadding(c.dp(18), c.dp(if (Shop.worn(me.optJSONObject("equipped"), "decoration") != null) 30 else 8), c.dp(18), 0); NameStyle.bind(this, me.optString("id"), Account.name, 25f) })
         body.addView(c.label(14f, Ui.MUTED).apply { text = tr("@{}  ·  tap your picture to change it", Account.username); setPadding(c.dp(18), c.dp(2), c.dp(18), 0) })
         body.addView(c.label(15f, Ui.CHROME, bold = true).apply {
             text = tr("Edit profile")
@@ -901,6 +907,13 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
             setPadding(0, c.dp(13), 0, c.dp(13))
             setOnClickListener { editProfile() }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(c.dp(16), c.dp(14), c.dp(16), 0) })
+        body.addView(c.label(15f, Ui.TEXT, bold = true).apply {
+            text = tr("Name style")
+            gravity = Gravity.CENTER
+            background = roundRect(Ui.SURFACE, c.dp(24))
+            setPadding(0, c.dp(13), 0, c.dp(13))
+            setOnClickListener { editNameStyle() }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(c.dp(16), c.dp(10), c.dp(16), 0) })
 
         if (!me.optBoolean("email_verified")) {
             card(
@@ -1050,6 +1063,81 @@ class FriendsPage(context: Context, host: SongHost) : Page(context, host) {
                 val reply = Account.call("PATCH", "/me", patch)
                 val error = Account.accept(reply)
                 ui.post { if (error != null) c.say(error); render() }
+            }.start()
+        }
+    }
+
+    /** Font, effect and colour for my own name, with a live preview; saved to the server and shown to everyone. */
+    private fun editNameStyle() {
+        val myId = Account.profile.optString("id")
+        var look = NameStyle.lookOf(myId) ?: NameStyle.Look()
+        var shop: NameStyle.Shop? = null
+        // What the current picks still need paying for, as (kind, id, price).
+        fun need() = listOf(Triple("font", look.font, shop?.cost("font:${look.font}") ?: 0), Triple("effect", look.effect, shop?.cost("effect:${look.effect}") ?: 0)).plus(if (look.frame.isNotEmpty()) listOf(Triple("frame", look.frame, shop?.cost("frame:${look.frame}") ?: 0)) else listOf()).filter { it.third > 0 }
+        fun priced(kind: String, key: String, label: String) = (shop?.cost("$kind:$key") ?: 0).let { if (it > 0) "$label · $it" else label }
+        val preview = c.label(26f, Ui.TEXT, bold = true)
+        val column = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+        fun chip(label: String, selected: Boolean, tint: Int? = null, pick: () -> Unit) = c.label(14f, Ui.TEXT, bold = true).apply {
+            text = label
+            gravity = Gravity.CENTER
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = c.dp(18).toFloat()
+                setColor(tint ?: Ui.SURFACE)
+                if (selected) setStroke(c.dp(2), Ui.TEXT)
+            }
+            setPadding(c.dp(14), c.dp(9), c.dp(14), c.dp(9))
+            setOnClickListener { pick() }
+        }
+        // The rows are rebuilt on every pick; keep where each was scrolled to so the chosen chip stays in view.
+        var rows = ArrayList<android.widget.HorizontalScrollView>()
+        var scrolled = IntArray(3)
+        fun row(items: List<View>) = android.widget.HorizontalScrollView(c).apply {
+            val slot = rows.size
+            rows.add(this)
+            post { scrollTo(scrolled.getOrElse(slot) { 0 }, 0) }
+            isHorizontalScrollBarEnabled = false
+            addView(LinearLayout(c).apply { items.forEach { addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = c.dp(8) }) } })
+        }
+        fun draw() {
+            scrolled = IntArray(rows.size) { rows[it].scrollX }
+            rows = ArrayList()
+            column.removeAllViews()
+            preview.text = Account.name.ifEmpty { tr("Your name") }
+            NameStyle.apply(preview, look)
+            column.addView(preview, wide(0))
+            column.addView(note(tr("Font")), wide(8))
+            column.addView(row(NameStyle.FONTS.map { (key, label) -> chip(priced("font", key, tr(label)), look.font == key) { look = look.copy(font = key); draw() }.also { tv -> NameStyle.apply(tv, NameStyle.Look(key)) } }), wide(0))
+            column.addView(note(tr("Effect")), wide(4))
+            column.addView(row(NameStyle.EFFECTS.map { (key, label) -> chip(priced("effect", key, tr(label)), look.effect == key) { look = look.copy(effect = key); draw() }.also { tv -> NameStyle.apply(tv, NameStyle.Look(effect = key, color = look.color)) } }), wide(0))
+            column.addView(note(tr("Colour")), wide(4))
+            column.addView(row(listOf(chip("∅", look.color == null) { look = look.copy(color = null); draw() }) +
+                NameStyle.SWATCHES.map { swatch -> chip("   ", look.color == swatch, swatch) { look = look.copy(color = swatch); draw() } }), wide(0))
+            column.addView(note(tr("Frame")), wide(4))
+            column.addView(row(listOf(chip(tr("None"), look.frame.isEmpty()) { look = look.copy(frame = ""); draw() }) +
+                Frames.all(c).map { f -> chip(priced("frame", f.id, f.name), look.frame == f.id) { look = look.copy(frame = f.id); draw() } }), wide(0))
+            val todo = need()
+            val total = todo.sumOf { it.third }
+            if (total > 0) {
+                val orbs = shop?.orbs ?: 0
+                column.addView(note("${tr("You have")} $orbs Orbs"), wide(10))
+                column.addView(chip("${tr("Buy for")} $total Orbs", false, if (orbs >= total) Ui.GREEN else null) {
+                    if (orbs < total) { c.say(tr("Not enough Orbs.")); return@chip }
+                    Thread {
+                        val failed = todo.map { NameStyle.buy(it.first, it.second) }.firstOrNull { it != 200 }
+                        shop = NameStyle.loadShop() ?: shop
+                        ui.post { if (failed != null) c.say(if (failed == 402) tr("Not enough Orbs.") else tr("Could not buy it.")) else c.say(tr("Bought. Save to use it.")); draw() }
+                    }.start()
+                }, wide(4))
+            }
+        }
+        draw()
+        Thread { val loaded = NameStyle.loadShop(); ui.post { if (loaded != null) { shop = loaded; draw() } } }.start()
+        dialog(tr("Name style"), android.widget.ScrollView(c).apply { addView(column) }, tr("Save")) {
+            if (need().isNotEmpty()) { c.say(tr("Buy the locked styles first.")); return@dialog }
+            Thread {
+                val ok = NameStyle.save(look)
+                if (ok) NameStyle.remember(myId, look)
+                ui.post { if (ok) render() else c.say(tr("Could not save the name style.")) }
             }.start()
         }
     }

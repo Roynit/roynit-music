@@ -2,6 +2,8 @@
 mod friends;
 mod crop_ui;
 mod friends_ui;
+mod name_style;
+mod frame_art;
 mod image_cache;
 mod import_ui;
 mod notify;
@@ -526,6 +528,7 @@ fn install_fonts(ctx: &egui::Context) {
     fonts
         .families
         .insert(egui::FontFamily::Name("bold".into()), bold_chain);
+    name_style::install(&mut fonts);
     lyric_fx::add_serif(&mut fonts);
     ctx.set_fonts(fonts);
 }
