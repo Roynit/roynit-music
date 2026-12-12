@@ -34,7 +34,7 @@ fn client() -> Result<&'static reqwest::blocking::Client> {
 /// Songs matching a search, as `{"tracks":[{id,title,artist,album,duration,source,platform,cover}]}`.
 fn search(query: &str) -> Result<Value> {
     anyhow::ensure!(!query.trim().is_empty(), "Type something to search for");
-    Music { client: client()?, cookies: None }.search_filtered(query, "songs")
+    search_kind(query, "songs")
 }
 
 /// YouTube Music's home page: `{"tracks":[...]}` (the first screen of songs).
@@ -110,7 +110,15 @@ fn charts() -> Result<Value> {
 /// Songs, albums, artists or playlists matching a search: `{"tracks":[..],"items":[{id,kind,title,subtitle,cover}]}`.
 fn search_kind(query: &str, kind: &str) -> Result<Value> {
     anyhow::ensure!(!query.trim().is_empty(), "Type something to search for");
-    Music { client: client()?, cookies: None }.search_filtered(query, kind)
+    static SEARCH: OnceLock<riff_core::youtube::SearchCache> = OnceLock::new();
+    static PRECONNECT: std::sync::Once = std::sync::Once::new();
+    PRECONNECT.call_once(|| {
+        std::thread::spawn(riff_core::youtube_stream::preconnect);
+    });
+    let query = query.trim();
+    SEARCH.get_or_init(Default::default).run(format!("{kind}:{query}"), || {
+        Music { client: client()?, cookies: None }.search_filtered(query, kind)
+    })
 }
 
 /// An artist's or album's page: its songs (`tracks`) and the albums and artists that go with it (`items`).
@@ -130,7 +138,7 @@ fn search_source(query: &str, source: &str) -> Result<Value> {
         "youtube" => riff_core::sources::youtube_search(client, query),
         "spotify" => riff_core::sources::spotify_search(client, query, 12),
         "soundcloud" => riff_core::sources::soundcloud_search(client, query, 12),
-        _ => Music { client, cookies: None }.search_filtered(query, "songs"),
+        _ => search(query),
     }
 }
 

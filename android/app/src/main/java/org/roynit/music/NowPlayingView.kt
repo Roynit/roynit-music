@@ -863,7 +863,7 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
         heart.setImageResource(if (liked) R.drawable.ic_heart else R.drawable.ic_heart_outline)
         heart.setColorFilter(if (liked) Ui.GREEN else Ui.TEXT)
         dislike.setColorFilter(if (song != null && Library.isDisliked(song.id)) 0xFFFF6B6B.toInt() else Ui.TEXT)
-        val playing = controller.isPlaying || controller.playbackState == Player.STATE_BUFFERING && controller.playWhenReady
+        val playing = Playback.showsPause(controller)
         play.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
         lyricPlay.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
         shuffle.setColorFilter(if (controller.shuffleModeEnabled) Ui.GREEN else Ui.TEXT)

@@ -1,3 +1,10 @@
+# Roy Music 0.5.9
+
+- A broken stream link is dropped from the cache, so the retry asks for a new one.
+- Searching without a Google sign-in asks YouTube Music directly first. Preloading a song and pressing Play share one lookup.
+- The first piece of audio fetched is smaller, and crossfade waits until the song is actually playing.
+- The profile popover stays above your status card when you wear an art frame.
+
 # Roy Music 0.5.8
 
 - A song that cannot be opened from its own source is now looked for elsewhere: YouTube Music, YouTube, SoundCloud and Audius are searched, the matches are checked by title, artist and length, and the best one plays. Piped is used as a second route when YouTube refuses.

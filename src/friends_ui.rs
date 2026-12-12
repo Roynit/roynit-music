@@ -476,7 +476,8 @@ impl App {
         text.add(egui::Label::new(RichText::new(if hidden { tr("Invisible") } else { tr("Online") }).small().color(crate::skins::muted())).selectable(false));
         response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tr("Your status")));
         let framed = self.roy_account.user_id().and_then(|id| name_style::of(ui.ctx(), &id)).is_some_and(|s| !s.frame.is_empty());
-        let popup = egui::Popup::menu(&response).align(egui::RectAlign::TOP_START);
+        // No alternatives: a tall popover (an art frame) would otherwise flip to the right of the card when it does not fit above.
+        let popup = egui::Popup::menu(&response).align(egui::RectAlign::TOP_START).align_alternatives(&[]);
         // A worn art frame is the whole popover: no grey box behind it.
         let popup = if framed { popup.frame(egui::Frame::NONE) } else { popup };
         popup.show(|ui| self.own_profile_popover(ui));

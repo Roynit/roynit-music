@@ -60,9 +60,12 @@ object Playback {
         if (c.mediaItemCount == 0) play(listOf(song), 0) else c.addMediaItem(song.toItem())
     }
 
+    fun showsPause(player: Player): Boolean = player.isPlaying ||
+        (player.playWhenReady && player.playbackState == Player.STATE_BUFFERING)
+
     fun toggle() {
         val c = controller ?: return
-        if (c.isPlaying) {
+        if (showsPause(c)) {
             c.pause()
         } else {
             // A queue brought back after the app was closed has not been prepared yet.

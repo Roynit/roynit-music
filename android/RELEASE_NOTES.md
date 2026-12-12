@@ -1,4 +1,5 @@
 # Roy Music for Android
 
-- A song that cannot be opened from its own source is now looked for elsewhere: YouTube Music, YouTube, SoundCloud and Audius are searched, the matches are checked by title, artist and length, and the best one plays.
-- When a song fails to play, the retry now asks for a fresh address instead of reusing the one that failed, so fewer songs are skipped.
+- When a song cannot be played, the app retries it once and stays on it with a message, instead of skipping through the queue.
+- A song stuck loading is restarted, and a connection cut in the middle of a song is no longer treated as the end of it.
+- Broken stream links are dropped, and playback starts with less buffering.

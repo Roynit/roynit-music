@@ -83,7 +83,7 @@ object Widgets {
         val live = player
         if (live != null && live.mediaItemCount > 0) {
             val song = live.currentMediaItem?.toSong()
-            val playing = live.isPlaying
+            val playing = Playback.showsPause(live)
             worker.execute { draw(app, song, playing, lists) }
             return
         }

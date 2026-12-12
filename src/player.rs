@@ -535,6 +535,9 @@ impl Player {
             && self.duration - self.position()
                 <= self.effects.crossfade_seconds * self.effects.speed * self.effects.speed_pitch
             && self.outgoing.is_none()
+            && self.clock.load(Ordering::Relaxed) > 0
+            && self.meter.lock().is_ok_and(|meter| !meter.buffering)
+            && self.failure().is_empty()
     }
     pub fn tick(&mut self) {
         if let Some((old, start, duration)) = &self.outgoing {

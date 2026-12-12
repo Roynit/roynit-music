@@ -439,7 +439,7 @@ class MainActivity : Activity(), SongHost {
                 backdrop?.invalidate()
             }
         }
-        miniPlay.setImageResource(if (controller.isPlaying || controller.playbackState == Player.STATE_BUFFERING && controller.playWhenReady) R.drawable.ic_pause else R.drawable.ic_play)
+        miniPlay.setImageResource(if (Playback.showsPause(controller)) R.drawable.ic_pause else R.drawable.ic_play)
         val liked = Library.isFavorite(song.id)
         miniHeart.setImageResource(if (liked) R.drawable.ic_heart else R.drawable.ic_heart_outline)
         miniHeart.setColorFilter(if (liked) Ui.GREEN else Ui.TEXT)

@@ -109,10 +109,12 @@ impl Providers {
     }
     pub fn recover_stream(&self, track: &Track) {
         if let Some(stream) = self.cached(track)
-            && stream["resolver"] == "direct_youtube"
+            && matches!(stream["resolver"].as_str(), Some("direct_youtube" | "piped"))
         {
             let source = stream["playback_source"].as_str().unwrap_or(&track.source);
-            if let Ok(mut failures) = DIRECT_FAILURES.get_or_init(Default::default).lock() {
+            crate::youtube_stream::forget_failed(source, &stream["url"]);
+            if stream["resolver"] == "direct_youtube"
+                && let Ok(mut failures) = DIRECT_FAILURES.get_or_init(Default::default).lock() {
                 failures.retain(|_, time| time.elapsed() < Duration::from_secs(60));
                 if failures.len() >= 64 {
                     failures.clear();
@@ -165,8 +167,10 @@ impl Providers {
         crate::jobs::check_cancelled()?;
         if let Ok(mut cache) = STREAMS.get_or_init(Default::default).lock() {
             cache.retain(|_, (when, _)| when.elapsed() < Duration::from_secs(900));
-            if cache.len() >= 64 {
-                cache.clear();
+            if cache.len() >= 64
+                && let Some(oldest) = cache.iter().min_by_key(|(_, (at, _))| *at).map(|(key, _)| key.clone())
+            {
+                cache.remove(&oldest);
             }
             cache.insert(
                 self.cache_key(track),
@@ -567,7 +571,7 @@ pub fn validate_match_duration(track: &Track, resolved: &Value) -> Result<()> {
     Ok(())
 }
 
-fn resolve_gate(key: &str) -> std::sync::Arc<std::sync::Mutex<()>> {
+pub(crate) fn resolve_gate(key: &str) -> std::sync::Arc<std::sync::Mutex<()>> {
     type Gates = std::collections::HashMap<String, std::sync::Weak<std::sync::Mutex<()>>>;
     static GATES: std::sync::OnceLock<std::sync::Mutex<Gates>> = std::sync::OnceLock::new();
     let mut gates = GATES

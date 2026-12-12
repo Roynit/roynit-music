@@ -1,6 +1,7 @@
 //! Native client for YouTube Music's web endpoints. The provider supplies the order;
 //! we do not substitute artist searches for recommendations or fabricate results.
 use crate::model::Track;
+pub use crate::search_cache::SearchCache;
 use anyhow::{Context, Result, ensure};
 use reqwest::blocking::Client;
 use serde_json::{Value, json};
@@ -15,8 +16,14 @@ pub struct Music<'a> {
     pub client: &'a Client,
     pub cookies: Option<&'a PathBuf>,
 }
-fn bootstrap(client: &Client) -> &'static (String, Option<String>) {
-    static BOOTSTRAP: std::sync::OnceLock<(String, Option<String>)> = std::sync::OnceLock::new();
+type WebConfig = (String, Option<String>);
+static BOOTSTRAP: std::sync::OnceLock<WebConfig> = std::sync::OnceLock::new();
+
+fn default_version() -> String {
+    format!("1.{}.01.00", chrono::Utc::now().format("%Y%m%d"))
+}
+
+fn bootstrap(client: &Client) -> &'static WebConfig {
     BOOTSTRAP.get_or_init(|| {
         let home = client
             .get("https://music.youtube.com/")
@@ -34,15 +41,31 @@ fn bootstrap(client: &Client) -> &'static (String, Option<String>) {
         (
             config("INNERTUBE_CLIENT_VERSION")
                 .or_else(|| config("INNERTUBE_CONTEXT_CLIENT_VERSION"))
-                .unwrap_or_else(|| format!("1.{}.01.00", chrono::Utc::now().format("%Y%m%d"))),
+                .unwrap_or_else(default_version),
             config("VISITOR_DATA"),
         )
     })
 }
 impl Music<'_> {
-    fn request(&self, endpoint: &str, mut body: Value) -> Result<Value> {
+    fn request(&self, endpoint: &str, body: Value) -> Result<Value> {
         crate::jobs::check_cancelled()?;
-        let (version, visitor) = bootstrap(self.client);
+        // Public searches often work with the default version alone. Only fetch
+        // the homepage if needed. Keep authenticated requests on the full path.
+        if endpoint == "search" && self.cookies.is_none() && BOOTSTRAP.get().is_none() {
+            match self.post(endpoint, body.clone(), &(default_version(), None)) {
+                Ok(value) if value.get("contents").is_some_and(Value::is_object) => return Ok(value),
+                Err(error) if error.downcast_ref::<reqwest::Error>().is_some_and(|e| {
+                    e.is_timeout() || e.is_connect() || e.status().is_some_and(|s| s.as_u16() == 429)
+                }) => return Err(error),
+                _ => crate::jobs::check_cancelled()?,
+            }
+        }
+        self.post(endpoint, body, bootstrap(self.client))
+    }
+
+    fn post(&self, endpoint: &str, mut body: Value, config: &WebConfig) -> Result<Value> {
+        crate::jobs::check_cancelled()?;
+        let (version, visitor) = config;
         body["context"] = json!({"client":{"clientName":"WEB_REMIX","clientVersion":version,"hl":"en","gl":"US","utcOffsetMinutes":0},"user":{}});
         let mut request = self
             .client
@@ -297,11 +320,11 @@ fn duration(s: &str) -> f64 {
     }
     values.into_iter().fold(0_f64, |a, n| a * 60. + n as f64)
 }
-fn walk(value: &Value, key: &str, result: &mut Vec<Value>) {
+fn walk<'a>(value: &'a Value, key: &str, result: &mut Vec<&'a Value>) {
     match value {
         Value::Object(map) => {
             if let Some(item) = map.get(key) {
-                result.push(item.clone());
+                result.push(item);
             }
             for v in map.values() {
                 walk(v, key, result);
@@ -315,10 +338,12 @@ fn walk(value: &Value, key: &str, result: &mut Vec<Value>) {
         _ => {}
     }
 }
-fn first(value: &Value, key: &str) -> Option<Value> {
-    let mut values = Vec::new();
-    walk(value, key, &mut values);
-    values.into_iter().next()
+fn first<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
+    match value {
+        Value::Object(map) => map.get(key).or_else(|| map.values().find_map(|v| first(v, key))),
+        Value::Array(items) => items.iter().find_map(|v| first(v, key)),
+        _ => None,
+    }
 }
 /// Podcast episodes (`musicMultiRowListItemRenderer`), as playable tracks named after the show.
 pub fn parse_episodes(value: &Value, show: &str) -> Vec<Track> {
@@ -327,7 +352,7 @@ pub fn parse_episodes(value: &Value, show: &str) -> Vec<Track> {
     let mut seen = HashSet::new();
     rows.into_iter()
         .filter_map(|row| {
-            let video = first(&row, "videoId")?.as_str()?.to_owned();
+            let video = first(row, "videoId")?.as_str()?.to_owned();
             if !seen.insert(video.clone()) {
                 return None;
             }
@@ -349,7 +374,7 @@ pub fn parse_episodes(value: &Value, show: &str) -> Vec<Track> {
                 duration: minutes("hr") * 3600. + minutes("min") * 60. + minutes("sec"),
                 source: format!("https://music.youtube.com/watch?v={video}"),
                 platform: "ytmusic".into(),
-                cover: first(&row, "thumbnails")
+                cover: first(row, "thumbnails")
                     .and_then(|t| t.as_array()?.last()?["url"].as_str().map(str::to_owned)),
                 local_path: None,
                 cache_path: None,
@@ -361,7 +386,7 @@ pub fn parse_tracks(value: &Value) -> Vec<Track> {
     let mut result = Vec::new();
     let mut seen = HashSet::new();
     // A single depth-first walk preserves provider order across renderer variants.
-    fn collect(v: &Value, out: &mut Vec<(String, Value)>) {
+    fn collect<'a>(v: &'a Value, out: &mut Vec<(&'a str, &'a Value)>) {
         match v {
             Value::Object(m) => {
                 for (k, v) in m {
@@ -376,7 +401,7 @@ pub fn parse_tracks(value: &Value) -> Vec<Track> {
                     ]
                     .contains(&k.as_str())
                     {
-                        out.push((k.clone(), v.clone()));
+                        out.push((k, v));
                     } else {
                         collect(v, out);
                     }
@@ -414,7 +439,7 @@ pub fn parse_tracks(value: &Value) -> Vec<Track> {
             )
             .map(str::to_string)
             .or_else(|| {
-                first(&row, "watchEndpoint")?["videoId"]
+                first(row, "watchEndpoint")?["videoId"]
                     .as_str()
                     .map(str::to_string)
             });
@@ -433,13 +458,12 @@ pub fn parse_tracks(value: &Value) -> Vec<Track> {
             continue;
         }
         let byline = if kind == "musicResponsiveListItemRenderer" {
-            row["flexColumns"][1]["musicResponsiveListItemFlexColumnRenderer"]["text"].clone()
+            &row["flexColumns"][1]["musicResponsiveListItemFlexColumnRenderer"]["text"]
         } else {
             row.get("longBylineText")
                 .or(row.get("shortBylineText"))
                 .or(row.get("subtitle"))
-                .cloned()
-                .unwrap_or(Value::Null)
+                .unwrap_or(&Value::Null)
         };
         let mut artist = Vec::new();
         let mut album = String::new();
@@ -459,7 +483,7 @@ pub fn parse_tracks(value: &Value) -> Vec<Track> {
             }
         }
         let artist = if artist.is_empty() {
-            let byline = text(&byline);
+            let byline = text(byline);
             byline
                 .split(" • ")
                 .map(str::trim)
@@ -473,7 +497,7 @@ pub fn parse_tracks(value: &Value) -> Vec<Track> {
         } else {
             artist.join(", ")
         };
-        let cover = first(&row, "thumbnails")
+        let cover = first(row, "thumbnails")
             .and_then(|t| t.as_array()?.last()?["url"].as_str().map(str::to_string));
         let length = text(&row["lengthText"]);
         let duration = if length.is_empty() {
@@ -481,7 +505,7 @@ pub fn parse_tracks(value: &Value) -> Vec<Track> {
             walk(&row["fixedColumns"], "text", &mut fields);
             fields
                 .iter()
-                .map(text)
+                .map(|v| text(v))
                 .map(|s| duration(&s))
                 .find(|n| *n > 0.)
                 .or_else(|| {
@@ -530,13 +554,13 @@ pub fn parse_items(value: &Value) -> Vec<Value> {
     walk(value, "musicTwoRowItemRenderer", &mut rows);
     walk(value, "musicResponsiveListItemRenderer", &mut rows);
     let mut seen = HashSet::new();
-    rows.into_iter().filter_map(|row|{let browse=row.get("navigationEndpoint").and_then(|n|n.get("browseEndpoint")).cloned().or_else(||first(&row["flexColumns"][0],"browseEndpoint"))?;let id=browse["browseId"].as_str()?;if !seen.insert(id.to_string()){return None;}
+    rows.into_iter().filter_map(|row|{let browse=row.get("navigationEndpoint").and_then(|n|n.get("browseEndpoint")).or_else(||first(&row["flexColumns"][0],"browseEndpoint"))?;let id=browse["browseId"].as_str()?;if !seen.insert(id.to_string()){return None;}
         let kind=if id.starts_with("UC"){"artist"}else if id.starts_with("MPRE"){"album"}else{"playlist"};
         let title=if row["title"].is_object(){text(&row["title"])}else{text(&row["flexColumns"][0]["musicResponsiveListItemFlexColumnRenderer"]["text"])};
         let subtitle = if row["subtitle"].is_object() { text(&row["subtitle"]) } else {
             text(&row["flexColumns"][1]["musicResponsiveListItemFlexColumnRenderer"]["text"])
         };
-        Some(json!({"id":id,"kind":kind,"title":title,"subtitle":subtitle,"params":browse["params"],"cover":first(&row,"thumbnails").and_then(|t|t.as_array()?.last()?["url"].as_str().map(str::to_string))}))
+        Some(json!({"id":id,"kind":kind,"title":title,"subtitle":subtitle,"params":browse["params"],"cover":first(row,"thumbnails").and_then(|t|t.as_array()?.last()?["url"].as_str().map(str::to_string))}))
     }).collect()
 }
 fn is_generated_mix_id(id: &str) -> bool {
@@ -555,8 +579,8 @@ pub(crate) fn parse_generated_mixes(value: &Value) -> Vec<Value> {
     rows.into_iter().filter_map(|row| {
         let nav = &row["navigationEndpoint"];
         let endpoint = [&nav["watchPlaylistEndpoint"], &nav["watchEndpoint"], &nav["browseEndpoint"]]
-            .into_iter().find(|endpoint| !endpoint.is_null()).cloned()
-            .or_else(|| first(&row, "watchPlaylistEndpoint"))?;
+            .into_iter().find(|endpoint| !endpoint.is_null())
+            .or_else(|| first(row, "watchPlaylistEndpoint"))?;
         let id = endpoint["playlistId"].as_str().or(endpoint["browseId"].as_str())?;
         let id = id.strip_prefix("VL").unwrap_or(id);
         if !is_generated_mix_id(id) || !seen.insert(id.to_owned()) {
@@ -597,5 +621,24 @@ mod generated_mix_tests {
         assert_eq!(result[0]["id"], "RDMM");
         assert_eq!(result[1]["id"], "RDTMAKexample");
         assert_eq!(result[0]["video"], "dQw4w9WgXcQ");
+    }
+}
+
+#[cfg(test)]
+mod search_tests {
+    use super::*;
+
+    #[test]
+    fn preserve_first_match_and_provider_order() {
+        let row = |id: &str| json!({"playlistPanelVideoRenderer": {
+            "videoId": id, "title": {"simpleText": id}, "lengthText": {"simpleText":"3:07"}
+        }});
+        let data = json!([row("aaaaaaaaaaa"), row("bbbbbbbbbbb"), row("aaaaaaaaaaa")]);
+        assert_eq!(first(&data, "videoId").unwrap(), "aaaaaaaaaaa");
+        let tracks = parse_tracks(&data);
+        assert_eq!(tracks.len(), 2);
+        assert_eq!(tracks[0].title, "aaaaaaaaaaa");
+        assert_eq!(tracks[1].title, "bbbbbbbbbbb");
+        assert_eq!(tracks[0].duration, 187.);
     }
 }

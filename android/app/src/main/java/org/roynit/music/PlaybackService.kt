@@ -9,6 +9,8 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
@@ -23,6 +25,28 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import org.json.JSONObject
 import java.io.IOException
+import java.util.concurrent.*
+
+// A disconnected relay can return EOF before its advertised Content-Length.
+// Report the missing bytes as a load failure instead of advancing the queue.
+private class CheckedRelay(private val source: DataSource) : DataSource by source {
+    private var remaining = -1L
+
+    override fun open(dataSpec: DataSpec): Long {
+        val length = source.open(dataSpec)
+        remaining = if (dataSpec.uri.host == "127.0.0.1") length else -1L
+        return length
+    }
+
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        val n = source.read(buffer, offset, length)
+        if (remaining > 0 && n == C.RESULT_END_OF_INPUT) {
+            throw java.io.EOFException("Audio relay closed before the requested range ended")
+        }
+        if (remaining > 0 && n > 0) remaining -= n
+        return n
+    }
+}
 
 /**
  * Plays the music. It is a foreground service with a media notification, so the sound keeps going when the
@@ -31,8 +55,39 @@ import java.io.IOException
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private var loadingMore = false
-    private var failures = 0
+    private var recoveryGeneration = 0L
     private val main = Handler(Looper.getMainLooper())
+
+    // A blocking JNI lookup can outlive a cancelled load. Never queue unbounded
+    // work on rapid skips, and never hold ExoPlayer's loader indefinitely.
+    private val lookups = ThreadPoolExecutor(
+        0, 3, 30L, TimeUnit.SECONDS, SynchronousQueue<Runnable>(),
+    )
+
+    private fun lookup(song: Uri): JSONObject {
+        val task = try {
+            lookups.submit<String> {
+                Core.resolveAny(
+                    song.lastPathSegment.orEmpty(),
+                    song.getQueryParameter("t").orEmpty(),
+                    song.getQueryParameter("a").orEmpty(),
+                    song.getQueryParameter("d")?.toDoubleOrNull() ?: 0.0,
+                )
+            }
+        } catch (e: RejectedExecutionException) {
+            throw IOException("Too many pending audio requests", e)
+        }
+        try {
+            return JSONObject(task.get(12, TimeUnit.SECONDS))
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            throw java.io.InterruptedIOException("Audio request cancelled")
+        } catch (e: Exception) {
+            throw IOException("Cannot resolve audio", e)
+        } finally {
+            task.cancel(true)
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -44,9 +99,11 @@ class PlaybackService : MediaSessionService() {
         val http = DefaultHttpDataSource.Factory()
             .setConnectTimeoutMs(8_000)
             .setReadTimeoutMs(15_000)
-            .setUserAgent("RoyMusic")
+            .setDefaultRequestProperties(mapOf("User-Agent" to "RoyMusic"))
         // A downloaded song is read from its file; anything else is looked up when the player reaches it.
-        val source = ResolvingDataSource.Factory(androidx.media3.datasource.DefaultDataSource.Factory(this, http)) { spec ->
+        val upstream = androidx.media3.datasource.DefaultDataSource.Factory(this, http)
+        val checked = DataSource.Factory { CheckedRelay(upstream.createDataSource()) }
+        val source = ResolvingDataSource.Factory(checked) { spec ->
             val wanted = spec.uri.lastPathSegment.orEmpty()
             val saved = if (spec.uri.scheme == "roy") Downloads.file(wanted) else null
             if (saved != null) {
@@ -54,17 +111,13 @@ class PlaybackService : MediaSessionService() {
             } else if (spec.uri.scheme == "roy" && Dang.isShelf(wanted)) {
                 spec.withUri(Uri.parse(Dang.audioUrl(wanted)))
             } else if (spec.uri.scheme == "roy") {
-                val reply = JSONObject(
-                    Core.resolveAny(
-                        wanted,
-                        spec.uri.getQueryParameter("t").orEmpty(),
-                        spec.uri.getQueryParameter("a").orEmpty(),
-                        spec.uri.getQueryParameter("d")?.toDoubleOrNull() ?: 0.0,
-                    ),
-                )
+                val reply = lookup(spec.uri)
                 val url = reply.optString("url")
                 if (url.isEmpty()) throw IOException(reply.optString("error", tr("Could not open that song")))
-                spec.withUri(Uri.parse(url))
+                val resolved = spec.withUri(Uri.parse(url))
+                val agent = reply.optJSONObject("headers")?.optString("User-Agent").orEmpty()
+                if (agent.isBlank() || agent.any { it == '\r' || it == '\n' }) resolved
+                else resolved.withAdditionalHeaders(mapOf("User-Agent" to agent))
             } else {
                 spec
             }
@@ -74,7 +127,7 @@ class PlaybackService : MediaSessionService() {
             arrayOf(MediaCodecAudioRenderer(this, MediaCodecSelector.DEFAULT, handler, audioListener))
         }
         val load = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(20_000, 40_000, 1_500, 3_000)
+            .setBufferDurationsMs(20_000, 40_000, 800, 2_000)
             .setTargetBufferBytes(6 * 1024 * 1024)
             .setPrioritizeTimeOverSizeThresholds(false)
             .build()
@@ -91,12 +144,48 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
-        // A song that cannot be opened is skipped instead of stopping the music; songs played are remembered, and
-        // when the queue is about to run out, similar songs are added so the music carries on.
         Widgets.player = player
         Library.widgetHook = { Widgets.refresh(applicationContext) }
         player.addListener(object : Player.Listener {
+            private var retried = false
+            private val stablePlayback = Runnable { retried = false }
+
+            private var watching = false
+            private val stalled = Runnable {
+                watching = false
+                if (session?.player === player && player.playWhenReady &&
+                    player.playbackState == Player.STATE_BUFFERING) {
+                    recover(stalled = true)
+                }
+            }
+
+            private fun cancelWatch() {
+                main.removeCallbacks(stalled)
+                watching = false
+            }
+
+            override fun onEvents(player: Player, events: Player.Events) {
+                if (!player.playWhenReady || player.playbackState != Player.STATE_BUFFERING) {
+                    cancelWatch()
+                } else if (!watching) {
+                    watching = true
+                    main.postDelayed(stalled, 16_000)
+                }
+            }
+
+            override fun onPositionDiscontinuity(
+                oldPosition: Player.PositionInfo,
+                newPosition: Player.PositionInfo,
+                reason: Int,
+            ) {
+                if (reason == Player.DISCONTINUITY_REASON_SEEK) cancelWatch()
+            }
+
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                recoveryGeneration++
+                cancelWatch()
+                main.removeCallbacks(stablePlayback)
+                retried = false
                 Widgets.refresh(applicationContext)
                 mediaItem?.let { Library.played(it.toSong()) }
                 saveQueue(player)
@@ -106,7 +195,8 @@ class PlaybackService : MediaSessionService() {
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (isPlaying) failures = 0
+                main.removeCallbacks(stablePlayback)
+                if (isPlaying && retried) main.postDelayed(stablePlayback, 30_000)
                 Widgets.refresh(applicationContext)
                 if (!isPlaying) saveQueue(player)
                 announce(player)
@@ -115,33 +205,45 @@ class PlaybackService : MediaSessionService() {
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                // The song you chose gets one more try; after that at most two songs are skipped, so a bad
-                // connection or server cannot run through the whole queue.
-                failures++
-                if (failures == 1) {
-                    // Forget the address that would not play, so this try asks for a fresh one (or finds the same song elsewhere).
-                    val song = player.currentMediaItem?.localConfiguration?.uri?.takeIf { it.scheme == "roy" }
-                    if (song == null) {
+                recover(stalled = false)
+            }
+
+            private fun recover(stalled: Boolean) {
+                cancelWatch()
+                main.removeCallbacks(stablePlayback)
+                val generation = ++recoveryGeneration
+                val item = player.currentMediaItem ?: return
+                if (stalled) player.stop()
+                if (retried) {
+                    player.pause()
+                    retried = false
+                    android.widget.Toast.makeText(applicationContext, tr("Could not open that song"),
+                        android.widget.Toast.LENGTH_SHORT).show()
+                    return
+                }
+                retried = true
+                val song = item.localConfiguration?.uri?.takeIf { it.scheme == "roy" }
+                val retry = Runnable {
+                    if (generation == recoveryGeneration && session?.player === player &&
+                        player.currentMediaItem == item && player.playbackState == Player.STATE_IDLE &&
+                        (stalled || player.playerError != null)) {
+                        // prepare preserves playWhenReady, including a pause during recovery.
+                        recoveryGeneration++
                         player.prepare()
-                        player.play()
-                    } else {
-                        val handler = android.os.Handler(player.applicationLooper)
-                        Thread {
-                            runCatching {
-                                Core.recover(song.lastPathSegment.orEmpty(), song.getQueryParameter("t").orEmpty(), song.getQueryParameter("a").orEmpty(), song.getQueryParameter("d")?.toDoubleOrNull() ?: 0.0)
-                            }
-                            handler.post {
-                                player.prepare()
-                                player.play()
-                            }
-                        }.start()
                     }
-                } else if (failures <= 3 && player.hasNextMediaItem()) {
-                    player.seekToNextMediaItem()
-                    player.prepare()
-                    player.play()
+                }
+                if (song == null) {
+                    main.post(retry)
                 } else {
-                    failures = 0
+                    // Native invalidation is normally local. Bound the wait even if it stalls.
+                    main.postDelayed(retry, 1_500)
+                    Thread {
+                        runCatching {
+                            Core.recover(song.lastPathSegment.orEmpty(), song.getQueryParameter("t").orEmpty(), song.getQueryParameter("a").orEmpty(), song.getQueryParameter("d")?.toDoubleOrNull() ?: 0.0)
+                        }
+                        main.removeCallbacks(retry)
+                        main.post(retry)
+                    }.start()
                 }
             }
         })
@@ -208,6 +310,7 @@ class PlaybackService : MediaSessionService() {
         Thread {
             val found = runCatching { suggestionsOf(JSONObject(Core.radio(last, 25))) }.getOrDefault(emptyList())
             main.post {
+                if (session?.player !== player) return@post
                 val queued = HashSet<String>()
                 for (i in 0 until player.mediaItemCount) queued += player.getMediaItemAt(i).mediaId
                 val fresh = found.filter { queued.add(it.id) }
@@ -225,7 +328,7 @@ class PlaybackService : MediaSessionService() {
         if (action.startsWith("org.roynit.music.widget.")) {
             val player = session?.player
             if (player != null) when (action) {
-                Widgets.PLAY -> if (player.isPlaying) player.pause() else {
+                Widgets.PLAY -> if (Playback.showsPause(player)) player.pause() else {
                     if (player.playbackState == Player.STATE_IDLE) player.prepare()
                     player.play()
                 }
@@ -259,6 +362,9 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        recoveryGeneration++
+        main.removeCallbacksAndMessages(null)
+        lookups.shutdownNow()
         Widgets.player = null
         Library.widgetHook = null
         session?.run {

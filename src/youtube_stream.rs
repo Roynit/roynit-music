@@ -136,54 +136,72 @@ fn serve(mut stream: TcpStream) -> std::io::Result<()> {
         "Accept-Ranges: bytes".into(),
         "Connection: close".into(),
     ]);
-    stream.write_all(reply(&lines).as_bytes())?;
     if method == "HEAD" {
-        return Ok(());
+        return stream.write_all(reply(&lines).as_bytes());
     }
-    let client = reqwest::blocking::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .connect_timeout(Duration::from_secs(4))
-        .timeout(Duration::from_secs(10))
-        .build()
-        .map_err(|_| std::io::ErrorKind::Other)?;
-    // The network side runs ahead of FFmpeg on its own thread (up to four chunks queued), so a slow or
+    // The probes already opened a connection to this media host.
+    let client = client().ok_or(std::io::ErrorKind::Other)?;
+    // The network side runs ahead of the decoder (up to six chunks queued), so a slow or
     // stalled request is retried and absorbed here instead of freezing the sound. A small first chunk
     // gets sound out quickly; later chunks are larger to keep the request count low.
     // A chunk that never arrives is sent on as `Err`, so the connection is cut and FFmpeg reconnects from where
     // it stopped, instead of the sound ending early as if the song were over.
     let (queue, chunks) = std::sync::mpsc::sync_channel::<Result<Vec<u8>, ()>>(6);
     std::thread::spawn(move || {
-        let (mut at, mut size) = (start, 256 * 1024);
+        let (mut at, mut size) = (start, 32 * 1024);
         while at <= end {
-            let to = (at + size - 1).min(end);
+            let deadline = Instant::now() + Duration::from_secs(8);
             let mut data = None;
-            for attempt in 0..6u64 {
-                data = client
+            for attempt in 0..3u64 {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                if remaining.is_zero() {
+                    break;
+                }
+                let to = at.saturating_add(size - 1).min(end);
+                let response = client
                     .get(&url)
+                    .timeout(remaining.min(Duration::from_secs(4)))
                     .header("User-Agent", &agent)
                     .header("Range", format!("bytes={at}-{to}"))
-                    .send()
-                    .ok()
-                    .filter(|response| response.status().as_u16() == 206)
-                    .and_then(|response| response.bytes().ok())
-                    .filter(|bytes| !bytes.is_empty());
+                    .send();
+                if let Ok(response) = response {
+                    // Repeating the identical denied or expired URL cannot refresh it.
+                    if matches!(response.status().as_u16(), 401 | 403 | 404 | 410 | 416) {
+                        break;
+                    }
+                    if response.status().as_u16() == 206 {
+                        data = response.bytes().ok()
+                            .filter(|bytes| bytes.len() as u64 == to - at + 1);
+                    }
+                }
                 if data.is_some() {
                     break;
                 }
-                std::thread::sleep(Duration::from_millis((250 * (attempt + 1)).min(1500)));
+                if attempt < 2 {
+                    size = (size / 2).max(32 * 1024);
+                    let backoff = Duration::from_millis(150 * (attempt + 1));
+                    std::thread::sleep(backoff.min(deadline.saturating_duration_since(Instant::now())));
+                }
             }
             let Some(data) = data else {
                 let _ = queue.send(Err(()));
                 break;
             };
             at += data.len() as u64;
-            size = 1024 * 1024;
+            // Ramp up gradually. Slow connections can finish smaller requests.
+            size = (size * 2).min(256 * 1024);
             // FFmpeg hung up (a seek or a skip): stop fetching.
             if queue.send(Ok(data.to_vec())).is_err() {
                 break;
             }
         }
     });
+    // Do not signal a successful empty song when the very first range failed.
+    let Ok(Ok(first)) = chunks.recv() else {
+        return stream.write_all(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    };
+    stream.write_all(reply(&lines).as_bytes())?;
+    stream.write_all(&first)?;
     for chunk in chunks {
         match chunk {
             Ok(chunk) => stream.write_all(&chunk)?,
@@ -233,6 +251,7 @@ fn client() -> Option<&'static reqwest::blocking::Client> {
             reqwest::blocking::Client::builder()
                 .redirect(reqwest::redirect::Policy::none())
                 // The first request also pays for DNS and TLS, so it gets more room than a warm one.
+                .connect_timeout(Duration::from_secs(4))
                 .timeout(Duration::from_millis(6000))
                 .build()
                 .ok()
@@ -241,7 +260,7 @@ fn client() -> Option<&'static reqwest::blocking::Client> {
 }
 
 /// Open the connections playback will need (DNS, TLS) before anyone presses Play.
-pub(crate) fn preconnect() {
+pub fn preconnect() {
     if let Some(client) = client() {
         std::thread::scope(|scope| {
             for url in ["https://www.youtube.com/", "https://music.youtube.com/"] {
@@ -254,11 +273,11 @@ pub(crate) fn preconnect() {
 }
 
 /// Resolve stream links ahead of time (three at a time) so Play on these tracks starts at once.
-pub(crate) fn warm(sources: Vec<String>) {
+pub fn warm(sources: Vec<String>) {
     std::thread::spawn(move || {
         let mut ids: Vec<String> = sources.iter().filter_map(|s| video_id(s)).collect();
-        ids.dedup();
-        ids.retain(|id| cached(id).is_none());
+        let mut seen = std::collections::HashSet::new();
+        ids.retain(|id| seen.insert(id.clone()) && cached(id).is_none());
         for chunk in ids.chunks(3) {
             std::thread::scope(|scope| {
                 for id in chunk {
@@ -375,10 +394,45 @@ fn piped(client: &reqwest::blocking::Client, id: &str) -> Option<Value> {
     None
 }
 
+pub(crate) fn forget_failed(source: &str, failed_url: &Value) {
+    if let Some(id) = video_id(source)
+        && let Ok(mut entries) = cache().lock()
+        && entries.get(&id).is_some_and(|(_, v)| &v["url"] == failed_url)
+    {
+        entries.remove(&id);
+    }
+}
+
 fn resolve_id(id: &str) -> Option<Value> {
+    shared_stream(id, || fetch_stream(id))
+}
+
+// Warm-up, search results and playback may refer to the same video with different URLs.
+fn shared_stream(id: &str, fetch: impl FnOnce() -> Option<Value>) -> Option<Value> {
+    crate::jobs::check_cancelled().ok()?;
     if let Some(hit) = cached(id) {
         return Some(hit);
     }
+    let gate = crate::provider::resolve_gate(&format!("video:{id}"));
+    let _guard = loop {
+        crate::jobs::check_cancelled().ok()?;
+        match gate.try_lock() {
+            Ok(guard) => break guard,
+            Err(std::sync::TryLockError::Poisoned(err)) => break err.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => std::thread::sleep(Duration::from_millis(10)),
+        }
+    };
+    if let Some(hit) = cached(id) {
+        return Some(hit);
+    }
+    let stream = fetch()?;
+    if let Ok(mut entries) = cache().lock() {
+        entries.insert(id.to_owned(), (Instant::now(), stream.clone()));
+    }
+    Some(stream)
+}
+
+fn fetch_stream(id: &str) -> Option<Value> {
     let client = client()?;
     let (tx, rx) = mpsc::channel();
     let finished = Arc::new(AtomicUsize::new(0));
@@ -408,17 +462,19 @@ fn resolve_id(id: &str) -> Option<Value> {
     }
     drop(tx);
     let deadline = Instant::now() + Duration::from_millis(10_000);
-    while let Ok(result) = rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
-        crate::jobs::check_cancelled().ok()?;
-        if let Some(stream) = result {
-            done.store(true, Ordering::SeqCst);
-            if let Ok(mut cache) = cache().lock() {
-                cache.insert(id.to_owned(), (Instant::now(), stream.clone()));
-            }
-            return Some(stream);
+    let result = loop {
+        if crate::jobs::check_cancelled().is_err() || Instant::now() >= deadline {
+            break None;
         }
-    }
-    None
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        match rx.recv_timeout(remaining.min(Duration::from_millis(80))) {
+            Ok(Some(stream)) => break Some(stream),
+            Ok(None) | Err(mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(mpsc::RecvTimeoutError::Disconnected) => break None,
+        }
+    };
+    done.store(true, Ordering::SeqCst);
+    result
 }
 
 /// The visitor id and cookies YouTube gives to a first-time visitor, taken from the small embed page.
@@ -533,6 +589,10 @@ fn query(client: &reqwest::blocking::Client, profile: Profile, id: &str) -> Opti
     if !probe.status().is_success() {
         return None;
     }
+    // Drain the tiny response so the next range can reuse the TLS connection.
+    if probe.content_length() == Some(2) {
+        probe.bytes().ok()?;
+    }
     // Some clients' links serve only the first megabyte and then answer 403 (no proof-of-origin token). Reading
     // a byte beyond it now rejects such a link at once, so the other client's link is used instead of the song
     // cutting out about a minute in.
@@ -550,6 +610,9 @@ fn query(client: &reqwest::blocking::Client, profile: Profile, id: &str) -> Opti
         if !deep.status().is_success() {
             note(format!("{name} deep range: {}", deep.status()));
             return None;
+        }
+        if deep.content_length() == Some(2) {
+            deep.bytes().ok()?;
         }
     }
     let url = relay(stream.2, profile.agent).unwrap_or_else(|| stream.2.to_owned());

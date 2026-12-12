@@ -9,6 +9,10 @@ fn fake_upstream(body: Vec<u8>) -> u16 {
 
 /// `failures` is how many leading requests are answered with a 503 before the server behaves.
 fn fake_upstream_with(body: Vec<u8>, failures: usize) -> u16 {
+    fake_status(body, failures, "503 Service Unavailable")
+}
+
+fn fake_status(body: Vec<u8>, failures: usize, status: &'static str) -> u16 {
     let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let port = listener.local_addr().unwrap().port();
     let seen = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
@@ -18,10 +22,6 @@ fn fake_upstream_with(body: Vec<u8>, failures: usize) -> u16 {
             let seen = seen.clone();
             std::thread::spawn(move || {
                 let mut stream = stream;
-                if seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst) < failures {
-                    let _ = stream.write_all(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-                    return;
-                }
                 let mut reader = BufReader::new(stream.try_clone().unwrap());
                 let mut range = String::new();
                 loop {
@@ -32,6 +32,10 @@ fn fake_upstream_with(body: Vec<u8>, failures: usize) -> u16 {
                     if let Some(value) = line.to_ascii_lowercase().strip_prefix("range: bytes=") {
                         range = value.trim().to_owned();
                     }
+                }
+                if seen.fetch_add(1, Ordering::SeqCst) < failures {
+                    let _ = write!(stream, "HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    return;
                 }
                 let reply = match range.split_once('-') {
                     Some((a, b)) if !b.is_empty() => {
@@ -96,4 +100,61 @@ fn relay_retries_a_failed_chunk_so_ffmpeg_never_sees_a_gap() {
     let (head, data) = get(parsed.port().unwrap(), parsed.path(), "0-");
     assert!(head.starts_with("HTTP/1.1 206"), "{head}");
     assert!(data == body, "got {} of {} bytes", data.len(), body.len());
+}
+
+#[test]
+fn overlapping_warmup_and_play_share_the_video() {
+    let calls = AtomicUsize::new(0);
+    let barrier = std::sync::Barrier::new(4);
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                barrier.wait();
+                let value = shared_stream("warmtest001", || {
+                    calls.fetch_add(1, Ordering::SeqCst);
+                    std::thread::sleep(Duration::from_millis(30));
+                    Some(json!({"url":"same"}))
+                }).unwrap();
+                assert_eq!(value["url"], "same");
+            });
+        }
+    });
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn recovery_evicts_failed_url_but_preserves_a_newer_one() {
+    let id = "retrytest01";
+    let source = "https://music.youtube.com/watch?v=retrytest01";
+    assert!(shared_stream(id, || None).is_none());
+    shared_stream(id, || Some(json!({"url":"old"}))).unwrap();
+    forget_failed(source, &json!("old"));
+    assert!(cached(id).is_none());
+    shared_stream(id, || Some(json!({"url":"new"}))).unwrap();
+    forget_failed(source, &json!("old"));
+    assert_eq!(cached(id).unwrap()["url"], "new");
+}
+
+#[test]
+fn expired_url_is_rejected_before_reporting_success() {
+    // The next request would succeed, so a 502 proves we did not retry the denied URL.
+    let port = fake_status(vec![1; 80000], 1, "403 Forbidden");
+    let url = format!("http://127.0.0.1:{port}/v?clen=80000");
+    let local = url::Url::parse(&relay(&url, "test-agent").unwrap()).unwrap();
+    let (head, data) = get(local.port().unwrap(), local.path(), "0-");
+    assert!(head.starts_with("HTTP/1.1 502"));
+    assert!(data.is_empty());
+    assert_eq!(get(local.port().unwrap(), local.path(), "0-").1, vec![1; 80000]);
+}
+
+#[test]
+fn transient_failure_budget_eventually_returns_http_error() {
+    let upstream = fake_upstream_with(vec![2; 50000], 3);
+    let url = format!("http://127.0.0.1:{upstream}/v?clen=50000");
+    let local = url::Url::parse(&relay(&url, "test-agent").unwrap()).unwrap();
+    let (head, data) = get(local.port().unwrap(), local.path(), "0-");
+    assert!(head.starts_with("HTTP/1.1 502"));
+    assert!(data.is_empty());
+    // A new load can still open the recording.
+    assert_eq!(get(local.port().unwrap(), local.path(), "0-").1, vec![2; 50000]);
 }
