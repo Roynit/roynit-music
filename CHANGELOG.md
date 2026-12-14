@@ -1,3 +1,13 @@
+# Roy Music 0.6.1
+
+- New lyric effect Flow (free): the line being sung lights up word by word while the lines around it blur.
+- New Velvet Focus look, and Rise and Neon glow now show only the words sung so far, like subtitles.
+- Long lines show one short phrase at a time. Choose "New line" under Style to stack the phrases instead.
+- Glitch jolts harder with much less white over the words.
+- The animated theme backgrounds (meteors, aurora, snow, sakura, stars, ocean, leaves, coffee, smoke) are redrawn with far more detail.
+- Lyric backgrounds are now Plain, Your picture and the two anime scenes; the old drawn ones are gone. Plain keeps the cover beside the lyric list.
+- Fixed the play button on mix cards and the red error text in the lyric Style window.
+
 # Roy Music 0.6.0
 
 - A song repeated inside a synced playlist or among your likes is kept once, so a large library no longer outgrows the sync limit.

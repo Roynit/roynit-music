@@ -84,8 +84,6 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
         setColorFilter(0x8C000000.toInt(), android.graphics.PorterDuff.Mode.SRC_ATOP)
     }
     private var pictureShown = ""
-    private var backdrop: SkinBackdrop? = null   // a background drawn by the app (city, rain, stars ...)
-    private var backdropShown = ""
     private lateinit var lyricsColumn: LinearLayout
     private val lyricsList = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(c.dp(24), c.dp(8), c.dp(24), c.dp(200)) }
     private val lyricsScroll = ScrollView(c).apply { isVerticalScrollBarEnabled = false; addView(lyricsList) }
@@ -144,7 +142,7 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
         val position = (Playback.controller?.currentPosition ?: return) / 1000.0
         // From the position, not activeLine: that one is only refreshed now and then, too late for the effects' timing.
         val line = lyricTimes.indexOfLast { it <= position }
-        val words = lyricWords.getOrNull(line)?.takeIf { it.isNotEmpty() }?.map { LyricStage.Word(it.time, it.text.trim()) }
+        fun wordsAt(line: Int) = lyricWords.getOrNull(line)?.takeIf { it.isNotEmpty() }?.map { LyricStage.Word(it.time, it.text.trim()) }
             ?: lyricTexts.getOrNull(line)?.let { text ->
                 // No word timings: spread the words over the line, as the PC app does.
                 val parts = text.split(' ').filter { it.isNotBlank() }
@@ -153,7 +151,8 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
                 parts.mapIndexed { i, w -> LyricStage.Word(start + span * i / parts.size.coerceAtLeast(1), w) }
             }
             ?: emptyList()
-        lyricStage.show(words.filter { it.text.isNotEmpty() }, lyricTimes.getOrNull(line + 1), position)
+        if (lyricStage.usesStack) lyricStage.stack(lyricTexts.indices.map { wordsAt(it).filter { w -> w.text.isNotEmpty() } }, lyricTimes, wordMode)
+        lyricStage.show(wordsAt(line).filter { it.text.isNotEmpty() }, lyricTimes.getOrNull(line + 1), position)
     }
 
     init {
@@ -394,12 +393,6 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
 
     /** Shows the song's lyric look. Video scenes want a wide screen: turn sideways and keep the words on their side. */
     fun applyScene() {
-        val look = if (lyricsPage.visibility == View.VISIBLE) LyricLook.background(c, Playback.song) else ""
-        if (look != backdropShown) {
-            backdrop?.let(lyricsPage::removeView)
-            backdrop = LyricLook.drawn(c, look)?.also { lyricsPage.addView(it, 0, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)) }
-            backdropShown = look
-        }
         val picked = if (lyricsPage.visibility == View.VISIBLE) LyricLook.scene(c, Playback.song) else null
         val clip = picked?.let { LyricLook.clip(c, it) { applyScene() } }
         // Until the clip is on the phone the page stays as usual, with a small note on how the download goes.
@@ -433,13 +426,6 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
                 }
                 pictureView.visibility = View.VISIBLE
                 lyricStage.place(picture.y, picture.size)
-                lyricsPage.setBackgroundColor(Color.BLACK)
-            } else if (look.startsWith("lbg_cover:") && Playback.song?.cover != null) {
-                val cover = Playback.song?.cover
-                if (pictureShown != "cover:$cover") Images.load(pictureView, cover, resources.displayMetrics.widthPixels)
-                pictureShown = "cover:$cover"
-                pictureView.visibility = View.VISIBLE
-                lyricStage.place(-1f, 1f)
                 lyricsPage.setBackgroundColor(Color.BLACK)
             } else {
                 pictureView.visibility = View.GONE

@@ -2933,7 +2933,7 @@ impl App {
         let play_id = open.id.with("play");
         let hover = ctx.animate_bool_with_time(
             open.id.with("hover"),
-            open.hovered() || open.has_focus() || ctx.memory(|m| m.has_focus(play_id)),
+            ui.rect_contains_pointer(rect) || open.has_focus() || ctx.memory(|m| m.has_focus(play_id)),
             self.motion(),
         );
         let art = egui::Rect::from_min_size(
@@ -4205,9 +4205,9 @@ impl App {
     }
 
     fn fullscreen_lyrics_view(&mut self, ctx: &egui::Context) {
-        // With an effect or a background, the lyrics take the whole stage.
+        // With a background, the lyrics take the whole stage; on Plain they stay a list beside the cover, in any effect.
         let (fx, bg) = self.lyric_look();
-        if fx != lyric_fx::CLASSIC || bg != lyric_fx::PLAIN {
+        if bg != lyric_fx::PLAIN {
             self.lyrics_stage(ctx, fx, bg);
             return;
         }
@@ -4354,10 +4354,14 @@ impl App {
             }
             let index = riff_core::lyrics::active(&self.lyric_lines, now, self.lyric_offset);
             now += self.lyric_offset;
+            let effect = self.lyric_look().0;
+            let flow = lyric_fx::motion(&effect) == "lfx_flow";
+            let flow_gap = if flow { lyric_fx::flow_gap(&self.lyric_lines, now, duration) } else { None };
+            let flow_index = flow_gap.map(|g| g.0).or(index).unwrap_or(0);
             let sync_id = ui.id().with("lyrics-scroll-target");
             let target = self
                 .follow_lyrics
-                .then_some(index)
+                .then_some(if flow { Some(flow_index) } else { index })
                 .flatten()
                 .map(|line| (self.lyric_generation, line));
             let recenter = ui.ctx().data_mut(|data| {
@@ -4370,14 +4374,33 @@ impl App {
                 target.is_some() && previous != target
             });
             let font = egui::FontId::proportional(line_size + (active_size - line_size) * 0.46);
-            let effect = self.lyric_look().0;
             let ink = ui.visuals().text_color();
             let muted = ui.visuals().weak_text_color();
             let dim = muted.lerp_to_gamma(ui.visuals().panel_fill, 0.24);
             let mut seek_line = None;
+            if flow { ui.add_space(ui.clip_rect().height() / 3.); }
             for (i, line) in self.lyric_lines.iter().enumerate() {
                 ui.add_space(10.);
                 let active = index == Some(i);
+                if flow {
+                    let words = lyric_fx::words_of(&self.lyric_lines, i, duration);
+                    let width = ui.available_width();
+                    let size = active_size;
+                    let used = lyric_fx::measure(ui, &effect, &words, width, size);
+                    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, used.y), egui::Sense::click());
+                    let emphasis = ui.ctx().animate_bool_with_time(ui.id().with(("flow-emphasis", self.lyric_generation, i)), i == flow_index, if reduced_motion { 0. } else { 0.4 });
+                    if ui.clip_rect().intersects(rect.expand(size * 0.2)) {
+                        lyric_fx::paint_flow_line(ui, &words, now, rect.min, width, size, emphasis * emphasis * (3. - 2. * emphasis), i.abs_diff(flow_index), self.follow_lyrics, self.lyric_word_mode, flow_gap.filter(|g| g.0 == i).map(|g| g.1), reduced_motion);
+                    }
+                    if response.clicked() { seek_line = Some(line.time); }
+                    if i == flow_index && recenter {
+                        let motion = if reduced_motion { egui::style::ScrollAnimation::none() } else { egui::style::ScrollAnimation::new(1050., egui::Rangef::new(0.4, 0.4)) };
+                        let mut target = response.clone();
+                        target.rect = target.rect.translate(egui::vec2(0., ui.clip_rect().height() / 6.));
+                        target.scroll_to_me_animation(Some(egui::Align::Center), motion);
+                    }
+                    continue;
+                }
                 if active && effect != lyric_fx::CLASSIC {
                     // The line being sung, drawn by the chosen effect.
                     let words = lyric_fx::words_of(&self.lyric_lines, i, duration);
@@ -4386,7 +4409,7 @@ impl App {
                     let used = lyric_fx::measure(ui, &effect, &words, width, size);
                     let (rect, response) = ui.allocate_exact_size(egui::vec2(width, used.y), egui::Sense::click());
                     let dim = muted.lerp_to_gamma(ui.visuals().panel_fill, 0.24);
-                    lyric_fx::paint_line(ui, &effect, &words, now, rect.min, width, size, false, false, dim);
+                    lyric_fx::paint_line(ui, &effect, &words, now, rect.min, width, size, false, false, dim, false);
                     if response.clicked() {
                         seek_line = Some(line.time);
                     }
@@ -4488,6 +4511,7 @@ impl App {
                     response.scroll_to_me_animation(Some(egui::Align::Center), motion);
                 }
             }
+            if flow { ui.add_space(ui.clip_rect().height() * 2. / 3.); }
             if let Some(seconds) = seek_line {
                 self.send("seek", "player.seek", json!({"seconds":seconds}));
             }
@@ -7388,7 +7412,7 @@ impl App {
                     let play_id = response.id.with("play");
                     let hover = ctx.animate_bool_with_time(
                         response.id.with("h"),
-                        response.hovered()
+                        ui.rect_contains_pointer(rect)
                             || response.has_focus()
                             || ctx.memory(|m| m.has_focus(play_id)),
                         self.motion(),
@@ -8617,8 +8641,6 @@ impl eframe::App for App {
         }
         if self.fullscreen_lyrics {
             self.fullscreen_lyrics_view(ctx);
-            self.lyric_style_dialog(ctx);
-            self.shop_dialog(ctx);
             return;
         }
         if self.compact {
@@ -8936,6 +8958,7 @@ fn time(seconds: f64) -> String {
     format!("{}:{:02}", n / 60, n % 60)
 }
 fn main() -> eframe::Result {
+    if let Ok(dir) = std::env::var("ROY_SKIN_DUMP") { return custom_ui::dump_frames(dir.into()); }
     if let Ok(dir) = std::env::var("ROY_FX_DUMP") {
         return lyric_fx::dump_frames(dir.into());
     }

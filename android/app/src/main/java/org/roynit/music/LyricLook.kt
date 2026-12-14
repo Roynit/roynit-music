@@ -59,6 +59,7 @@ object LyricLook {
 
     const val FX = "lyric_fx"
     const val BG = "lyric_bg"
+    const val PLAIN = "lbg_none:default"
     private const val STYLES_OF = "lyric_styles_account"
 
     private fun v(id: String, label: String, color: Int) = Shop.Variant(id, label, color or 0xFF000000.toInt())
@@ -68,21 +69,13 @@ object LyricLook {
 
     /** The looks this app draws itself, as in the PC app's lyric_fx.rs. An effect's `anim` is the motion that draws it. */
     private val builtIn = listOf(
+        look("lfx_flow", "Flow", "free", 0, listOf(v("default", "White", 0xFFFFFF))), // Lines glide up, the rest softly blurred
         look("lfx_classic", tr("Classic"), "free", 0, plain),
         look("lfx_glitch", "Glitch", "epic", 900, listOf(v("white", "White", 0xF4F4F4), v("ice", "Ice", 0xBFEFFF), v("rose", "Rose", 0xFFC6DA))),
         look("lfx_rise", "Rise", "rare", 600, listOf(v("white", "White", 0xF7F7F2), v("gold", "Gold", 0xFFD98A), v("mint", "Mint", 0xA8F0CF))),
         look("lfx_glow", "Neon glow", "rare", 700, listOf(v("violet", "Violet", 0xC9A2FF), v("cyan", "Cyan", 0x7FE8FF), v("pink", "Pink", 0xFF8FCB))),
         look("lbg_none", "Plain", "free", 0, plain),
-        look("lbg_cover", "Album art", "free", 0, plain),
         look("lbg_picture", "Your picture", "free", 0, plain),
-        look("lbg_city", "Night city", "epic", 1000, listOf(v("mono", "Mono", 0x8A8D94), v("blue", "Blue hour", 0x6F8FBF), v("amber", "Amber", 0xD9A35F))),
-        look("lbg_rain", "Rain", "rare", 700, listOf(v("blue", "Blue", 0x7FA6D9), v("gray", "Gray", 0x9EA3AB))),
-        look("lbg_stars", "Starry night", "common", 500, listOf(v("default", "Night", 0xAFC0FF))),
-        look("lbg_meteors", "Meteor shower", "rare", 600, listOf(v("default", "Night", 0x9DB4FF))),
-        look("lbg_aurora", "Aurora", "epic", 800, listOf(v("default", "Green", 0x5CF2B0))),
-        look("lbg_snow", "Snowfall", "common", 500, listOf(v("default", "Snow", 0xDDE9F7))),
-        look("lbg_petals", "Sakura", "rare", 600, listOf(v("default", "Pink", 0xF4A6C0))),
-        look("lbg_smoke", "Color smoke", "rare", 700, listOf(v("default", "Amber", 0xE8A862))),
     )
 
     private fun saved(context: Context, key: String) =
@@ -97,7 +90,7 @@ object LyricLook {
         val more = if (kind == BG) list(context, "scenes").map { o ->
             look(o.optString("id"), o.optString("name"), o.optString("tier"), o.optInt("price"), listOf(v("default", tr("Moving picture"), 0xE8B070)))
         } else list(context, "lyric_effects").mapNotNull { o ->
-            val motion = when (o.optString("motion")) { "glitch" -> "lfx_glitch"; "rise" -> "lfx_rise"; "glow" -> "lfx_glow"; else -> return@mapNotNull null }
+            val motion = when (o.optString("motion")) { "glitch" -> "lfx_glitch"; "rise" -> "lfx_rise"; "glow" -> "lfx_glow"; "focus" -> "lfx_focus"; else -> return@mapNotNull null }
             val colors = o.optJSONArray("variants") ?: return@mapNotNull null
             val variants = (0 until colors.length()).mapNotNull { i ->
                 val a = colors.optJSONArray(i)
@@ -126,14 +119,22 @@ object LyricLook {
     private fun own(styles: JSONObject, song: Song?) = song?.let { styles.optJSONObject("songs")?.optJSONObject(keyOf(it)) }
     private fun short(kind: String) = if (kind == FX) "fx" else "bg"
 
+    fun wrap(context: Context) = styles(context).optJSONObject("songs")?.optJSONObject("~long-lines")?.optString("fx") == "lfx_wrap:on"
+
+    fun wrap(context: Context, enabled: Boolean) = save(context) { styles ->
+        val songs = styles.optJSONObject("songs") ?: JSONObject().also { styles.put("songs", it) }
+        songs.put("~long-lines", JSONObject().put("fx", if (enabled) "lfx_wrap:on" else "lfx_wrap:off").put("bg", ""))
+    }
+
     /** Whether [song] has a look of its own. */
     fun hasOwn(context: Context, song: Song) = own(styles(context), song) != null
 
     /** The pick of [kind] as "item:variant": [song]'s own first, then the one for every song (also with no [song]). */
     fun pick(context: Context, song: Song?, kind: String): String {
         val styles = styles(context)
-        return own(styles, song)?.optString(short(kind))?.takeIf { it.isNotEmpty() }
-            ?: styles.optString(short(kind)).ifEmpty { if (kind == FX) "lfx_classic:default" else "lbg_none:default" }
+        val pick = own(styles, song)?.optString(short(kind))?.takeIf { it.isNotEmpty() }
+            ?: styles.optString(short(kind)).ifEmpty { if (kind == FX) "lfx_classic:default" else PLAIN }
+        return if (kind == BG && pick.substringBefore(':') in setOf("lbg_cover", "lbg_city", "lbg_rain", "lbg_stars", "lbg_meteors", "lbg_aurora", "lbg_snow", "lbg_petals", "lbg_smoke")) PLAIN else pick
     }
 
     /** Uses the look [value] ("item:variant") for [song], or for every song when it is null. False when not saved. */
@@ -207,25 +208,7 @@ object LyricLook {
     }
 
     /** The background this song shows, as "item:variant"; the plain one when the pick was not bought. */
-    fun background(context: Context, song: Song?) = pick(context, song, BG).takeIf { owns(context, it) } ?: "lbg_none:default"
-
-    /** A background this app draws itself (city, rain, stars ...), moving; null for the others. */
-    fun drawn(context: Context, look: String): SkinBackdrop? {
-        val item = builtIn.firstOrNull { it.id == look.substringBefore(':') } ?: return null
-        val tone = (item.variants.firstOrNull { it.id == look.substringAfter(':') } ?: item.variants[0]).color
-        fun scene(effect: Skins.Effect, chrome: Int, veil: Float = 0.45f) = SkinBackdrop(context, effect, chrome or 0xFF000000.toInt(), tone, veil)
-        return when (item.id) {
-            "lbg_city" -> scene(Skins.Effect.CITY, 0x1E2025, 0.7f)
-            "lbg_rain" -> scene(Skins.Effect.RAIN, 0x0C0E13, 0.6f)
-            "lbg_stars" -> scene(Skins.Effect.STARS, 0x0B0F2E)
-            "lbg_meteors" -> scene(Skins.Effect.METEORS, 0x070B1A)
-            "lbg_aurora" -> scene(Skins.Effect.AURORA, 0x04101A)
-            "lbg_snow" -> scene(Skins.Effect.SNOW, 0x0D1626)
-            "lbg_petals" -> scene(Skins.Effect.PETALS, 0x1E0E18)
-            "lbg_smoke" -> scene(Skins.Effect.SMOKE, 0x120905)
-            else -> null
-        }
-    }
+    fun background(context: Context, song: Song?) = pick(context, song, BG).takeIf { owns(context, it) } ?: PLAIN
 
     /** The still of a video scene, for its preview; kept on the phone after the first time. */
     fun poster(view: android.widget.ImageView, id: String) {

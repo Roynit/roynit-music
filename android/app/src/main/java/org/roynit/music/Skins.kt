@@ -7,7 +7,6 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.view.View
 import kotlin.math.PI
@@ -152,6 +151,25 @@ class SkinBackdrop(
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
+    private val sceneChrome = chrome
+    // Scratch meshes shared by every effect (largest: 241 columns, four rows).
+    private val vertices = FloatArray(241 * 4 * 2)
+    private val colors = IntArray(241 * 4)
+    private val indices = ShortArray(240 * 3 * 6)
+    private var vertexCount = 0
+    private var indexCount = 0
+    private var fallX = 0f
+    private var fallY = 0f
+    private var fallSpin = 0f
+    private val greens = intArrayOf(0x7ACD57, 0x4F9E3A, 0xA8D86A)
+    private val pinks = intArrayOf(0xC66289, 0xB94E79, 0xD9759B)
+    private val fishColors = intArrayOf(0xFF9A3C, 0x3EB8E8, 0xF2C94C)
+    private val leaf = floatArrayOf(-1f, 0f, -0.5f, -0.48f, 0.2f, -0.55f, 1f, 0f, 0.5f, 0.48f, -0.2f, 0.55f)
+    private val petal = floatArrayOf(-1f, 0f, -0.6f, -0.48f, 0.05f, -0.66f, 0.7f, -0.45f, 1f, -0.17f, 0.65f, 0f, 1f, 0.17f, 0.7f, 0.45f, 0.05f, 0.66f, -0.6f, 0.48f)
+    private var coverShader: LinearGradient? = null
+    private var coverKey = 0
+    private var coverChrome = 0
+    private var coverHeight = 0
     private val seen = android.graphics.Rect()
     private var t = 0f
     private val clock = TimeAnimator().apply {
@@ -168,6 +186,11 @@ class SkinBackdrop(
 
     init {
         setBackgroundColor(chrome)
+        // Hardware Canvas gained vertex meshes in Android 10.
+        if (android.os.Build.VERSION.SDK_INT < 29 && effect != Skins.Effect.NONE &&
+            effect != Skins.Effect.COVER && effect != Skins.Effect.CITY && effect != Skins.Effect.RAIN) {
+            setLayerType(LAYER_TYPE_SOFTWARE, null)
+        }
         isClickable = false
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
@@ -192,164 +215,382 @@ class SkinBackdrop(
         x = x xor (x ushr 15)
         x *= 0x2C1B3C6D
         x = x xor (x ushr 12)
-        return ((x and 0x7FFFFFFF) % 10_000) / 10_000f
+        return ((x.toLong() and 0xFFFFFFFFL) % 10_000) / 10_000f
     }
 
     private fun alpha(color: Int, a: Float) = (color and 0xFFFFFF) or ((a.coerceIn(0f, 1f) * 255).toInt() shl 24)
 
-    /** Where falling (or rising) thing [i] is now, and its turn. */
-    private fun fall(i: Int, speed: Float, rise: Boolean = false): Triple<Float, Float, Float> {
-        val h = height + 120f
-        val d = resources.displayMetrics.density
-        val v = speed * d * (0.6f + rnd(i, 1) * 0.8f)
-        var y = (rnd(i, 2) * h + t * v) % h - 60f
+    private val dp: Float get() = resources.displayMetrics.density
+    private val tau = (PI * 2).toFloat()
+
+    private fun count(pc: Int): Int = (pc * (width / dp * (height / dp) / (1280f * 800f)).coerceIn(0.25f, 1f)).toInt().coerceAtLeast(1)
+
+    private fun fall(i: Int, speed: Float, rise: Boolean = false) {
+        val depth = (i % 3 + 1) / 3f
+        val span = height + 160f * dp
+        var y = (rnd(i, 2) * span + t * speed * (0.2f + depth * 0.8f) * dp) % span - 80f * dp
         if (rise) y = height - y
-        val sway = sin(t * (0.5f + rnd(i, 3)) + rnd(i, 4) * 6.28f) * (8f + rnd(i, 5) * 16f) * d
-        return Triple(rnd(i, 6) * width + sway, y, t * (0.4f + rnd(i, 7)) * (if (rnd(i, 8) < 0.5f) -57f else 57f))
+        fallX = rnd(i, 6) * width + (sin(t * (0.5f + rnd(i, 3)) + rnd(i, 4) * tau) * (12f + rnd(i, 5) * 22f) + sin(t * 0.17f + rnd(i, 4) * tau) * 25f) * depth * dp
+        fallY = y
+        fallSpin = t * (0.12f + rnd(i, 7) * 0.3f) * if (rnd(i, 8) < 0.5f) -1f else 1f
     }
 
-    private fun oval(c: Canvas, x: Float, y: Float, rx: Float, ry: Float, deg: Float, color: Int) {
-        paint.style = Paint.Style.FILL
+    private fun vertex(x: Float, y: Float, color: Int) {
+        vertices[vertexCount * 2] = x
+        vertices[vertexCount * 2 + 1] = y
+        colors[vertexCount++] = color
+    }
+
+    private fun triangle(a: Int, b: Int, c: Int) {
+        indices[indexCount++] = a.toShort()
+        indices[indexCount++] = b.toShort()
+        indices[indexCount++] = c.toShort()
+    }
+
+    private fun mesh(c: Canvas) {
         paint.shader = null
+        paint.style = Paint.Style.FILL
+        paint.color = Color.WHITE
+        c.drawVertices(Canvas.VertexMode.TRIANGLES, vertexCount * 2, vertices, 0, null, 0, colors, 0, indices, 0, indexCount, paint)
+        vertexCount = 0
+        indexCount = 0
+    }
+
+    private fun glow(c: Canvas, x: Float, y: Float, radius: Float, color: Int) {
+        vertex(x, y, color)
+        for (ring in 1..4) {
+            val r = ring / 4f
+            val f = 1f - r * r
+            val ink = alpha(color, Color.alpha(color) / 255f * f * f * f)
+            for (i in 0 until 24) {
+                val a = i / 24f * tau
+                vertex(x + cos(a) * radius * r, y + sin(a) * radius * r, ink)
+            }
+        }
+        for (i in 0 until 24) {
+            triangle(0, 1 + i, 1 + (i + 1) % 24)
+            for (ring in 0 until 3) {
+                val a = 1 + ring * 24 + i
+                val b = 1 + ring * 24 + (i + 1) % 24
+                triangle(a, b, a + 24)
+                triangle(b, b + 24, a + 24)
+            }
+        }
+        mesh(c)
+    }
+
+    private fun oval(c: Canvas, x: Float, y: Float, rx: Float, ry: Float, spin: Float, color: Int) {
+        path.reset()
+        val s = sin(spin)
+        val co = cos(spin)
+        for (i in 0 until 14) {
+            val a = i / 14f * tau
+            val px = cos(a) * rx
+            val py = sin(a) * ry
+            val xx = x + px * co - py * s
+            val yy = y + px * s + py * co
+            if (i == 0) path.moveTo(xx, yy) else path.lineTo(xx, yy)
+        }
+        path.close()
+        paint.shader = null
+        paint.style = Paint.Style.FILL
         paint.color = color
+        c.drawPath(path, paint)
+    }
+
+    private fun line(c: Canvas, x: Float, y: Float, xx: Float, yy: Float, width: Float, color: Int) {
+        paint.shader = null
+        paint.style = Paint.Style.STROKE
+        paint.strokeCap = Paint.Cap.BUTT
+        paint.strokeWidth = width
+        paint.color = color
+        c.drawLine(x, y, xx, yy, paint)
+    }
+
+    private fun botanical(c: Canvas, x: Float, y: Float, size: Float, spin: Float, color: Int, isPetal: Boolean) {
+        val contour = if (isPetal) petal else leaf
+        val flip = 0.16f + 0.84f * abs(cos(spin * 1.7f))
         c.save()
-        c.rotate(deg, x, y)
-        c.drawOval(x - rx, y - ry, x + rx, y + ry, paint)
+        c.translate(x, y)
+        c.rotate(spin * 180f / PI.toFloat())
+        vertex(0f, 0f, color)
+        for (j in contour.indices step 2) {
+            val shade = if (contour[j + 1] < 0f) 0.65f else 1f
+            vertex(contour[j] * size, contour[j + 1] * flip * size, alpha(color, Color.alpha(color) / 255f * shade))
+        }
+        val n = contour.size / 2
+        for (i in 0 until n) triangle(0, i + 1, (i + 1) % n + 1)
+        mesh(c)
+        if (!isPetal) {
+            val ink = alpha(0x193C14, 0.5f)
+            line(c, -0.9f * size, 0f, 0.9f * size, 0f, size * 0.06f, ink)
+            for (i in -1..1) for (side in -1..1 step 2) {
+                val xx = i * 0.4f
+                line(c, xx * size, 0f, (xx + 0.2f) * size, side * 0.35f * flip * size, size * 0.06f, ink)
+            }
+        }
         c.restore()
     }
 
-    private fun stars(c: Canvas, count: Int, drift: Float, color: Int) {
-        paint.style = Paint.Style.FILL
-        paint.shader = null
-        val d = resources.displayMetrics.density
-        for (i in 0 until count) {
+    private fun stars(c: Canvas, pcCount: Int, drift: Float, color: Int) {
+        for (i in 0 until count(pcCount)) {
             val x = ((rnd(i, 1) + t * drift * (0.3f + rnd(i, 5))) % 1f) * width
             val y = rnd(i, 2) * height
-            val tw = 0.35f + 0.65f * (sin(t * (0.6f + rnd(i, 3) * 1.6f) + rnd(i, 4) * 6.28f) * 0.5f + 0.5f)
-            paint.color = alpha(color, tw)
-            c.drawCircle(x, y, (if (rnd(i, 6) < 0.08f) 1.6f else 0.6f + rnd(i, 7) * 0.7f) * d, paint)
+            val tw = 0.35f + 0.65f * (sin(t * (0.6f + rnd(i, 3) * 1.6f) + rnd(i, 4) * tau) * 0.5f + 0.5f)
+            val z = rnd(i, 6)
+            val depth = z * z * z
+            val size = (0.75f + depth * 1.25f) * dp
+            if (depth > 0.12f) glow(c, x, y, size * 5f, alpha(color, tw * 0.4f))
+            if (i % 55 == 0) {
+                val r = (5f + rnd(i, 8) * 3f) * dp
+                line(c, x - r, y, x + r, y, 0.9f * dp, alpha(color, 0.55f + tw * 0.4f))
+                line(c, x, y - r, x, y + r, 0.9f * dp, alpha(color, 0.55f + tw * 0.4f))
+            }
+            paint.style = Paint.Style.FILL
+            paint.color = alpha(color, 0.4f + tw * (0.25f + depth * 0.35f))
+            c.drawCircle(x, y, size, paint)
+        }
+    }
+
+    private fun meteors(c: Canvas, rare: Boolean) {
+        for (i in 0 until (if (rare) 1 else 5)) {
+            val cycle = if (rare) 23f else 4f + rnd(i, 15) * 3f
+            val clock = t + rnd(i, 16) * cycle
+            val phase = clock.mod(cycle)
+            val seed = kotlin.math.floor(clock / cycle).toInt() * 17 + i
+            val big = !rare && seed % 7 == 0
+            val life = if (big) 2.4f else 1.5f
+            if (rare && phase > life) continue
+            val opacity = if (rare) (phase / 0.18f).coerceAtMost(1f) * ((life - phase) / 0.5f).coerceAtMost(1f) else 1f
+            val slope = 0.38f + rnd(seed, 12) * 0.4f
+            val dx = -1f / kotlin.math.sqrt(1f + slope * slope)
+            val dy = -dx * slope
+            val speed = (180f + rnd(seed, 10) * 210f) * dp
+            val x = if (rare) (0.25f + rnd(seed, 13) * 0.85f) * width + dx * phase * speed else (0.12f + 0.74f * (rnd(i, 13) - t / cycle).mod(1f)) * width
+            val y = if (rare) rnd(seed, 14) * height * 0.55f + dy * phase * speed else (0.12f + 0.76f * (rnd(i, 14) + t / cycle * 0.47f).mod(1f)) * height
+            val length = (120f + rnd(i, 11) * 200f) * dp
+            for (layer in 0..1) {
+                val breadth = (if (layer == 0) 9f else 2f) * dp
+                val strength = if (layer == 0) 0.22f else 0.9f
+                for (j in 0..12) {
+                    val u = j / 12f
+                    val xx = x - dx * length * u
+                    val yy = y - dy * length * u
+                    val r = breadth * (1f - u)
+                    val ink = alpha(0xBED6FF, opacity * strength * (1f - u) * (1f - u))
+                    vertex(xx + dy * r, yy - dx * r, ink)
+                    vertex(xx - dy * r, yy + dx * r, ink)
+                    if (j < 12) {
+                        val b = j * 2
+                        triangle(b, b + 1, b + 2)
+                        triangle(b + 1, b + 3, b + 2)
+                    }
+                }
+                mesh(c)
+            }
+            glow(c, x, y, (if (big) 22f else 16f) * dp, alpha(0xA4C7FF, opacity * 0.5f))
+            paint.color = alpha(Color.WHITE, opacity * 0.9f)
+            c.drawCircle(x, y, (if (big) 3.2f else 2.4f) * dp, paint)
         }
     }
 
     override fun onDraw(c: Canvas) {
-        val d = resources.displayMetrics.density
+        val d = dp
         val w = width.toFloat()
         val h = height.toFloat()
+        if (w <= 0f || h <= 0f || !t.isFinite()) return
+        paint.shader = null
+        paint.style = Paint.Style.FILL
         when (effect) {
             Skins.Effect.NONE -> {}
             Skins.Effect.COVER -> {
-                paint.style = Paint.Style.FILL
-                paint.shader = LinearGradient(0f, 0f, 0f, h, intArrayOf(coverTint, alpha(coverTint, 0.45f), Skins.current.chrome), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
+                if (coverShader == null || coverKey != coverTint || coverChrome != Skins.current.chrome || coverHeight != height) {
+                    coverKey = coverTint
+                    coverChrome = Skins.current.chrome
+                    coverHeight = height
+                    coverShader = LinearGradient(0f, 0f, 0f, h, intArrayOf(coverTint, alpha(coverTint, 0.45f), coverChrome), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
+                }
+                paint.color = Color.WHITE
+                paint.shader = coverShader
                 c.drawRect(0f, 0f, w, h, paint)
                 paint.shader = null
             }
-            Skins.Effect.SNOW -> for (i in 0 until 70) {
-                val (x, y, _) = fall(i, 30f)
-                paint.shader = null; paint.style = Paint.Style.FILL
-                paint.color = alpha(0xFFFFFFFF.toInt(), 0.6f + rnd(i, 10) * 0.35f)
-                val r = (1.4f + rnd(i, 9) * 2.4f) * d
-                c.drawCircle(x, y, r, paint)
-                paint.style = Paint.Style.STROKE; paint.strokeWidth = 0.8f * d; paint.color = alpha(0xFF8FB6DA.toInt(), 0.45f)
-                c.drawCircle(x, y, r, paint)
-            }
-            Skins.Effect.LEAVES -> {
-                val greens = intArrayOf(0xFF7ACD57.toInt(), 0xFF4F9E3A.toInt(), 0xFFA8D86A.toInt())
-                for (i in 0 until 26) {
-                    val (x, y, deg) = fall(i, 26f)
-                    val r = (6f + rnd(i, 9) * 6f) * d
-                    oval(c, x, y, r, r * 0.45f, deg, alpha(greens[i % 3], 0.75f))
+            Skins.Effect.SNOW -> for (layer in 0..2) {
+                val total = when (layer) { 0 -> 60; 1 -> 40; else -> 20 }
+                for (j in 0 until count(total)) {
+                    val i = j * 3 + layer
+                    fall(i, 27f)
+                    val depth = (layer + 1) / 3f
+                    val r = when (layer) { 0 -> 1.5f + rnd(i, 9); 1 -> 3f + rnd(i, 9) * 2f; else -> 7f + rnd(i, 9) * 6f } * d
+                    glow(c, fallX, fallY, r * 1.6f, alpha(0x6D8DB8, 0.4f + depth * 0.3f))
+                    glow(c, fallX, fallY, r, alpha(Color.WHITE, 0.4f + depth * 0.25f))
+                    if (layer == 2) for (arm in 0 until 6) {
+                        val a = fallSpin + arm / 6f * tau
+                        val dx = cos(a) * r
+                        val dy = sin(a) * r
+                        val ink = alpha(0x6D8DB8, 0.95f)
+                        line(c, fallX, fallY, fallX + dx, fallY + dy, 1.4f * d, ink)
+                        for (side in -1..1 step 2) line(c, fallX + dx * 0.6f, fallY + dy * 0.6f, fallX + dx * 0.37f - dy * side * 0.22f, fallY + dy * 0.37f + dx * side * 0.22f, 1.4f * d, ink)
+                    }
                 }
             }
-            Skins.Effect.BUBBLES -> {
-                paint.shader = null; paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.2f * d
-                for (i in 0 until 30) {
-                    val (x, y, _) = fall(i, 24f, rise = true)
-                    paint.color = alpha(0xFF4C8FD6.toInt(), 0.55f)
-                    c.drawCircle(x, y, (2f + rnd(i, 9) * 5f) * d, paint)
-                }
-                val colors = intArrayOf(0xFFFF9A3C.toInt(), 0xFF3EB8E8.toInt(), 0xFFF2C94C.toInt())
-                for (i in 0 until 4) {
-                    val left = rnd(i, 12) < 0.5f
-                    val span = w + 120 * d
-                    var x = (rnd(i, 13) * span + t * (28f + rnd(i, 11) * 26f) * d) % span - 60 * d
-                    if (left) x = w - x
-                    val y = h * (0.15f + rnd(i, 14) * 0.75f) + sin(t * 1.3f + i) * 5 * d
-                    val dir = if (left) -1f else 1f
-                    val color = alpha(colors[i % 3], 0.85f)
-                    oval(c, x, y, 10 * d, 5.5f * d, 0f, color)
-                    val wag = sin(t * 8 + i) * 2 * d
-                    path.reset()
-                    path.moveTo(x - dir * 9 * d, y)
-                    path.lineTo(x - dir * 17 * d, y - 6 * d + wag)
-                    path.lineTo(x - dir * 17 * d, y + 6 * d + wag)
-                    path.close()
-                    paint.style = Paint.Style.FILL; paint.color = color
-                    c.drawPath(path, paint)
-                    paint.color = 0xFF202030.toInt()
-                    c.drawCircle(x + dir * 5 * d, y - 1.5f * d, 1.2f * d, paint)
+            Skins.Effect.LEAVES, Skins.Effect.PETALS -> {
+                val isPetal = effect == Skins.Effect.PETALS
+                for (i in 0 until count(if (isPetal) 55 else 35)) {
+                    fall(i, if (isPetal) 32f else 28f)
+                    val depth = (i % 3 + 1) / 3f
+                    val size = (if (isPetal) 6f + rnd(i, 9) * 8f else 8f + rnd(i, 9) * 10f) * d
+                    val color = (if (isPetal) pinks else greens)[i % 3]
+                    botanical(c, fallX, fallY, size, fallSpin, alpha(color, if (isPetal) 0.6f + depth * 0.25f else 0.55f + depth * 0.3f), isPetal)
+                    if (isPetal && i % 13 == 0) {
+                        for (j in 0 until 5) {
+                            val a = fallSpin + j * tau / 5f
+                            botanical(c, fallX + cos(a) * size * 0.5f, fallY + sin(a) * size * 0.5f, size * 0.48f, a, alpha(color, 0.85f), true)
+                        }
+                        paint.style = Paint.Style.FILL
+                        paint.color = alpha(0xF0BA5A, 0.9f)
+                        c.drawCircle(fallX, fallY, 2f * d, paint)
+                    }
                 }
             }
-            Skins.Effect.BEANS -> for (i in 0 until 20) {
-                val (x, y, deg) = fall(i, 28f)
-                val r = (6f + rnd(i, 9) * 4f) * d
-                oval(c, x, y, r, r * 0.68f, deg, alpha(0xFF8A5530.toInt(), 0.8f))
-                paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.3f * d; paint.color = alpha(0xFF4A2B16.toInt(), 0.8f)
-                c.save(); c.rotate(deg, x, y); c.drawLine(x - r * 0.75f, y, x + r * 0.75f, y, paint); c.restore()
-            }
-            Skins.Effect.PETALS -> {
-                val pinks = intArrayOf(0xFFF7B3C9.toInt(), 0xFFF28FAF.toInt(), 0xFFFBD0DC.toInt())
-                for (i in 0 until 34) {
-                    val (x, y, deg) = fall(i, 30f)
-                    val r = (5f + rnd(i, 9) * 4f) * d
-                    oval(c, x, y, r, r * 0.62f, deg, alpha(pinks[i % 3], 0.85f))
-                }
-            }
+            Skins.Effect.BUBBLES -> ocean(c, w, h, d)
+            Skins.Effect.BEANS -> coffee(c, w, h, d)
             Skins.Effect.METEORS -> {
-                stars(c, 130, 0f, 0xFFFFFFFF.toInt())
-                for (i in 0 until 2) {
-                    val cycle = 4.5f + rnd(i, 1) * 3f
-                    val phase = (t + rnd(i, 2) * cycle) % cycle
-                    if (phase > 1.1f) continue
-                    val k = ((t + rnd(i, 2) * cycle) / cycle).toInt()
-                    val sx = rnd(k * 3 + i, 3) * w
-                    val sy = rnd(k * 3 + i, 4) * h * 0.5f
-                    val hx = sx - phase * 320 * d
-                    val hy = sy + phase * 180 * d
-                    paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.6f * d; paint.strokeCap = Paint.Cap.ROUND
-                    paint.shader = LinearGradient(hx, hy, hx + 90 * d, hy - 50 * d, alpha(0xFFFFFFFF.toInt(), 1f - phase / 1.1f), 0, Shader.TileMode.CLAMP)
-                    c.drawLine(hx, hy, hx + 90 * d, hy - 50 * d, paint)
-                    paint.shader = null
-                }
+                stars(c, 160, 0f, Color.WHITE)
+                meteors(c, false)
             }
             Skins.Effect.STARS -> {
-                paint.style = Paint.Style.FILL
-                paint.shader = RadialGradient(w * 0.8f, h * 0.15f, w * 0.6f, alpha(0xFF3A3F9A.toInt(), 0.35f), 0, Shader.TileMode.CLAMP)
-                c.drawRect(0f, 0f, w, h, paint)
-                paint.shader = null
-                stars(c, 200, 0.004f, 0xFFEEF0FF.toInt())
+                glow(c, w * 0.8f, h * 0.15f, w * 0.35f, alpha(0x3A3F9A, 0.35f))
+                for (i in 0 until 18) {
+                    val u = i / 17f
+                    glow(c, u * w, (0.8f - u * 0.65f + sin(u * 10f + t * 0.015f) * 0.03f) * h, h * (0.12f + rnd(i, 41) * 0.08f), alpha(0x746AC1, 0.13f))
+                }
+                meteors(c, true)
+                stars(c, 330, 0.001f, 0xEEF0FF)
             }
             Skins.Effect.AURORA -> {
-                stars(c, 90, 0f, 0xFFFFFFFF.toInt())
-                ribbon(c, 0.40f, h * 0.30f, t, 0f, 0xFF5CF2B0.toInt())
-                ribbon(c, 0.48f, h * 0.24f, t * 0.8f, 1.7f, 0xFF3FC8D8.toInt())
-                ribbon(c, 0.34f, h * 0.18f, t * 1.1f, 3.4f, 0xFF9B7BF0.toInt())
+                stars(c, 110, 0f, Color.WHITE)
+                ribbon(c, 0.42f, h * 0.55f, t, 0f, 0x5CF2B0, true)
+                ribbon(c, 0.5f, h * 0.45f, t * 0.8f, 1.7f, 0x3FC8D8, true)
+                ribbon(c, 0.36f, h * 0.38f, t * 1.1f, 3.4f, 0x9B7BF0, true)
             }
-            Skins.Effect.SMOKE -> {
-                paint.style = Paint.Style.FILL
-                val colors = intArrayOf(accent, 0xFFB05A2A.toInt(), 0xFF6A3014.toInt())
-                for (i in 0 until 6) {
-                    val x = w * (0.5f + 0.42f * sin(t * (0.05f + rnd(i, 1) * 0.05f) + rnd(i, 2) * 6.28f))
-                    val y = h * (0.5f + 0.4f * cos(t * (0.04f + rnd(i, 3) * 0.05f) + rnd(i, 4) * 6.28f))
-                    val r = max(w, h) * (0.3f + rnd(i, 5) * 0.2f)
-                    paint.shader = RadialGradient(x, y, r, alpha(colors[i % 3], 0.32f), 0, Shader.TileMode.CLAMP)
-                    c.drawCircle(x, y, r, paint)
-                }
-                paint.shader = null
-            }
+            Skins.Effect.SMOKE -> smoke(c, w, h, d)
             Skins.Effect.CITY -> city(c, w, h, d)
             Skins.Effect.RAIN -> rain(c, w, h, d)
         }
         if (veil > 0f) c.drawColor(alpha(0, 0.28f * veil))
+    }
+
+    private fun strokePath(c: Canvas, width: Float, color: Int) {
+        paint.shader = null
+        paint.style = Paint.Style.STROKE
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeJoin = Paint.Join.ROUND
+        paint.strokeWidth = width
+        paint.color = color
+        c.drawPath(path, paint)
+    }
+
+    private fun coffee(c: Canvas, w: Float, h: Float, d: Float) {
+        for (col in 0 until 5) {
+            path.reset()
+            for (j in 0..64) {
+                val u = j / 64f
+                val x = (0.08f + col * 0.22f + sin(u * 9f - t * 0.65f + col) * 0.035f) * w
+                val y = (1.08f - u * 1.2f) * h
+                if (j == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            strokePath(c, 20f * d, alpha(accent, 0.035f))
+            strokePath(c, 8f * d, alpha(accent, 0.09f))
+            strokePath(c, 2.5f * d, alpha(accent, 0.22f))
+        }
+        for (i in 0 until count(26)) {
+            fall(i, 13f, true)
+            val size = (6f + rnd(i, 9) * 6f) * d
+            oval(c, fallX, fallY, size, size * 0.68f, fallSpin, alpha(0x8A5530, 0.55f + (i % 3 + 1) / 3f * 0.25f))
+            val dx = cos(fallSpin) * size * 0.75f
+            val dy = sin(fallSpin) * size * 0.75f
+            val nx = -sin(fallSpin) * size * 0.17f
+            val ny = cos(fallSpin) * size * 0.17f
+            path.reset()
+            for (j in 0..11) {
+                val u = j / 11f
+                val x = fallX + dx * (u * 2f - 1f) + nx * sin(u * tau)
+                val y = fallY + dy * (u * 2f - 1f) + ny * sin(u * tau)
+                if (j == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            strokePath(c, d, alpha(sceneChrome, 0.7f))
+        }
+    }
+
+    private fun ocean(c: Canvas, w: Float, h: Float, d: Float) {
+        for (i in 0 until 5) {
+            val x = w * (0.1f + i * 0.2f)
+            val sway = sin(t * 0.18f + i) * 45f * d
+            vertex(x, 0f, alpha(Color.WHITE, 0.24f))
+            vertex(x - 100f * d + sway, h, 0)
+            vertex(x + 180f * d + sway, h, 0)
+            triangle(0, 1, 2)
+            mesh(c)
+        }
+        for (layer in 0 until 3) ribbon(c, 0.7f + layer * 0.14f, h * 0.14f, t * 0.5f, layer * 1.7f, 0x338FB8, false)
+        for (i in 0 until count(40)) {
+            fall(i, 26f, true)
+            val depth = (i % 3 + 1) / 3f
+            val r = (3f + rnd(i, 9) * 13f) * depth * d
+            glow(c, fallX, fallY, r, alpha(0x2A7DB1, 0.16f))
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 0.8f * d
+            paint.color = alpha(0x226EA1, 0.35f + depth * 0.4f)
+            c.drawCircle(fallX, fallY, r, paint)
+            path.reset()
+            for (j in 0..8) {
+                val a = 3.55f + j * 0.12f
+                val x = fallX + cos(a) * r * 0.83f
+                val y = fallY + sin(a) * r * 0.83f
+                if (j == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            strokePath(c, d, alpha(Color.WHITE, 0.65f))
+        }
+        for (i in 0 until count(5)) {
+            val left = rnd(i, 12) < 0.5f
+            val span = w + 120f * d
+            var x = (rnd(i, 13) * span + t * (30f + rnd(i, 11) * 30f) * d) % span - 60f * d
+            if (left) x = w - x
+            val y = h * (0.15f + rnd(i, 14) * 0.75f) + sin(t * 1.3f + i) * 6f * d
+            val dir = if (left) -1f else 1f
+            val ink = alpha(fishColors[i % 3], 0.85f)
+            oval(c, x, y, 22f * d, 12f * d, 0f, ink)
+            val wag = sin(t * 8f + i) * 2f
+            vertex(x - dir * 20f * d, y, ink)
+            vertex(x - dir * 36f * d, y + (-12f + wag) * d, ink)
+            vertex(x - dir * 36f * d, y + (12f + wag) * d, ink)
+            triangle(0, 1, 2)
+            mesh(c)
+            paint.color = 0xFF202030.toInt()
+            c.drawCircle(x + dir * 12f * d, y - 3f * d, 1.3f * d, paint)
+        }
+    }
+
+    private fun smoke(c: Canvas, w: Float, h: Float, d: Float) {
+        for (layer in 0..2) for (j in 0 until count(9)) {
+            val i = layer * 19 + j
+            val depth = (layer + 1) / 3f
+            val u = (rnd(i, 2) + t * (0.006f + depth * 0.009f)).mod(1f)
+            val x = (rnd(i, 3) + sin(t * 0.045f + i) * 0.12f) * w
+            val y = (1.3f - u * 1.6f) * h
+            val color = when (layer) { 0 -> accent; 1 -> 0xAD543D; else -> 0x7C5C99 }
+            val fade = sin(u * PI.toFloat()).let { it * it }
+            path.reset()
+            for (n in 0 until 32) {
+                val v = n / 31f
+                val xx = x + sin(v * 9f + t * 0.3f + i) * (20f + v * 45f) * d
+                val yy = y + (v - 0.5f) * 220f * d
+                if (n == 0) path.moveTo(xx, yy) else path.lineTo(xx, yy)
+            }
+            strokePath(c, 9f * d, alpha(color, 0.08f * fade))
+            glow(c, x, y, (120f + depth * 120f + u * 70f) * d, alpha(color, (0.112f + depth * 0.112f) * fade))
+        }
     }
 
     private fun mix(a: Int, b: Int, k: Float) = Color.rgb(
@@ -450,21 +691,29 @@ class SkinBackdrop(
         }
     }
 
-    /** A wavy curtain of light: bright along a soft lower edge, fading upward. */
-    private fun ribbon(c: Canvas, base: Float, band: Float, time: Float, phase: Float, color: Int) {
+    /** Continuous PC mesh: aurora has striped rays; water stays smooth. */
+    private fun ribbon(c: Canvas, base: Float, band: Float, time: Float, phase: Float, color: Int, striped: Boolean) {
         val w = width.toFloat()
         val h = height.toFloat()
-        paint.style = Paint.Style.FILL
-        val steps = 32
-        for (i in 0 until steps) {
-            val u = i / steps.toFloat()
+        val upper = Color.rgb((Color.red(color) + 100) / 2, (Color.green(color) + 110) / 2, (Color.blue(color) + 235) / 2)
+        for (i in 0..240) {
+            val u = i / 240f
             val x = u * w
-            val wave = sin(u * 5.1f + time * 0.35f + phase) * 0.5f + sin(u * 2.3f - time * 0.21f + phase * 2) * 0.5f
-            val y = h * base + wave * h * 0.05f
-            val fade = (0.45f + 0.55f * (sin(u * 7 + time * 0.6f + phase) * 0.5f + 0.5f)) * sin(u * PI.toFloat())
-            paint.shader = LinearGradient(0f, y - band, 0f, y + band * 0.12f, intArrayOf(0, alpha(color, 0.8f * fade), 0), floatArrayOf(0f, 0.89f, 1f), Shader.TileMode.CLAMP)
-            c.drawRect(x, y - band, x + w / steps + 1, y + band * 0.12f, paint)
+            val wave = sin(u * 5.1f + time * 0.12f + phase) * 0.5f + sin(u * 2.3f - time * 0.07f + phase * 2f) * 0.5f
+            val y = h * base + (wave * 0.06f + sin(u * 31f + phase + time * 0.08f) * 0.012f) * h
+            val ray = abs(sin(u * 173f + sin(u * 29f + time * 0.4f) * 3f + time * 0.7f + phase))
+            val rays = if (striped) 0.38f + 0.62f * ray * ray * ray else 0.7f
+            val fade = rays * (0.75f + 0.25f * (sin(u * 7f + time * 0.6f + phase) * 0.5f + 0.5f)) * sin(u * PI.toFloat())
+            vertex(x, y + band * 0.12f, 0)
+            vertex(x, y, alpha(color, 0.44f * fade))
+            vertex(x, y - band * 0.4f, alpha(upper, 0.22f * fade))
+            vertex(x, y - band * (0.75f + 0.25f * rays), 0)
         }
-        paint.shader = null
+        for (i in 0 until 240) for (row in 0 until 3) {
+            val a = i * 4 + row
+            triangle(a, a + 1, a + 4)
+            triangle(a + 1, a + 5, a + 4)
+        }
+        mesh(c)
     }
 }

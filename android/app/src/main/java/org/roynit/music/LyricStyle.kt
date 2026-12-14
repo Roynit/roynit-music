@@ -145,6 +145,20 @@ object LyricStyle {
                 if (LyricLook.pick(c, one, kind) == key) scroll.post { scroll.scrollTo((tile.left - c.dp(40)).coerceAtLeast(0), 0) }
             }
             column.addView(scroll)
+            if (kind == LyricLook.FX) {
+                column.addView(c.label(13f, Ui.MUTED).apply { text = tr("Long lines"); setPadding(c.dp(20), c.dp(12), c.dp(20), c.dp(4)) })
+                val choices = LinearLayout(c).apply { setPadding(c.dp(20), 0, c.dp(20), 0) }
+                for ((value, label) in listOf(false to "One phrase", true to "New line")) {
+                    val chip = pill(tr(label)) { done(LyricLook.wrap(c, value)) }
+                    refresh += {
+                        chip.isSelected = LyricLook.wrap(c) == value
+                        chip.setTextColor(if (chip.isSelected) Ui.GREEN else Ui.TEXT)
+                        chip.contentDescription = tr("Long lines") + ": " + tr(label)
+                    }
+                    choices.addView(chip, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = c.dp(8) })
+                }
+                column.addView(choices)
+            }
         }
 
         // "Your picture": another picture, and where the words go on it (an upright phone keeps them in the middle across).
@@ -219,10 +233,9 @@ object LyricStyle {
         return when {
             item.id == "lfx_classic" -> words(tr("Every word\nyou sing"), Color.WHITE)
             item.kind == LyricLook.FX -> scaled(LyricStage(c).apply { look(item.anim, variant.color); loop(this) }, 1.4f)
-            item.id == "lbg_cover" -> picture { Images.load(it, Playback.song?.cover, c.dp(w)) }
             item.id == "lbg_picture" -> LyricLook.pictureFile(c).takeIf { it.length() > 0 }?.let { file -> picture { it.setImageBitmap(LyricLook.decode(file, c.dp(h))) } } ?: words(tr("Choose a picture"), 0xFFB3B3B3.toInt())
             item.id.startsWith("lbg_vid_") -> picture { LyricLook.poster(it, item.id) }
-            else -> LyricLook.drawn(c, item.id + ":" + variant.id)?.let { scaled(it, 2.6f) } ?: View(c).apply { setBackgroundColor(0xFF3A3A44.toInt()) }
+            else -> View(c).apply { setBackgroundColor(0xFF3A3A44.toInt()) }
         }
     }
 

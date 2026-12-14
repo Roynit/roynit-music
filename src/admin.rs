@@ -98,7 +98,7 @@ fn check_effect(v: &Value) -> Result<(), String> {
     if !id.starts_with("lfx_") || !ok_id(&id[4..], 30) { return Err("id must be lfx_ followed by lowercase letters, numbers or _".into()); }
     if BUILT_IN.contains(&id) { return Err("that id belongs to a built-in effect".into()); }
     for key in ["name", "note"] { if v[key].as_str().is_none_or(|t| t.trim().is_empty()) { return Err(format!("\"{key}\" is missing")); } }
-    if !["glitch", "rise", "glow"].contains(&v["motion"].as_str().unwrap_or("")) { return Err("motion must be glitch, rise or glow".into()); }
+    if !["glitch", "rise", "glow", "focus"].contains(&v["motion"].as_str().unwrap_or("")) { return Err("motion must be glitch, rise, glow or focus".into()); }
     if !["common", "rare", "epic", "legendary"].contains(&v["tier"].as_str().unwrap_or("rare")) { return Err("tier must be common, rare, epic or legendary".into()); }
     if v["price"].as_u64().is_none_or(|p| p == 0) { return Err("price must be a positive whole number".into()); }
     let variants = v["variants"].as_array().filter(|a| !a.is_empty()).ok_or("variants needs at least one [id, label, RRGGBB]")?;
@@ -863,7 +863,7 @@ impl App {
                 }
             });
         } else if !new { self.picked = None; return; }
-        ui.label(RichText::new("motion: glitch, rise or glow. variants: [id, label, RRGGBB]. See docs/AI-LYRIC-GUIDE.md.").small().color(DIM));
+        ui.label(RichText::new("motion: glitch, rise, glow or focus. variants: [id, label, RRGGBB]. See docs/AI-LYRIC-GUIDE.md.").small().color(DIM));
         ui.add(egui::TextEdit::multiline(&mut self.effect_draft).code_editor().desired_rows(16).desired_width(f32::INFINITY));
         let (mut save, mut remove) = (false, false);
         ui.horizontal_wrapped(|ui| {

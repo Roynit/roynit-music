@@ -36,6 +36,7 @@ One object in the `accounts/effects.json` array:
   - `glitch`: film-subtitle look in a heavy serif: each word pops in whole as it is sung, the line jolts and smears, and a finished line collapses into light. Colour = text colour.
   - `rise`: a book-serif line whose words lift into place as they are sung. Colour = text colour.
   - `glow`: bold sans text with a neon glow on the sung word. Colour = glow colour.
+  - `focus` (Velvet Focus): bold serif, set like a subtitle (only the words sung so far, centred on them); each word comes into focus out of a soft halo and the line blurs away before the next. Colour = halo colour. Needs PC 0.6.1 / Android 0.4.2 or later.
 - `variants`: each is `[id, label, "RRGGBB"]` (six hex digits, no `#`). At least one. `id`: lowercase letters, numbers, `_`.
 - `tier`: `common` | `rare` | `epic` | `legendary`. `price` is in Orbs (a positive whole number). Existing prices: 500 to 1300.
 

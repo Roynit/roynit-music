@@ -51,6 +51,7 @@ fn catalog() -> &'static Catalog {
     static CATALOG: OnceLock<Catalog> = OnceLock::new();
     CATALOG.get_or_init(|| {
         let mut c: Catalog = serde_json::from_slice(shop_assets::bytes("catalog.json").unwrap_or(b"{}")).unwrap_or(Catalog { avatar_fraction: 0.625, items: Vec::new() });
+        c.items.retain(|item| item.kind != "lyric_bg" || item.id == "lbg_none" || item.id == "lbg_picture" || item.id.starts_with("lbg_vid_"));
         // The lyric looks for sale: drawn by code (lyric_fx), so they have no pictures here.
         for (kind, list) in [("lyric_fx", super::lyric_fx::EFFECTS), ("lyric_bg", super::lyric_fx::BACKGROUNDS)] {
             c.items.extend(list.iter().filter(|l| l.price > 0).map(|look| look_item(kind, look)));
@@ -720,7 +721,7 @@ impl App {
             }
             "lyric_fx" | "lyric_bg" => {
                 let key = format!("{}:{}", item.id, variant.id);
-                let (fx, bg) = if item.kind == "lyric_fx" { (key, "lbg_city:mono".to_owned()) } else { (super::lyric_fx::CLASSIC.to_owned(), key) };
+                let (fx, bg) = if item.kind == "lyric_fx" { (key, super::lyric_fx::PLAIN.to_owned()) } else { (super::lyric_fx::CLASSIC.to_owned(), key) };
                 super::lyric_fx::preview(ui, stage, &fx, &bg, None, None, super::lyric_fx::MIDDLE);
             }
             "frame" => {
@@ -849,6 +850,7 @@ mod tests {
     fn every_catalog_picture_is_embedded_and_worn_items_resolve() {
         let c = catalog();
         assert!(c.items.len() >= 20);
+        assert!(c.items.iter().filter(|i| i.kind == "lyric_bg").all(|i| i.id == "lbg_none" || i.id == "lbg_picture" || i.id.starts_with("lbg_vid_")));
         for item in c.items.iter().filter(|i| !i.kind.starts_with("lyric_")) {
             assert!(!item.variants.is_empty(), "{}", item.id);
             if item.kind == "effect" {
