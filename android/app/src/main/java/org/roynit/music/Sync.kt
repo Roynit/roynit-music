@@ -18,6 +18,10 @@ object Sync {
     private var cloud: JSONObject? = null
     private var store: File? = null
     private var running = false
+    private var warned = false
+
+    /** Set by the screen on show, to tell the listener when the server turns the library down. */
+    var refused: ((String) -> Unit)? = null
     private var again = false
     private val push = Runnable { run() }
     private var prefs: android.content.SharedPreferences? = null
@@ -116,6 +120,12 @@ object Sync {
             main.post {
                 running = false
                 status = note ?: tr("Library synced")
+                // A library the server turns down stops syncing altogether, so say it once rather than only on the
+                // account page. Being offline is not worth a word.
+                if (note != null && !warned && note != tr("Could not reach the server")) {
+                    warned = true
+                    refused?.invoke(tr("Your library could not be synced:") + " " + note)
+                }
                 if (again) {
                     again = false
                     later()
@@ -131,7 +141,9 @@ object Sync {
         revision = reply.optInt("revision")
         val snapshot = reply.optJSONObject("snapshot")
         if (snapshot != null) {
-            val base = cloud
+            // An empty library here means it was lost, not emptied: measured against the last synced copy it would
+            // look like everything had been deleted, and that would then be uploaded over the cloud library.
+            val base = cloud.takeUnless { libraryEmpty() }
             cloud = snapshot
             main.post {
                 Library.mergeCloud(snapshot, base)
@@ -156,6 +168,9 @@ object Sync {
         }
         latch.await()
         val mine = box[0] ?: return tr("Could not read the library")
+        // Never replace a cloud library that has songs with an empty one; an empty phone only ever downloads.
+        // shortcut: unliking the very last song and playlist is not sent up (it comes back); add an explicit "cleared" mark if anyone minds.
+        if (mine.optJSONArray("favorites")?.length() == 0 && mine.optJSONObject("playlists")?.length() == 0 && hasMusic(cloud)) return null
         val reply = Account.call("PUT", "/music", JSONObject().put("revision", revision).put("snapshot", mine))
         if (reply.has("error")) return reply.getString("error")
         revision = reply.optInt("revision")
@@ -166,8 +181,19 @@ object Sync {
 
     private fun save() {
         val f = store ?: return
-        runCatching { f.writeText(JSONObject().put("revision", revision).put("snapshot", cloud ?: JSONObject()).toString()) }
+        runCatching { writeWhole(f, JSONObject().put("revision", revision).put("snapshot", cloud ?: JSONObject()).toString()) }
     }
+
+    /** Reads the Library on the main thread, which owns it. */
+    private fun libraryEmpty(): Boolean {
+        val box = BooleanArray(1)
+        val latch = java.util.concurrent.CountDownLatch(1)
+        main.post { box[0] = Library.isEmpty; latch.countDown() }
+        latch.await()
+        return box[0]
+    }
+
+    private fun hasMusic(s: JSONObject?) = (s?.optJSONArray("favorites")?.length() ?: 0) > 0 || (s?.optJSONObject("playlists")?.length() ?: 0) > 0
 
     private fun isYoutube(t: JSONObject) = t.optString("platform").let { it == "youtube" || it == "ytmusic" }
 
@@ -220,19 +246,21 @@ object Sync {
 
         // SoundCloud songs stay on this phone: the cloud library has no address for them it would accept.
         fun syncable(s: Song) = !s.id.startsWith("sc:")
-        val favorites = JSONArray()
-        Library.favorites.filter(::syncable).forEach { favorites.put(add(it)) }
+        // Each song once: a Spotify song is both on this phone (played from YouTube) and among the cloud's songs this
+        // phone cannot play, and adding it from both sides grew a list on every sync until it passed the size limit.
+        val favorites = LinkedHashSet<String>()
+        Library.favorites.filter(::syncable).forEach { favorites += add(it) }
         val dislikes = JSONArray()
         Library.dislikes.filter(::syncable).forEach { dislikes.put(add(it)) }
-        foreign(known?.optJSONArray("favorites")).forEach { favorites.put(it) }
+        favorites += foreign(known?.optJSONArray("favorites"))
 
         val playlists = JSONObject()
         val oldLists = known?.optJSONObject("playlists")
         for (p in Library.playlists) {
-            val ids = JSONArray()
-            p.songs.filter(::syncable).forEach { ids.put(add(it)) }
-            foreign(oldLists?.optJSONObject(p.id)?.optJSONArray("tracks")).forEach { ids.put(it) }
-            playlists.put(p.id, JSONObject().put("id", p.id).put("name", p.name).put("tracks", ids).put("cover", p.cover))
+            val ids = LinkedHashSet<String>()
+            p.songs.filter(::syncable).forEach { ids += add(it) }
+            ids += foreign(oldLists?.optJSONObject(p.id)?.optJSONArray("tracks"))
+            playlists.put(p.id, JSONObject().put("id", p.id).put("name", p.name).put("tracks", JSONArray(ids.toList())).put("cover", p.cover))
         }
 
         val history = JSONArray()
@@ -243,7 +271,10 @@ object Sync {
         }
         Library.events.filter { syncable(it.song) }.forEach { history.put(JSONObject().put("track_id", add(it.song)).put("started_at", it.at)) }
 
-        val snapshot = JSONObject().put("tracks", tracks).put("playlists", playlists).put("favorites", favorites).put("dislikes", dislikes).put("history", history)
+        // The server takes at most 3000 plays; the newest are kept.
+        val recent = JSONArray()
+        for (i in maxOf(0, history.length() - 3000) until history.length()) recent.put(history.get(i))
+        val snapshot = JSONObject().put("tracks", tracks).put("playlists", playlists).put("favorites", JSONArray(favorites.toList())).put("dislikes", dislikes).put("history", recent)
         // The skin picked in Custom travels with the library; the newest pick wins on every device.
         context?.let { c -> Skins.savedAt(c).takeIf { it > 0 }?.let { at -> snapshot.put("prefs", JSONObject().put("skin", Skins.current.id).put("effects", Skins.effects).put("lang", Skins.language(c)).put("at", at)) } }
         return snapshot

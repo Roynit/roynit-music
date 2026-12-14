@@ -48,6 +48,11 @@ pub fn shelf(client: &reqwest::blocking::Client, root: &Path) -> Result<Value> {
     Ok(json!({"tracks": tracks}))
 }
 
+/// Which event look the admin has switched on for everyone ("" for none).
+pub fn event(client: &reqwest::blocking::Client) -> Result<Value> {
+    Ok(client.get(format!("{}/event", base())).send()?.error_for_status()?.json()?)
+}
+
 pub fn validate(value: &Value) -> Result<Vec<Track>> {
     let tracks: Vec<Track> = serde_json::from_value(value.clone())?;
     ensure!((1..=200).contains(&tracks.len()) && tracks.iter().all(is_shelf_track), "Invalid shelf track");

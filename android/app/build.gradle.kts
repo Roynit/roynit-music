@@ -12,8 +12,8 @@ android {
         // The Rust core links Android's AAudio, which arrived with Android 8.
         minSdk = 26
         targetSdk = 35
-        versionCode = 33
-        versionName = "0.4.0"
+        versionCode = 34
+        versionName = "0.4.1"
     }
 
     // The translations, shared with the PC app.

@@ -136,6 +136,7 @@ class HomePage(context: Context, host: SongHost) : Page(context, host) {
             }
             addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(row) })
         }
+        if (Holiday.on(c)) top.foreground = HatOn(c.dp(44).toFloat(), c.dp(21).toFloat(), c.dp(1) * 0.65f) // perched on the rim, clear of the face
         body.addView(top)
         when (chip) {
             "Mixes" -> {
@@ -251,7 +252,7 @@ class HomePage(context: Context, host: SongHost) : Page(context, host) {
                 row.addView(LinearLayout(c).apply {
                     gravity = Gravity.CENTER_VERTICAL
                     background = roundRect(Ui.SURFACE, c.dp(8))
-                    foreground = pressable()
+                    foreground = if (Holiday.on(c)) android.graphics.drawable.LayerDrawable(arrayOf(pressable(), SnowCap(resources.displayMetrics.density))) else pressable()
                     addView(cover(tile.song, 48, 8), LinearLayout.LayoutParams(c.dp(52), c.dp(52)))
                     addView(c.label(13f, Ui.TEXT, bold = true, lines = 2).apply { text = tile.title; setPadding(c.dp(10), 0, c.dp(8), 0) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                     setOnClickListener { tile.go() }
@@ -272,7 +273,7 @@ class HomePage(context: Context, host: SongHost) : Page(context, host) {
                 layoutParams = LinearLayout.LayoutParams(c.dp(150), ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = c.dp(12) }
                 addView(LinearLayout(c).apply {
                     orientation = LinearLayout.VERTICAL
-                    addView(cover(songs.firstOrNull(), 150, 10), LinearLayout.LayoutParams(c.dp(150), c.dp(150)))
+                    addView(cover(songs.firstOrNull(), 150, 10).apply { if (Holiday.on(c)) foreground = SnowCap(resources.displayMetrics.density) }, LinearLayout.LayoutParams(c.dp(150), c.dp(150)))
                     addView(c.label(14f, Ui.TEXT, bold = true).apply { text = mixName(name); setPadding(0, c.dp(8), 0, 0) })
                     addView(c.label(12f, Ui.MUTED, lines = 2).apply { text = tr("{} songs - {}", songs.size, artists); setPadding(0, c.dp(2), 0, 0) })
                     setOnClickListener { host.play(songs, 0) }

@@ -1,3 +1,9 @@
+# Roy Music 0.6.0
+
+- A song repeated inside a synced playlist or among your likes is kept once, so a large library no longer outgrows the sync limit.
+- Christmas and Tết looks, switched on for everyone by Roynit when the season comes. During Tết a red envelope drops now and then while music plays, and may hold a few Orbs.
+- The admin app has an Events tab for these looks.
+
 # Roy Music 0.5.9
 
 - A broken stream link is dropped from the cache, so the retry asks for a new one.

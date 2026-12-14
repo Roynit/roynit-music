@@ -1093,5 +1093,11 @@
  "Connection": "Kết nối",
  "Add-ons": "Tiện ích thêm",
  "For fixing problems. Most people never need these.": "Dùng khi gặp sự cố. Phần lớn người dùng không cần đến.",
- "App credentials": "Thông tin ứng dụng riêng"
+ "App credentials": "Thông tin ứng dụng riêng",
+ "Better luck next time": "Chúc may mắn lần sau",
+ "That's all the lucky money for today": "Hôm nay hết lì xì rồi",
+ "More lucky money in a few minutes": "Lì xì sẽ quay lại sau ít phút",
+ "This envelope has gone": "Bao lì xì này hết hạn rồi",
+ "Could not open the envelope": "Không mở được bao lì xì",
+ "Your library could not be synced:": "Không đồng bộ được thư viện:"
 }

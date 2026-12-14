@@ -63,7 +63,7 @@ object Library {
         if (file != null) return
         val f = File(context.applicationContext.filesDir, "library.json")
         file = f
-        runCatching {
+        val read = runCatching {
             if (!f.isFile) return
             val root = JSONObject(f.readText())
             read(root.optJSONArray("favorites"), favorites)
@@ -89,7 +89,12 @@ object Library {
                 old.asReversed().forEachIndexed { i, s -> events += PlayEvent(s, base + i) }
             }
         }
+        // A file cut short (the app stopped mid-write) is kept aside; the sync then rebuilds the library from the cloud.
+        if (read.isFailure) runCatching { f.copyTo(File(f.parentFile, "library-unreadable-${System.currentTimeMillis() / 1000}.json")) }
     }
+
+    /** Nothing at all here: a fresh install or a lost file, never a sign that everything was deleted on purpose. */
+    val isEmpty get() = favorites.isEmpty() && dislikes.isEmpty() && playlists.isEmpty()
 
     private fun read(array: JSONArray?, into: ArrayList<Song>) {
         for (i in 0 until (array?.length() ?: 0)) runCatching { into += Song.fromJson(array!!.getJSONObject(i)) }
@@ -103,7 +108,7 @@ object Library {
             .put("events", JSONArray(events.map { JSONObject().put("song", it.song.toJson()).put("at", it.at) }))
             .put("playlists", JSONArray(playlists.map { JSONObject().put("id", it.id).put("name", it.name).put("cover", it.cover).put("songs", JSONArray(it.songs.map { s -> s.toJson() })) }))
         val text = root.toString()
-        disk.execute { runCatching { f.writeText(text) } }
+        disk.execute { runCatching { writeWhole(f, text) } }
     }
 
     /** Set by the playback service so home-screen widgets show a like the moment it happens. */
@@ -274,5 +279,15 @@ object Library {
         events.sortBy { it.at }
         while (events.size > 1500) events.removeAt(0)
         changed(sync = false)
+    }
+}
+
+/** Writes a whole file or leaves the old one: a stop halfway through never leaves half a file behind. */
+fun writeWhole(f: File, text: String) {
+    val part = File(f.parentFile, f.name + ".part")
+    part.writeText(text)
+    if (!part.renameTo(f)) {
+        f.writeText(text)
+        part.delete()
     }
 }

@@ -35,7 +35,8 @@ object Images {
             val files = folder?.listFiles() ?: return@execute
             var total = files.sumOf { it.length() }
             // The oldest go first once the folder passes 160 MB.
-            for (file in files.sortedBy { it.lastModified() }) {
+            // The times are read once: a file written while the sort runs would otherwise crash it.
+            for ((file, _) in files.map { it to it.lastModified() }.sortedBy { it.second }) {
                 if (total <= 160L * 1024 * 1024) break
                 total -= file.length()
                 file.delete()

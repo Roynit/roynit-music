@@ -267,6 +267,32 @@ fn account_merge_keeps_deletions_from_coming_back() {
 }
 
 #[test]
+fn account_library_never_carries_a_song_twice() {
+    use riff_core::{account_music::Snapshot, model::{Library, Playlist, Track}};
+    let mut library = Library::default();
+    for n in ["a", "b"] {
+        library.tracks.insert(format!("ytmusic:{n}"), Track {
+            id: format!("ytmusic:{n}"), title: n.into(), artist: String::new(), album: String::new(), duration: 1.0,
+            source: format!("https://music.youtube.com/watch?v={n}"), platform: "ytmusic".into(), cover: None,
+            local_path: None, cache_path: None,
+        });
+    }
+    let twice = vec!["ytmusic:a".to_string(), "ytmusic:b".into(), "ytmusic:a".into(), "ytmusic:b".into()];
+    library.favorites = twice.clone();
+    library.playlists.insert("p".into(), Playlist { id: "p".into(), name: "P".into(), tracks: twice.clone(), cover: 0 });
+    // Uploading sends each song once.
+    let sent = Snapshot::from_library(&library);
+    assert_eq!(sent.favorites, vec!["ytmusic:a", "ytmusic:b"]);
+    assert_eq!(sent.playlists["p"].tracks, vec!["ytmusic:a", "ytmusic:b"]);
+    // A cloud playlist full of repeats arrives once each.
+    let mut fresh = Library::default();
+    let mut cloud = sent.clone();
+    cloud.playlists.get_mut("p").unwrap().tracks = twice;
+    cloud.merge_into(&mut fresh);
+    assert_eq!(fresh.playlists["p"].tracks, vec!["ytmusic:a", "ytmusic:b"]);
+}
+
+#[test]
 fn youtube_import_reads_the_playlist_not_a_mix() {
     use riff_core::provider::collection_target;
     let (url, limit) = collection_target("https://www.youtube.com/watch?v=abc&list=PLx123&index=3&si=z", 1000);

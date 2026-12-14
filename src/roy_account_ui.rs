@@ -421,6 +421,13 @@ impl State {
         self.style_editor.reload();
     }
 
+    /// The server's new balance after Orbs came in some other way (Tết lucky money).
+    pub(super) fn set_orbs(&mut self, orbs: u64) {
+        if self.profile.is_object() {
+            self.profile["orbs"] = orbs.into();
+        }
+    }
+
     pub(super) fn token_str(&self) -> Option<&str> {
         self.token.as_deref()
     }

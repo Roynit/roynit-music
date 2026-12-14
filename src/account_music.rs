@@ -175,11 +175,18 @@ impl Snapshot {
         snapshot
     }
 
+    /// Drops songs the snapshot has no details for, and repeats: an older phone app added some songs twice on every
+    /// sync, until a playlist passed the server's size limit and the library stopped syncing.
     fn retain_references(&mut self) {
-        self.favorites.retain(|id| self.tracks.contains_key(id));
-        self.dislikes.retain(|id| self.tracks.contains_key(id));
+        let tracks = &self.tracks;
+        let keep = |list: &mut Vec<String>| {
+            let mut seen = HashSet::new();
+            list.retain(|id| tracks.contains_key(id) && seen.insert(id.clone()));
+        };
+        keep(&mut self.favorites);
+        keep(&mut self.dislikes);
         for playlist in self.playlists.values_mut() {
-            playlist.tracks.retain(|id| self.tracks.contains_key(id));
+            keep(&mut playlist.tracks);
         }
         self.history
             .retain(|event| self.tracks.contains_key(&event.track_id));

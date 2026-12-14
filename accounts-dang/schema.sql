@@ -49,3 +49,18 @@ CREATE TABLE IF NOT EXISTS top_artists (
   data TEXT NOT NULL,
   updated_at INTEGER NOT NULL
 );
+
+-- Switches the admin flips for every app, such as the event look.
+CREATE TABLE IF NOT EXISTS app_flags (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+-- Tết lucky money each person opened (orbs 0 = empty), to keep it to a few a day.
+CREATE TABLE IF NOT EXISTS lixi_opened (
+  user_id TEXT NOT NULL,
+  day INTEGER NOT NULL,
+  at INTEGER NOT NULL,
+  orbs INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS lixi_opened_user ON lixi_opened(user_id, day);

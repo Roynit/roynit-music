@@ -14,6 +14,7 @@ mod skins;
 mod rooms;
 mod groups_ui;
 mod custom_ui;
+mod holiday;
 mod lyric_fx;
 mod video_bg;
 mod shop_assets;
@@ -426,6 +427,13 @@ struct App {
     startup_state: Arc<AtomicU8>,
     startup_checked: Instant,
     quit_for_update: bool,
+    /// When to ask again whether an event look is on.
+    holiday_due: Instant,
+    /// Whether the first answer has been applied; later changes wait for Refresh.
+    holiday_known: bool,
+    holiday_next: Option<u8>,
+    /// A lucky-money envelope being opened: where, and the server's answer to come.
+    lixi: Option<(egui::Pos2, std::sync::mpsc::Receiver<Result<Value, String>>)>,
     library_filter: String,
     library_sort: usize,
     rename_playlist: String,
@@ -793,6 +801,10 @@ impl App {
             startup_state: Arc::new(AtomicU8::new(0)),
             startup_checked: Instant::now() - Duration::from_secs(10),
             quit_for_update: false,
+            holiday_due: Instant::now(),
+            holiday_known: false,
+            holiday_next: None,
+            lixi: None,
             library_filter: String::new(),
             library_sort: 0,
             rename_playlist: String::new(),
@@ -1002,7 +1014,7 @@ impl App {
                 id.into(),
                 json!({"id":id,"operation":tag,"state":data["state"]}),
             );
-            if tag != "warm" && !tag.starts_with("mixes:") && !tag.starts_with("lyrics-words@") {
+            if tag != "warm" && tag != "holiday" && !tag.starts_with("mixes:") && !tag.starts_with("lyrics-words@") {
                 self.busy = true;
             }
             return;
@@ -1216,6 +1228,15 @@ impl App {
                     self.active_playlist = None;
                     self.page = Page::Favorites;
                     self.status = trf("Added {} songs to Favorites", &[&tracks.len()]);
+                }
+            }
+            "holiday" => {
+                let event = holiday::parse(data["event"].as_str().unwrap_or(""));
+                if !self.holiday_known {
+                    self.holiday_known = true;
+                    holiday::set(event);
+                } else {
+                    self.holiday_next = (event != holiday::current()).then_some(event);
                 }
             }
             "dang" => {
@@ -1449,6 +1470,7 @@ impl App {
                     }
                     Err(error)
                         if tag == "warm"
+                            || tag == "holiday"
                             || tag.starts_with("artistpic/")
                             || tag == "update-silent"
                             || tag == "update-auto"
@@ -1484,6 +1506,7 @@ impl App {
                                 self.mix_loading = false;
                                 self.mix_error = true;
                             } else if tag == "warm"
+                                || tag == "holiday"
                                 || tag.starts_with("artistpic/")
                                 || tag == "update-silent"
                                 || tag == "update-auto"
@@ -2962,6 +2985,7 @@ impl App {
             let center = egui::pos2(art.right() - 30., art.bottom() - 30.);
             play = self.reveal_play(ui, play_id, center, 44., hover, &format!("Play {title}"));
         }
+        holiday::cap(ui, open.id, rect);
         (rect, open.clicked(), play)
     }
     /// Card side for `count` cards in the space left, keeping at most `max_columns` per row.
@@ -3117,7 +3141,7 @@ impl App {
         };
         let accent = ctx.style().visuals.selection.bg_fill;
         let on_accent = ctx.style().visuals.selection.stroke.color;
-        egui::TopBottomPanel::bottom("player")
+        let bar = egui::TopBottomPanel::bottom("player")
             .frame(
                 egui::Frame::new()
                     .fill(background)
@@ -3177,6 +3201,52 @@ impl App {
                         });
                     });
             });
+        holiday::bar(ctx, bar.response.rect);
+        self.lucky_money(ctx, bar.response.rect);
+    }
+    /// Tết lucky money: an envelope drops while music plays; the server decides what is inside and keeps it to
+    /// a few a day, so it never pays better than listening.
+    fn lucky_money(&mut self, ctx: &egui::Context, bar: egui::Rect) {
+        let token = self.roy_account.token_str().map(str::to_owned);
+        let playing = token.is_some() && self.player["playing"] == true;
+        if let Some(at) = holiday::lixi(ctx, bar, playing)
+            && let Some(token) = token
+            && self.lixi.is_none()
+        {
+            let (tx, rx) = std::sync::mpsc::channel();
+            self.lixi = Some((at, rx));
+            let repaint = ctx.clone();
+            std::thread::spawn(move || {
+                let answer = reqwest::blocking::Client::new()
+                    .post(format!("{}/lixi", riff_core::dang::base()))
+                    .bearer_auth(token)
+                    .timeout(Duration::from_secs(10))
+                    .send()
+                    .map_err(|_| tr("Could not reach Roynit.").to_owned())
+                    .and_then(|r| r.json::<Value>().map_err(|_| tr("Could not reach Roynit.").to_owned()));
+                let _ = tx.send(answer);
+                repaint.request_repaint();
+            });
+        }
+        let Some((at, rx)) = &self.lixi else { return };
+        let Ok(answer) = rx.try_recv() else { return };
+        let at = *at;
+        self.lixi = None;
+        let (text, win) = match answer {
+            Ok(v) if v["orbs"].as_u64().is_some_and(|n| n > 0) => {
+                if let Some(balance) = v["balance"].as_u64() {
+                    self.roy_account.set_orbs(balance);
+                }
+                (format!("+{} Orbs", v["orbs"]), true)
+            }
+            Ok(v) if v["orbs"] == 0 => (tr("Better luck next time").to_owned(), false),
+            Ok(v) if v["reason"] == "today" => (tr("That's all the lucky money for today").to_owned(), false),
+            Ok(v) if v["reason"] == "soon" => (tr("More lucky money in a few minutes").to_owned(), false),
+            Ok(v) if v["reason"] == "over" => (tr("This envelope has gone").to_owned(), false),
+            Ok(_) => (tr("Could not open the envelope").to_owned(), false),
+            Err(error) => (error, false),
+        };
+        holiday::reveal(ctx, at, text, win);
     }
     fn now_playing(
         &mut self,
@@ -3883,6 +3953,9 @@ impl App {
             )
             .show_animated(ctx, open, |ui| {
                 Self::panel_card(ui, 16, |ui| {
+                    let corner = ui.max_rect().right_top() + egui::vec2(14., -14.);
+                    holiday::sprig(ui.painter(), corner, 2.85, 46.);
+                    holiday::sprig(ui.painter(), corner, 1.85, 34.);
                     ui.horizontal(|ui| {
                         for (tab, label) in [(Page::Queue, tr("Up next")), (Page::Lyrics, tr("Lyrics"))] {
                             if Self::tab(ui, label, page == tab, 18.).clicked() {
@@ -4483,6 +4556,9 @@ impl App {
             )
             .show(ctx, |ui| {
                 Self::panel_card(ui, 12, |ui| {
+                    let corner = ui.max_rect().left_top() - egui::vec2(10., 10.);
+                    holiday::sprig(ui.painter(), corner, 0.25, 44.);
+                    holiday::sprig(ui.painter(), corner, 1.3, 34.);
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(tr("Your library")).size(17.).bold());
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -5199,18 +5275,24 @@ impl App {
                     |ui| {
                         let edge = ui.cursor().left();
                         self.app_menu(ui);
-                        ui.label(
+                        let logo = ui.label(
                             RichText::new("ROY MUSIC")
                                 .size(13.)
                                 .bold()
                                 .extra_letter_spacing(2.),
                         );
+                        holiday::hat(ui.painter(), logo.rect.left_top() + egui::vec2(5., 2.), 0.85, -0.4);
+                        holiday::sprig(ui.painter(), logo.rect.right_center() + egui::vec2(2., 2.), 0.35, 20.);
                         #[cfg(windows)]
                         let caption_left = ui.cursor().left() + 5.;
                         let field_width = (ctx.content_rect().width() * 0.34).clamp(310., 435.);
                         let group_width = field_width + 64. + 48.;
                         let start = (ctx.content_rect().center().x - group_width / 2.)
                             .max(edge + Self::LIBRARY_WIDTH);
+                        // Lights hang in the empty stretches either side of the search field.
+                        let top = ctx.content_rect().top();
+                        holiday::lights(ui.painter(), logo.rect.right() + 30., start - 6., top);
+                        holiday::lights(ui.painter(), start + group_width + 6., ctx.content_rect().right() - 190., top);
                         ui.add_space((start - ui.cursor().left()).max(0.));
                         self.friends_button(ui);
                         self.home_button(ui);
@@ -7129,6 +7211,7 @@ impl App {
         }
         let painter = ui.painter().with_clip_rect(full);
         painter.add(egui::Shape::mesh(mesh));
+        holiday::drift(&painter, egui::Id::new("holiday-wave"), &edge, 6., true);
         painter.add(egui::Shape::line(
             edge,
             egui::Stroke::new(1.2_f32, Color32::from_rgba_unmultiplied(ink, ink, ink, 50)),
@@ -7156,6 +7239,27 @@ impl App {
             self.mix_error = false;
             self.send("mixes", "music.mixes", json!({}));
         }
+    }
+
+    fn holiday_banner(&mut self, ctx: &egui::Context) {
+        let Some(event) = self.holiday_next else { return };
+        let on = event != 0;
+        let visuals = &ctx.style().visuals;
+        let (fill, ink) = (visuals.selection.bg_fill, visuals.selection.stroke.color);
+        egui::TopBottomPanel::top("holiday_banner")
+            .frame(egui::Frame::new().fill(fill).inner_margin(egui::Margin::symmetric(16, 6)))
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    let text = if on { tr("A new look for the season is ready") } else { tr("The season's look has ended") };
+                    ui.label(RichText::new(text).color(ink).bold());
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.add(egui::Button::new(RichText::new(tr("Refresh")).bold()).corner_radius(14)).clicked() {
+                            holiday::set(event);
+                            self.holiday_next = None;
+                        }
+                    });
+                });
+            });
     }
 
     fn greeting() -> &'static str {
@@ -7347,6 +7451,7 @@ impl App {
                             &format!("Play {}", pick.title),
                         );
                     }
+                    holiday::cap(ui, response.id, rect);
                     if response.hovered() {
                         hovered = pick.cover.as_deref().and_then(|c| self.cover_glow(&ctx, c));
                     }
@@ -7367,6 +7472,9 @@ impl App {
             .map_or(Color32::from_rgb(34, 74, 54), |c| {
                 c.lerp_to_gamma(crate::skins::shade(0), 0.5)
             });
+        if holiday::on() {
+            self.home_tint = holiday::tint();
+        }
         match chosen {
             Some(Go::Page(page)) => self.navigate(page),
             Some(Go::Mix(i)) => {
@@ -7865,7 +7973,10 @@ impl App {
             } else {
                 self.page.title()
             };
-            ui.label(RichText::new(title).size(32.).bold());
+            let heading = ui.label(RichText::new(title).size(32.).bold());
+            if self.page == Page::Home {
+                holiday::candle(ui.painter(), heading.rect.right_bottom() + egui::vec2(34., -8.));
+            }
             ui.add_space(6.);
         }
         match self.page {
@@ -8344,6 +8455,13 @@ impl eframe::App for App {
             }
         }
         ctx.request_repaint_after(std::time::Duration::from_secs(60));
+        // A debug build can force a look on to try it without the server: ROY_HOLIDAY=tet, or anything else for Christmas.
+        if cfg!(debug_assertions) && let Some(name) = std::env::var_os("ROY_HOLIDAY") {
+            holiday::set(holiday::parse(&name.to_string_lossy()).max(1));
+        } else if Instant::now() >= self.holiday_due {
+            self.holiday_due = Instant::now() + Duration::from_secs(10 * 60);
+            self.send("holiday", "dang.event", json!({}));
+        }
         // eframe shows the window after its first frame; a quiet start hides it again straight away.
         if self.quiet_frames > 0 {
             self.quiet_frames -= 1;
@@ -8542,6 +8660,7 @@ impl eframe::App for App {
             return;
         }
         image_cache::prefetch(ctx, self.social.friends.iter().filter_map(|f| self.social.avatar_uri(&f.person)).chain(self.social.suggestions.iter().filter_map(|p| self.social.avatar_uri(p))));
+        self.holiday_banner(ctx);
         self.player_bar(ctx);
         self.search_bar(ctx);
         if self.page == Page::Friends {
@@ -8550,6 +8669,7 @@ impl eframe::App for App {
             self.side_panel(ctx);
         }
         self.navigation(ctx);
+        holiday::sky(ctx, !self.appearance.reduced_motion);
         let right: i8 = if self.side_visible { 20 } else { 24 };
         egui::CentralPanel::default()
             .frame(

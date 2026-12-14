@@ -1,6 +1,6 @@
 [package]
 name = "riff-core"
-version = "0.5.9"
+version = "0.6.0"
 edition = "2024"
 build = "build.rs"
 license = "MIT"
@@ -51,7 +51,7 @@ discord-rich-presence = "1.1"
 fs2 = "0.4"
 flate2 = "1"
 eframe = { version = "0.33.3", default-features = false, features = ["glow", "default_fonts", "accesskit", "x11", "wayland"], optional = true }
-egui_extras = { version = "0.33.3", features = ["image", "http"], optional = true }
+egui_extras = { version = "0.33.3", features = ["image", "http", "file"], optional = true }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"], optional = true }
 rfd = { version = "0.15", optional = true }
 open = { version = "5", optional = true }

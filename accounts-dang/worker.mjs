@@ -10,6 +10,10 @@ const ITEMS = [
   ...EFFECTS.map((x) => ({ id: x.id, kind: "lyric_fx", name: x.name || x.id, price: x.price, variants: x.variants.map((v) => v[0]) })),
 ];
 const now = () => Math.floor(Date.now() / 1000);
+// Lucky money: the chance in 100 that an envelope holds anything, and what it may hold (equally likely each).
+const LIXI_CHANCE = 45;
+const LIXI_PRIZES = [5, 5, 5, 5, 10, 10, 10, 20, 20, 50];
+const LIXI_DAILY = 5;
 const hex = (b) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
 const digest = async (t) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)));
 const reply = (body, status = 200) => Response.json(body, { status, headers: { "cache-control": "no-store", "x-content-type-options": "nosniff" } });
@@ -74,6 +78,11 @@ async function route(request, env) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/^\/api\/dang/, "") || "/";
   const get = request.method === "GET";
+  // An event look (Christmas, or Tet for the Lunar New Year) the admin switches on for everyone. Apps ask when they open and every few minutes.
+  if (path === "/event" && get) {
+    const row = await env.DB.prepare("SELECT value FROM app_flags WHERE key='event'").first();
+    return reply({ event: row?.value || "" });
+  }
   if (path === "/tracks" && get) {
     const rows = await env.DB.prepare("SELECT * FROM dang_tracks ORDER BY added_at DESC, id").all();
     return reply({ tracks: rows.results.map((r) => view(env, r)) });
@@ -129,6 +138,27 @@ async function route(request, env) {
     else await env.DB.prepare("DELETE FROM frame_worn WHERE user_id=?").bind(userId).run();
     return reply({ id: userId, font, effect, color, frame });
   }
+  // Tết lucky money: a red envelope the PC app drops now and then while music plays. Kept small on purpose so
+  // listening (the quests) stays the real way to earn Orbs: at most LIXI_DAILY a day, 10 minutes apart, often empty.
+  if (path === "/lixi" && request.method === "POST") {
+    const userId = await signedIn(request, env);
+    const flag = await env.DB.prepare("SELECT value FROM app_flags WHERE key='event'").first();
+    if (flag?.value !== "tet") return reply({ reason: "over" }, 409);
+    const at = now(), day = Math.floor((at + 7 * 3600) / 86400); // a Vietnam day
+    const roll = crypto.getRandomValues(new Uint32Array(2));
+    const won = roll[0] % 100 < LIXI_CHANCE ? LIXI_PRIZES[roll[1] % LIXI_PRIZES.length] : 0;
+    // One statement checks both limits and records the envelope, so two clicks at once cannot both get through.
+    const opened = await env.DB.prepare("INSERT INTO lixi_opened(user_id,day,at,orbs) SELECT ?1,?2,?3,?4 WHERE (SELECT COUNT(*) FROM lixi_opened WHERE user_id=?1 AND day=?2) < ?5 AND NOT EXISTS (SELECT 1 FROM lixi_opened WHERE user_id=?1 AND at > ?3 - 600)")
+      .bind(userId, day, at, won, LIXI_DAILY).run();
+    const count = (await env.DB.prepare("SELECT COUNT(*) AS n FROM lixi_opened WHERE user_id=? AND day=?").bind(userId, day).first()).n;
+    if (!opened.meta.changes) return reply({ reason: count >= LIXI_DAILY ? "today" : "soon" }, 429);
+    if (won) await env.DB.batch([
+      env.DB.prepare("UPDATE users SET orbs=orbs+? WHERE id=?").bind(won, userId),
+      env.DB.prepare("INSERT INTO orb_log(user_id,delta,reason,at) VALUES (?,?,?,?)").bind(userId, won, "lixi", at),
+    ]);
+    const me = await env.DB.prepare("SELECT orbs FROM users WHERE id=?").bind(userId).first();
+    return reply({ orbs: won, balance: me?.orbs ?? 0, left: LIXI_DAILY - count });
+  }
   if (path === "/names/shop" && get) {
     const prices = await namePrices(env);
     const userId = await signedIn(request, env).catch(() => null);
@@ -163,6 +193,12 @@ async function route(request, env) {
   }
   if (!path.startsWith("/admin")) throw new HttpError(404, "Not found.");
   await admin(request, env);
+  if (path === "/admin/event" && request.method === "PUT") {
+    const b = await request.json().catch(() => ({}));
+    const event = ["christmas", "tet"].includes(b.event) ? b.event : "";
+    await env.DB.prepare("INSERT INTO app_flags(key,value) VALUES ('event',?1) ON CONFLICT(key) DO UPDATE SET value=?1").bind(event).run();
+    return reply({ event });
+  }
   if (path === "/admin/tracks" && request.method === "POST") {
     const form = await request.formData();
     const audio = form.get("audio"), cover = form.get("cover");

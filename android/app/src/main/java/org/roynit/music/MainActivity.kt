@@ -30,6 +30,7 @@ import org.json.JSONObject
  * over them. Closing the app does not stop the music; that lives in PlaybackService.
  */
 class MainActivity : Activity(), SongHost {
+    private companion object { var answered = false }
     private lateinit var shell: LinearLayout
     private lateinit var frame: FrameLayout
     private lateinit var home: HomePage
@@ -54,10 +55,17 @@ class MainActivity : Activity(), SongHost {
     private val navItems = ArrayList<Pair<ImageView, TextView>>()
     private var selected = 0
     private var contextPlaylist: Playlist? = null
+    /** Whether this screen was built with the Christmas look, and the layer that draws it. */
+    /** The event look this screen was built with: "christmas", "tet" or "". */
+    private var festive = ""
+    private var snowLayer: HolidayView? = null
+    private var holidayBar: TextView? = null
+    private var holidayAsked = 0L
     private val ticker = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() {
             progress()
+            if (System.currentTimeMillis() - holidayAsked > 10 * 60_000) askHoliday()
             ticker.postDelayed(this, 500)
         }
     }
@@ -96,10 +104,13 @@ class MainActivity : Activity(), SongHost {
         Library.load(this)
         Account.load(this)
         Sync.load(this)
+        Sync.refused = { say(it) }
         Downloads.load(this)
         Sync.now()
         Notifier.start(this)
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        festive = Holiday.event(this)
+        Holiday.tet = festive == "tet"
         setContentView(build())
         Skins.changed = { recreate() }
         // The system bars take the skin's colour, with dark icons on light skins.
@@ -188,6 +199,13 @@ class MainActivity : Activity(), SongHost {
         shell = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(updateBanner())
+            addView(label(13f, Ui.CHROME, bold = true).apply {
+                gravity = Gravity.CENTER
+                background = roundRect(Ui.GREEN, 0)
+                setPadding(dp(12), dp(9), dp(12), dp(9))
+                visibility = View.GONE
+                holidayBar = this
+            })
             addView(frame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
             addView(mini, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(dp(8), 0, dp(8), dp(4)) })
             addView(buildNav())
@@ -195,6 +213,11 @@ class MainActivity : Activity(), SongHost {
         nowPlaying = NowPlayingView(this, this) { }
         root.addView(shell, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         root.addView(nowPlaying, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        if (festive.isNotEmpty()) {
+            // Over the full player too; the bank on the mini player hides while that is open.
+            snowLayer = HolidayView(this, { if (nowPlaying.isOpen) null else mini }) { !nowPlaying.isOpen }
+            root.addView(snowLayer, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
         detail = DetailView(this, this)
         // Inside the page area, so the player bar and the tabs stay in reach while a page is open.
         frame.addView(detail, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -270,6 +293,31 @@ class MainActivity : Activity(), SongHost {
         // An app left open all day (music playing) still hears about a new version.
         bar.postDelayed(object : Runnable { override fun run() { lookForUpdate(); bar.postDelayed(this, 21 * 60_000L) } }, 21 * 60_000L)
         return bar
+    }
+
+    /** The first answer after the app opens is applied at once; a later change waits for Refresh. */
+    private fun askHoliday() {
+        holidayAsked = System.currentTimeMillis()
+        Holiday.ask { on ->
+            val shown = on.isNotEmpty()
+            val first = !answered
+            answered = true
+            when {
+                isDestroyed -> Unit
+                on == festive -> holidayBar?.visibility = View.GONE
+                first -> { Holiday.save(this, on); recreate() }
+                else -> holidayBar?.run {
+                    text = tr(if (shown) "A new look for the season is ready - tap to refresh" else "The season's look has ended - tap to refresh")
+                    setOnClickListener { Holiday.save(this@MainActivity, on); recreate() }
+                    visibility = View.VISIBLE
+                }
+            }
+        }
+    }
+
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        snowLayer?.touch(event.x, event.y)
+        return super.dispatchTouchEvent(event)
     }
 
     private fun buildNav(): View {

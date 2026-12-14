@@ -1,5 +1,5 @@
 # Roy Music for Android
 
-- When a song cannot be played, the app retries it once and stays on it with a message, instead of skipping through the queue.
-- A song stuck loading is restarted, and a connection cut in the middle of a song is no longer treated as the end of it.
-- Broken stream links are dropped, and playback starts with less buffering.
+- Fixed a sync bug that could empty your library: a library file the phone cannot read is set aside instead of being taken as "everything deleted", and an empty phone library never replaces songs kept on your account.
+- Fixed playlists and likes growing a copy of the same song on every sync, which made large libraries stop syncing. If your library is ever turned down by the server, the app now tells you.
+- Christmas and Tết looks, switched on for everyone by Roynit when the season comes.

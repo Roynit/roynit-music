@@ -1100,6 +1100,7 @@ impl Engine {
                 "autoplay.fill",
                 "music.mixes",
                 "dang.shelf",
+                "dang.event",
                 "music.home",
                 "music.charts",
                 "music.browse",
@@ -1139,6 +1140,7 @@ impl Engine {
                     mixes::account_mixes(&youtube::Music{client:&client,cookies:providers.cookies.as_ref()}, google_token.as_deref(), &mix_taste)
                 }),
                 "dang.shelf" => dang::shelf(&client, &root),
+                "dang.event" => dang::event(&client),
                 "music.home" => youtube::Music{client:&client,cookies:providers.cookies.as_ref()}.home(),
                 "music.charts" => youtube::Music{client:&client,cookies:providers.cookies.as_ref()}.charts(),
                 "music.browse" => youtube::Music{client:&client,cookies:providers.cookies.as_ref()}.browse(text(&params,"id")?,params["params"].as_str()),
@@ -1732,6 +1734,7 @@ impl Engine {
             | "music.browse"
             | "music.mixes"
             | "dang.shelf"
+            | "dang.event"
             | "recommendations.radio" => self.submit_job(&json!({"operation":command,"params":p})),
             "radio.personal"=>{
                 let ids:Vec<_>=if p["kind"]=="favorites"{self.store.data.favorites.clone()}else{self.store.data.history.iter().rev().take(20).map(|h|h.track_id.clone()).collect()};
@@ -2494,6 +2497,7 @@ pub const COMMANDS: &[&str] = &[
     "mix.apply",
     "dang.play",
     "dang.shelf",
+    "dang.event",
     "music.mixes",
     "playlist.delete",
     "playlist.reorder",
