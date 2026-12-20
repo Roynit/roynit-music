@@ -351,6 +351,9 @@ impl Social {
         std::thread::spawn(move || {
             let result = (|| {
                 let mut request = client.request(method, address).bearer_auth(token);
+                if matches!(path.as_str(), "/shop" | "/shop/buy" | "/me/equip") {
+                    request = request.header("X-Roy-Lyric-Renderer", "frost-bell-1");
+                }
                 if let Some(body) = body {
                     request = request.json(&body);
                 }

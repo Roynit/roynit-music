@@ -41,6 +41,9 @@ object Account {
         http.connectTimeout = 10_000
         http.readTimeout = 20_000
         token?.let { http.setRequestProperty("Authorization", "Bearer $it") }
+        if (path == "/shop" || path == "/shop/buy" || path == "/me/equip") {
+            http.setRequestProperty("X-Roy-Lyric-Renderer", "frost-bell-1")
+        }
         if (write != null) {
             http.doOutput = true
             http.setRequestProperty("Content-Type", type)

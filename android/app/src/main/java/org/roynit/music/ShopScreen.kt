@@ -405,7 +405,7 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
         if (list.size % 2 == 1) row!!.addView(View(c), LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = c.dp(6) })
     }
 
-    private fun tierColor(tier: String) = when (tier) { "rare" -> 0xFF6EB6FF.toInt(); "epic" -> 0xFFC08BFF.toInt(); else -> Ui.MUTED }
+    private fun tierColor(tier: String) = when (tier) { "rare" -> 0xFF6EB6FF.toInt(); "epic" -> 0xFFC08BFF.toInt(); "winter" -> 0xFFB0E4F5.toInt(); else -> Ui.MUTED }
 
     /** A small tag on a shop picture. */
     private fun badge(text: String, color: Int) = c.label(12f, color, bold = true).apply {
@@ -477,7 +477,7 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
                 stage.addView(EffectView(c).apply { show(item, variant) }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             }
         }
-        if (item.tier == "rare" || item.tier == "epic") stage.addView(badge(item.tier.uppercase(), tierColor(item.tier)), FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START).apply { setMargins(c.dp(8), c.dp(8), 0, 0) })
+        if (item.tier == "rare" || item.tier == "epic" || item.tier == "winter") stage.addView(badge(item.tier.uppercase(), tierColor(item.tier)), FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START).apply { setMargins(c.dp(8), c.dp(8), 0, 0) })
         if (owns) stage.addView(object : View(c) {
             override fun onDraw(canvas: Canvas) {
                 val d = resources.displayMetrics.density

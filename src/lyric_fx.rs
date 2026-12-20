@@ -812,6 +812,11 @@ pub fn dump_frames(dir: std::path::PathBuf) -> eframe::Result {
                 let (x, y, size, width) = self.at;
                 let index = riff_core::lyrics::active(&self.lines, now, 0.).unwrap_or(0);
                 let (at, width, size) = (rect.min + egui::vec2(x, y) * k, width * k, size * k);
+                 if std::env::var("ROY_FX").is_ok_and(|fx| fx == "lfx_frost_bell") {
+                     let words = words_of(&self.lines, index, 10.);
+                     paint_frost(ui, &words, now, at - egui::vec2(0., size * 0.66), width, size, true, std::env::var("ROY_FX_WRAP").as_deref() == Ok("1"), false);
+                     return;
+                 }
                 // ROY_FX_FOCUS=<RRGGBB> renders Velvet Focus in that colour instead of glitch.
                 match std::env::var("ROY_FX_FOCUS").ok().and_then(|h| u32::from_str_radix(&h, 16).ok()) {
                     Some(hex) => paint_focus_stage(ui, color(hex), &self.lines, index, now, at, width, size, 10., false, std::env::var("ROY_FX_WRAP").is_ok_and(|v| v == "1")),
@@ -853,6 +858,12 @@ pub fn dump_frames(dir: std::path::PathBuf) -> eframe::Result {
                 Line { time: i as f64 * 4.5, text: (*text).into(), words }
             }).collect();
     }
+    if std::env::var("ROY_FX").as_deref() == Ok("lfx_frost_bell") {
+        lines = vec![
+            line(&[("Tuy\u{1ebf}t", 9), ("r\u{1a1}i", 24), ("tr\u{00ea}n", 39), ("vai", 55), ("em", 70)]),
+            line(&[("Chu\u{00f4}ng", 96), ("ng\u{00e2}n", 110), ("gi\u{1eef}a", 123), ("tr\u{1edd}i", 137), ("\u{0111}\u{00ea}m", 151)]),
+        ];
+    }
     let at: Vec<f32> = std::env::var("ROY_FX_AT").unwrap_or_else(|_| "182,358,20,210".into()).split(',').filter_map(|v| v.trim().parse().ok()).collect();
     let options = eframe::NativeOptions { viewport: egui::ViewportBuilder::default().with_inner_size([960., 720.]).with_resizable(false), ..Default::default() };
     eframe::run_native(
@@ -874,6 +885,112 @@ pub fn dump_frames(dir: std::path::PathBuf) -> eframe::Result {
     )
 }
 
+const FROST: Color32 = Color32::from_rgb(240, 248, 255);
+const FROST_PAST: Color32 = Color32::from_rgb(230, 236, 244);
+const FROST_STEEL: Color32 = Color32::from_rgb(169, 204, 231);
+
+pub fn frost_active(lines: &[Line], now: f64) -> Option<usize> {
+    lines.iter().rposition(|line| line.words.iter().find(|w| !w.text.trim().is_empty()).map_or(line.time, |w| w.time) <= now)
+}
+const FROST_ICE: Color32 = Color32::from_rgb(192, 240, 254);
+
+/// Same timing/palette as the approved blue-only mockup. Only the alpha-masked stroke receives the sweep.
+fn frost_ink(x: f32, t: f32) -> Color32 {
+    let shift = smooth((t - 0.035) / 0.30) * 1.35 - 0.14;
+    let wake = FROST.lerp_to_gamma(FROST_PAST, smooth((t - 0.34) / 0.18));
+    let front = (1. - (shift - x).abs() * 17.).max(0.) * 0.73 * (1. - smooth((t - 0.29) / 0.16));
+    FROST_STEEL.lerp_to_gamma(wake, ((shift - x) * 8.).clamp(0., 1.)).lerp_to_gamma(FROST_ICE, front)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn paint_frost(ui: &egui::Ui, words: &[Word], now: f64, origin: egui::Pos2, width: f32, size: f32, center: bool, wrap: bool, calm: bool) -> egui::Vec2 {
+    let font = egui::FontId::new(size, serif_bold());
+    // Pre-measure full phrases; drawing only due words keeps the position of earlier words fixed.
+    let all = words;
+    let (mut placed, used) = if wrap {
+        let mut layout = Vec::new();
+        let mut used = egui::Vec2::ZERO;
+        for range in split_phrases(all, &|part| place(ui, part, &font, width, true, egui::Pos2::ZERO).1.y <= size * 1.32) {
+            let (row, extent) = place(ui, &all[range], &font, f32::MAX, center, origin + egui::vec2(0., used.y));
+            layout.extend(row);
+            used.x = used.x.max(extent.x);
+            used.y += size * 1.32;
+        }
+        (layout, used)
+    } else { place(ui, all, &font, width, center, origin) };
+    // Reserve and centre the entire real line, including on narrow phones/side panes. Later
+    // words only affect their invisible slots; previous ones neither move nor disappear.
+    let middle = (used.y - size * 1.32).max(0.) / 2.;
+    for word in &mut placed { word.pos.y -= middle; }
+    let painter = ui.painter();
+    for (i, word) in placed.iter().enumerate() {
+        if now < word.time { continue; }
+        let t = (now - word.time) as f32;
+        if calm || t >= 0.64 {
+            let ink = if calm && t < 0.52 { FROST } else { FROST_PAST };
+            shadow(painter, word, 1.);
+            painter.galley_with_override_text_color(word.pos, word.galley.clone(), ink);
+            continue;
+        }
+        let width = word.galley.size().x.max(1.);
+        let mut mesh = text_mesh(ui, std::slice::from_ref(word), FROST, |p, _| p);
+        // Egui's one rectangle per glyph uses the shared font atlas. Moving quads protects the actual shape;
+        // horizontal proximity also keeps Vietnamese marks attached while adjacent glyphs settle in sequence.
+        let seed = (word.time * 1000.) as u32 ^ (i as u32).wrapping_mul(93);
+        let count = mesh.vertices.len() / 4;
+        if count > 0 {
+            for j in 0..19.min(count as u32 + 9) {
+                let n = ((rnd(seed, 21 + j * 7) * count as f32) as usize).min(count - 1);
+                let q = &mesh.vertices[n * 4..n * 4 + 4];
+                let low = q.iter().map(|v| v.pos.y).fold(f32::MAX, f32::min);
+                let high = q.iter().map(|v| v.pos.y).fold(f32::MIN, f32::max);
+                let x = (q[0].pos.x + q[2].pos.x) * 0.5;
+                let side = if x < word.pos.x + width * 0.5 { -1. } else { 1. };
+                let age = t - (0.022 + (j % 5) as f32 * 0.018);
+                if !(0.0..0.55).contains(&age) { continue; }
+                let u = age / 0.55;
+                let vx = size * (0.22 + 1.42 * rnd(seed, 52 + j * 7)) * side;
+                let from_below = j % 3 == 1;
+                let vy = size * if from_below { 0.37 } else { -0.82 - rnd(seed, 61 + j * 7) * 0.6 };
+                let at = egui::pos2(x + vx * u * (1. - 0.49 * u), (if from_below { high } else { low }) + vy * u + size * u * u * 0.72);
+                let ink = alpha(FROST.lerp_to_gamma(FROST_ICE, rnd(seed, 72 + j)), (1. - u).powf(1.55) * (age / 0.042).min(1.) * 0.91);
+                let r = size * (if j % 4 == 0 { 0.099 } else { 0.019 + 0.022 * rnd(seed, 93 + j) }) * (1. - 0.36 * u);
+                if j % 4 == 0 && size >= 20. {
+                    for arm in 0..3 {
+                        let angle = arm as f32 * std::f32::consts::PI / 3. + rnd(seed, j + 144) + u * 0.4;
+                        let d = egui::vec2(angle.cos(), angle.sin()) * r;
+                        painter.line_segment([at - d, at + d], egui::Stroke::new((size * 0.015).max(0.55), ink));
+                    }
+                } else {
+                    painter.circle_filled(at, r.max(0.45), ink);
+                }
+            }
+        }
+        // First frame is already sharply readable. Only position and tint change.
+        let lift = |x: f32| size * 0.13 * (1. - smooth((t - x * 0.037) / (0.15 + x * 0.035)));
+        for q in mesh.vertices.chunks_mut(4) {
+            let x = ((q.iter().map(|v| v.pos.x).sum::<f32>() / q.len() as f32 - word.pos.x) / width).clamp(0., 1.);
+            for v in q {
+                v.pos.y += lift(x);
+                v.color = frost_ink((v.pos.x - word.pos.x) / width, t);
+            }
+        }
+        let fade = 1. - smooth((t - 0.13) / 0.28);
+        shadow(painter, &Placed { galley: word.galley.clone(), pos: word.pos + egui::vec2(0., lift(0.5)), time: word.time }, 1.);
+        if fade > 0.02 {
+            let d = (size * 0.027).clamp(0.55, 2.);
+            for offset in [egui::vec2(-d, 0.), egui::vec2(d, 0.), egui::vec2(0., -d), egui::vec2(0., d)] {
+                let mut rim = mesh.clone();
+                rim.translate(offset);
+                rim.vertices.iter_mut().for_each(|v| v.color = alpha(Color32::from_rgb(123, 205, 246), fade * 0.66));
+                painter.add(egui::Shape::mesh(rim));
+            }
+        }
+        painter.add(egui::Shape::mesh(mesh));
+    }
+    used
+}
+
 /// A soft shadow under light words, so they read over any background.
 fn shadow(painter: &egui::Painter, word: &Placed, a: f32) {
     painter.galley_with_override_text_color(word.pos + egui::vec2(0., 2.), word.galley.clone(), Color32::from_black_alpha((150. * a) as u8));
@@ -889,6 +1006,9 @@ pub fn paint_line(ui: &egui::Ui, fx: &str, words: &[Word], now: f64, origin: egu
     }
     let ink = color(look.variants[variant].2);
     let motion = motion(look.id);
+    if motion == "lfx_frost_bell" {
+        return paint_frost(ui, words, now, origin, width, size, center, wrap, ui.ctx().style().animation_time == 0.);
+    }
     let family = if motion == "lfx_glitch" || motion == "lfx_focus" { serif_bold() } else if motion == "lfx_rise" { serif() } else { egui::FontFamily::Name("bold".into()) };
     let font = egui::FontId::new(size, family);
     // On the stage every effect shows only the words sung so far, so the line re-centres as it grows, like a subtitle.
@@ -968,7 +1088,7 @@ pub fn paint_line(ui: &egui::Ui, fx: &str, words: &[Word], now: f64, origin: egu
 
 /// The space a line takes with an effect, before drawing it (to centre it on the stage).
 pub fn measure(ui: &egui::Ui, fx: &str, words: &[Word], width: f32, size: f32) -> egui::Vec2 {
-    let family = if matches!(motion(fx), "lfx_glitch" | "lfx_focus") { serif_bold() } else if motion(fx) == "lfx_rise" { serif() } else { egui::FontFamily::Name("bold".into()) };
+    let family = if matches!(motion(fx), "lfx_glitch" | "lfx_focus" | "lfx_frost_bell") { serif_bold() } else if motion(fx) == "lfx_rise" { serif() } else { egui::FontFamily::Name("bold".into()) };
     place(ui, words, &egui::FontId::new(size, family), width, true, egui::Pos2::ZERO).1
 }
 
@@ -1479,19 +1599,23 @@ impl App {
             let width = place.width.min(1040.);
             let size = ((rect.height() * 0.05).clamp(26., 56.) * place.size).max(18.);
             // Glitch is always centred (in the background's column), so a new line comes out where the last collapsed.
-            let glitch_left = place.left && matches!(motion(&fx), "lfx_glitch" | "lfx_focus");
+            let glitch_left = place.left && matches!(motion(&fx), "lfx_glitch" | "lfx_focus" | "lfx_frost_bell");
             let center = if glitch_left { place.at + egui::vec2(width / 2., 0.) } else { place.at };
             let centred = !place.left || glitch_left;
             if motion(&fx) == "lfx_flow" && !self.lyric_lines.is_empty() {
                 let left = if place.left { center.x } else { center.x - width / 2. };
                 paint_flow_stage(ui, &self.lyric_lines, now, egui::pos2(left, center.y - size * 0.66), width, size, duration, self.appearance.reduced_motion, self.lyric_word_mode);
             } else if !self.lyric_lines.is_empty() {
+                let index = if motion(&fx) == "lfx_frost_bell" { frost_active(&self.lyric_lines, now) } else { index };
                 if let Some(i) = index {
                     if fx == CLASSIC {
                         paint_classic_stage(ui, &self.lyric_lines, i, now, center, width, size, duration, centred);
                     } else {
                         if motion(&fx) == "lfx_glitch" {
                             paint_glitch_stage(ui, &fx, &self.lyric_lines, i, now, center, width, size, duration, self.appearance.reduced_motion, self.lyric_styles.wrap());
+                        } else if motion(&fx) == "lfx_frost_bell" {
+                            let words = words_of(&self.lyric_lines, i, duration);
+                            paint_frost(ui, &words, now, center - egui::vec2(0., size * 0.66), width, size, centred, self.lyric_styles.wrap(), self.appearance.reduced_motion);
                         } else if motion(&fx) == "lfx_focus" {
                             paint_focus_stage(ui, variant_color(&fx), &self.lyric_lines, i, now, center, width, size, duration, self.appearance.reduced_motion, self.lyric_styles.wrap());
                         } else {

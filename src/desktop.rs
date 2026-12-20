@@ -4355,6 +4355,16 @@ impl App {
             let index = riff_core::lyrics::active(&self.lyric_lines, now, self.lyric_offset);
             now += self.lyric_offset;
             let effect = self.lyric_look().0;
+            if lyric_fx::motion(&effect) == "lfx_frost_bell" {
+                let size = active_size;
+                let width = ui.available_width();
+                let (rect, _) = ui.allocate_exact_size(egui::vec2(width, size * 4.2), egui::Sense::hover());
+                if let Some(i) = lyric_fx::frost_active(&self.lyric_lines, now) {
+                    let words = lyric_fx::words_of(&self.lyric_lines, i, duration);
+                    lyric_fx::paint_frost(ui, &words, now, rect.center_top() + egui::vec2(0., size * 0.74), width, size, true, self.lyric_styles.wrap(), reduced_motion);
+                }
+                return;
+            }
             let flow = lyric_fx::motion(&effect) == "lfx_flow";
             let flow_gap = if flow { lyric_fx::flow_gap(&self.lyric_lines, now, duration) } else { None };
             let flow_index = flow_gap.map(|g| g.0).or(index).unwrap_or(0);

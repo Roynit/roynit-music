@@ -1,3 +1,8 @@
+# Roy Music Windows 0.6.3
+
+- Thêm hiệu ứng lyrics Chuông Băng với chữ xanh băng, quét sáng theo nhịp và tuyết nhẹ.
+- Hỗ trợ nhãn WINTER, xuống dòng và chế độ giảm chuyển động.
+
 # Roy Music Windows 0.6.2
 
 - Ẩn tên hiển thị của nền lời bài hát trong Shop và bộ chọn. Ảnh xem trước, giá Orbs và trạng thái sở hữu không đổi.

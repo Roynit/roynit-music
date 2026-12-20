@@ -90,7 +90,7 @@ object LyricLook {
         val more = if (kind == BG) list(context, "scenes").map { o ->
             look(o.optString("id"), o.optString("name"), o.optString("tier"), o.optInt("price"), listOf(v("default", tr("Moving picture"), 0xE8B070)))
         } else list(context, "lyric_effects").mapNotNull { o ->
-            val motion = when (o.optString("motion")) { "glitch" -> "lfx_glitch"; "rise" -> "lfx_rise"; "glow" -> "lfx_glow"; "focus" -> "lfx_focus"; else -> return@mapNotNull null }
+            val motion = when (o.optString("motion")) { "glitch" -> "lfx_glitch"; "rise" -> "lfx_rise"; "glow" -> "lfx_glow"; "focus" -> "lfx_focus"; "frost-bell" -> if (o.optString("id") == LyricStage.FROST_ID) LyricStage.FROST_ID else return@mapNotNull null; else -> return@mapNotNull null }
             val colors = o.optJSONArray("variants") ?: return@mapNotNull null
             val variants = (0 until colors.length()).mapNotNull { i ->
                 val a = colors.optJSONArray(i)

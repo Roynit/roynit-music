@@ -176,6 +176,7 @@ fn set_effects(s: &mut State, effects: Vec<Effect>) {
                 "rise" => "lfx_rise",
                 "glow" => "lfx_glow",
                 "focus" => "lfx_focus",
+                "frost-bell" if e.id == "lfx_frost_bell" => "lfx_frost_bell",
                 _ => return None,
             };
             let variants: Vec<(&'static str, &'static str, u32)> =

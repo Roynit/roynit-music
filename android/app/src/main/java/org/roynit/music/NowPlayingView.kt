@@ -141,7 +141,9 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
     private fun drawStage() {
         val position = (Playback.controller?.currentPosition ?: return) / 1000.0
         // From the position, not activeLine: that one is only refreshed now and then, too late for the effects' timing.
-        val line = lyricTimes.indexOfLast { it <= position }
+        fun firstCue(i: Int): Double? = lyricWords.getOrNull(i)?.firstOrNull { it.text.isNotBlank() }?.time ?: lyricTimes.getOrNull(i)
+        val line = if (lyricStage.usesFrost) lyricTimes.indices.lastOrNull { i -> firstCue(i)?.let { it <= position } == true } ?: -1
+                   else lyricTimes.indexOfLast { it <= position }
         fun wordsAt(line: Int) = lyricWords.getOrNull(line)?.takeIf { it.isNotEmpty() }?.map { LyricStage.Word(it.time, it.text.trim()) }
             ?: lyricTexts.getOrNull(line)?.let { text ->
                 // No word timings: spread the words over the line, as the PC app does.
@@ -152,7 +154,8 @@ class NowPlayingView(context: Context, private val host: SongHost, private val o
             }
             ?: emptyList()
         if (lyricStage.usesStack) lyricStage.stack(lyricTexts.indices.map { wordsAt(it).filter { w -> w.text.isNotEmpty() } }, lyricTimes, wordMode)
-        lyricStage.show(wordsAt(line).filter { it.text.isNotEmpty() }, lyricTimes.getOrNull(line + 1), position)
+        val next = if (lyricStage.usesFrost) firstCue(line + 1) else lyricTimes.getOrNull(line + 1)
+        lyricStage.show(wordsAt(line).filter { it.text.isNotEmpty() }, next, position)
     }
 
     init {

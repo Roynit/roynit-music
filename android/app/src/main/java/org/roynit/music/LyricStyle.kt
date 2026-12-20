@@ -252,7 +252,7 @@ object LyricStyle {
         }
         return when {
             item.id == "lfx_classic" -> words(tr("Every word\nyou sing"), Color.WHITE)
-            item.kind == LyricLook.FX -> scaled(LyricStage(c).apply { look(item.anim, variant.color); loop(this) }, 1.4f)
+            item.kind == LyricLook.FX -> scaled(LyricStage(c).apply { look(item.anim, variant.color); loop(this, item.anim == LyricStage.FROST_ID) }, 1.4f)
             item.id == "lbg_picture" -> LyricLook.pictureFile(c).takeIf { it.length() > 0 }?.let { file -> picture { it.setImageBitmap(LyricLook.decode(file, c.dp(h))) } } ?: words(tr("Choose a picture"), 0xFFB3B3B3.toInt())
             item.id.startsWith("lbg_vid_") -> picture { LyricLook.poster(it, item.id) }
             else -> View(c).apply { setBackgroundColor(0xFF3A3A44.toInt()) }
@@ -260,8 +260,9 @@ object LyricStyle {
     }
 
     /** Sings one short line over and over while the view is on screen. */
-    private fun loop(stage: LyricStage) {
-        val line = listOf("Every", "word", "you", "sing").mapIndexed { i, word -> LyricStage.Word(0.3 + i * 0.45, word) }
+    private fun loop(stage: LyricStage, frost: Boolean) {
+        val sample = if (frost) listOf("Chuông", "rơi", "qua", "tuyết") else listOf("Every", "word", "you", "sing")
+        val line = sample.mapIndexed { i, word -> LyricStage.Word(0.3 + i * 0.45, word) }
         val seen = Rect()
         val clock = TimeAnimator().apply {
             setTimeListener { _, total, _ -> if (stage.getGlobalVisibleRect(seen)) stage.show(line, 3.2, total % 3800 / 1000.0) }

@@ -4,6 +4,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Rect
+import android.graphics.Shader
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
@@ -38,6 +41,7 @@ class LyricStage(context: Context) : View(context) {
     private var flowFrom = 0f
     private var flowSince = 0.0
     val usesStack: Boolean get() = fx == "lfx_flow"
+    val usesFrost: Boolean get() = fx == FROST_ID
 
     fun stack(lines: List<List<Word>>, times: List<Double>, wordMode: Boolean) {
         if (flowTimes != times) flowTarget = Float.NaN
@@ -52,7 +56,7 @@ class LyricStage(context: Context) : View(context) {
         ink = color
         calm = ShopMotion.reduced(context)
         paint.typeface = when (id) {
-            "lfx_glitch", "lfx_rise", "lfx_focus" -> Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            "lfx_glitch", "lfx_rise", "lfx_focus", FROST_ID -> Typeface.create(Typeface.SERIF, Typeface.BOLD)
             else -> Typeface.DEFAULT_BOLD
         }
         invalidate()
@@ -72,6 +76,86 @@ class LyricStage(context: Context) : View(context) {
         this.next = next
         now = position
         invalidate()
+    }
+
+    private val frostBounds = Rect()
+    private val frostDots = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val frostStops = FloatArray(13) { it / 12f }
+
+    /** Put a whole shaped word on its beat; the full phrase only supplies its geometry, never future ink. */
+    private fun frost(canvas: Canvas) {
+        if (next?.let { now >= it } == true) return
+        val layout = lay(words).flatten()
+        val size = paint.textSize
+        for ((i, p) in layout.withIndex()) {
+            if (now < p.time) continue
+            val t = (now - p.time).toFloat()
+            val lift = if (calm) 0f else size * 0.13f * (1f - smooth((t - 0.017f) / 0.169f))
+            val y = p.y + lift
+            if (!calm && t < 0.64f) frostSnow(canvas, p, y, t, i, size)
+            if (!calm && t < 0.41f) {
+                val fade = 1f - smooth((t - 0.13f) / 0.28f)
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = (size * 0.051f).coerceIn(1f, 3.6f)
+                paint.strokeJoin = Paint.Join.ROUND
+                paint.color = withAlpha(0xFF7BCDF6.toInt(), 0.78f * fade)
+                canvas.drawText(p.text, p.x, y, paint)
+                paint.style = Paint.Style.FILL
+            }
+            paint.setShadowLayer((size * 0.044f).coerceAtLeast(1f), 0f, (size * 0.045f).coerceAtLeast(1f), 0xB7000000.toInt())
+            if (calm || t >= 0.52f) {
+                paint.color = if (calm && t < 0.52f) FROST_WHITE else FROST_PAST
+            } else {
+                // Interpolated cold ramp is clipped to the unblurred glyph fill by Canvas.
+                val colors = IntArray(frostStops.size) { frostInk(frostStops[it], t) }
+                paint.alpha = 255
+                paint.shader = LinearGradient(p.x, 0f, p.x + p.w.coerceAtLeast(1f), 0f, colors, frostStops, Shader.TileMode.CLAMP)
+            }
+            canvas.drawText(p.text, p.x, y, paint)
+            paint.shader = null
+            paint.clearShadowLayer()
+        }
+    }
+
+    private fun frostInk(x: Float, t: Float): Int {
+        val shift = smooth((t - 0.035f) / 0.30f) * 1.35f - 0.14f
+        val wake = mix(FROST_WHITE, FROST_PAST, smooth((t - 0.34f) / 0.18f))
+        val front = (1f - kotlin.math.abs(shift - x) * 17f).coerceAtLeast(0f) * 0.73f * (1f - smooth((t - 0.29f) / 0.16f))
+        return mix(mix(FROST_STEEL, wake, ((shift - x) * 8f).coerceIn(0f, 1f)), FROST_ICE, front)
+    }
+
+    private fun frostSnow(canvas: Canvas, p: Placed, y: Float, t: Float, index: Int, size: Float) {
+        paint.getTextBounds(p.text, 0, p.text.length, frostBounds)
+        val count = (p.text.length + 9).coerceAtMost(19)
+        val seed = (p.time * 1000).toInt() xor (index * 93)
+        fun rand(k: Int): Float {
+            var z = seed * 0x9E3779B9.toInt() xor (k * 0x85EBCA6B.toInt())
+            z = (z xor (z ushr 15)) * 0x2C1B3C6D
+            return (z ushr 8) % 10000 / 10000f
+        }
+        for (j in 0 until count) {
+            val age = t - (0.022f + j % 5 * 0.018f)
+            if (age < 0f || age >= 0.55f) continue
+            val u = age / 0.55f
+            val x = rand(21 + j * 7)
+            val vx = size * (0.22f + 1.42f * rand(52 + j * 7)) * if (x < 0.5f) -1f else 1f
+            val bottom = j % 3 == 1
+            val vy = size * if (bottom) 0.37f else -0.82f - 0.6f * rand(61 + j * 7)
+            val xx = p.x + frostBounds.left + x * frostBounds.width() + vx * u * (1f - 0.49f * u)
+            val yy = y + (if (bottom) frostBounds.bottom else frostBounds.top) + vy * u + size * u * u * 0.72f
+            val fade = Math.pow((1f - u).toDouble(), 1.55).toFloat() * (age / 0.042f).coerceAtMost(1f) * 0.91f
+            frostDots.color = withAlpha(mix(FROST_WHITE, FROST_ICE, rand(72 + j)), fade)
+            val r = size * (if (j % 4 == 0) 0.099f else 0.019f + 0.022f * rand(93 + j)) * (1f - 0.36f * u)
+            if (j % 4 == 0) {
+                frostDots.strokeWidth = (size * 0.015f).coerceAtLeast(0.65f)
+                for (arm in 0..2) {
+                    val theta = arm * Math.PI / 3 + rand(j + 144) + u * 0.4
+                    val dx = kotlin.math.cos(theta).toFloat() * r
+                    val dy = kotlin.math.sin(theta).toFloat() * r
+                    canvas.drawLine(xx - dx, yy - dy, xx + dx, yy + dy, frostDots)
+                }
+            } else canvas.drawCircle(xx, yy, r.coerceAtLeast(0.45f), frostDots)
+        }
     }
 
     private class Placed(val text: String, val time: Double, var x: Float, var y: Float, val w: Float)
@@ -139,6 +223,7 @@ class LyricStage(context: Context) : View(context) {
         if (fx == "lfx_flow") return flow(canvas)
         if (fx == "lfx_glitch") return glitch(canvas)
         if (fx == "lfx_focus") return focus(canvas)
+        if (fx == FROST_ID) return frost(canvas)
         // Set like a subtitle, as glitch is: only the words sung so far, centred on them.
         val placed = stageLay(phrase().filter { now >= it.time }).flatten()
         when (fx) {
@@ -411,6 +496,11 @@ class LyricStage(context: Context) : View(context) {
     companion object {
         private const val FRAME = 1.0 / 30   // one frame of the reference clip
         private const val EXIT = 5 * FRAME
+        internal const val FROST_ID = "lfx_frost_bell"
+        private const val FROST_WHITE = 0xFFF0F8FF.toInt()
+        private const val FROST_PAST = 0xFFE6ECF4.toInt()
+        private const val FROST_STEEL = 0xFFA9CCE7.toInt()
+        private const val FROST_ICE = 0xFFC0F0FE.toInt()
         private const val FOCUS_IN = 0.45   // how long a Velvet Focus word takes to come into focus
         private const val FOCUS_OUT = 0.35  // and how long its finished line takes to blur away
 

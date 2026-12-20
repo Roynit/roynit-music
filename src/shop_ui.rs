@@ -285,6 +285,7 @@ fn tier_color(tier: &str) -> Color32 {
     match tier {
         "rare" => Color32::from_rgb(0x6E, 0xB6, 0xFF),
         "epic" => Color32::from_rgb(0xC0, 0x8B, 0xFF),
+        "winter" => Color32::from_rgb(0xB0, 0xE4, 0xF5),
         _ => crate::skins::muted(),
     }
 }
@@ -768,7 +769,7 @@ impl App {
             }
         }
         ui.painter().rect_stroke(stage, 12, egui::Stroke::new(1.0_f32, crate::skins::overlay(14)), egui::StrokeKind::Inside);
-        if matches!(item.tier.as_str(), "rare" | "epic") {
+        if matches!(item.tier.as_str(), "rare" | "epic" | "winter") {
             badge(ui, stage.left_top() + egui::vec2(8., 8.), &item.tier.to_uppercase(), tier_color(&item.tier));
         }
         if owned {
