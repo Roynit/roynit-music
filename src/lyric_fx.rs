@@ -1280,6 +1280,9 @@ impl App {
         ui.allocate_ui_with_layout(egui::vec2(176., 0.), egui::Layout::top_down(egui::Align::Min), |ui| {
             ui.set_width(176.);
             let (rect, response) = ui.allocate_exact_size(egui::vec2(176., 99.), egui::Sense::click());
+            if !effect {
+                response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, in_use == Some(shown), look.name));
+            }
             let (fx, bg) = if effect { (pick.clone(), other.to_owned()) } else { (other.to_owned(), pick.clone()) };
             // An effect is shown on a calm background, and a background with the effect in use.
             preview(ui, rect, &fx, &bg, cover, picture, self.lyric_styles.picture_spot(song));
@@ -1298,7 +1301,9 @@ impl App {
             }
             ui.add_space(4.);
             ui.horizontal(|ui| {
-                ui.label(RichText::new(look.name).strong());
+                if effect {
+                    ui.label(RichText::new(look.name).strong());
+                }
                 let status = if in_use == Some(shown) {
                     RichText::new(tr("In use")).small().color(crate::skins::accent())
                 } else if look.price == 0 {
@@ -1326,7 +1331,8 @@ impl App {
                     }
                 });
             }
-            if response.on_hover_text(tr_dyn(look.note)).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+            let response = if effect { response.on_hover_text(tr_dyn(look.note)) } else { response };
+            if response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                 if !owned {
                     self.shop_tab = if effect { "lyric_fx".into() } else { "lyric_bg".into() };
                     self.open_shop();

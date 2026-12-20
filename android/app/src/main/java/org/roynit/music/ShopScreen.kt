@@ -420,7 +420,8 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
         holder.removeAllViews()
         // Owning is per colour: open each card on the colour you wear, else one you own, else the first.
         fun has(i: Int) = item.id + ":" + item.variants[i].id in Shop.owned
-        val lyric = item.kind == LyricLook.FX || item.kind == LyricLook.BG
+        val backgroundLook = item.kind == LyricLook.BG
+        val lyric = item.kind == LyricLook.FX || backgroundLook
         // Lyric looks are not worn on the profile: the one in use is the lyrics style of every song.
         val worn = if (lyric) LyricLook.pick(c, null, item.kind) else Shop.equipped.optString(item.kind)
         val index = chosen[item.id]
@@ -431,7 +432,13 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
         val owns = key in Shop.owned
         val wearing = worn == key
 
-        val stage = FrameLayout(c).apply {
+        val stage = object : FrameLayout(c) {
+            override fun onMeasure(w: Int, h: Int) {
+                if (!backgroundLook) return super.onMeasure(w, h)
+                val height = (View.MeasureSpec.getSize(w) * 9 / 16).coerceAtLeast(c.dp(48))
+                super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+            }
+        }.apply {
             background = roundRect(0xFF15151B.toInt(), c.dp(12))
             clipChildren = false
         }
@@ -459,9 +466,11 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
             }
             LyricLook.FX, LyricLook.BG -> {
                 stage.clipRounded(c.dp(12))
-                // A background fills the card (what sticks out is cut off); words must fit inside it.
-                val w = if (item.kind == LyricLook.FX) 156 else 240
-                stage.addView(LyricStyle.preview(c, item, variant, w, h), FrameLayout.LayoutParams(c.dp(w), c.dp(h), Gravity.CENTER))
+                // Background posters use the card's actual width, not a fixed width that can overflow on phones.
+                val w = if (backgroundLook) 240 else 156
+                val posterWidth = if (backgroundLook) ViewGroup.LayoutParams.MATCH_PARENT else c.dp(w)
+                val posterHeight = if (backgroundLook) ViewGroup.LayoutParams.MATCH_PARENT else c.dp(h)
+                stage.addView(LyricStyle.preview(c, item, variant, w, h), FrameLayout.LayoutParams(posterWidth, posterHeight, Gravity.CENTER))
             }
             else -> {
                 stage.addView(View(c).apply { background = roundRect(0xFF22222A.toInt(), c.dp(8)) }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT).apply { setMargins(c.dp(8), c.dp(8), c.dp(8), c.dp(8)) })
@@ -496,14 +505,20 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
         val action = when {
             lyric && owns -> pill(if (wearing) tr("In use for every song") else tr("Use for every song"), if (wearing) Kind.Off else Kind.Primary) {
                 val off = if (item.kind == LyricLook.FX) "lfx_classic:default" else "lbg_none:default"
-                if (LyricLook.choose(c, null, item.kind, if (wearing) off else key)) { if (!wearing) c.say(tr("{} is on for every song", item.name)); onChange() }
+                if (LyricLook.choose(c, null, item.kind, if (wearing) off else key)) {
+                    if (!wearing) c.say(if (backgroundLook) tr("Background in use for every song") else tr("{} is on for every song", item.name))
+                    onChange()
+                }
             }
             wearing -> pill(tr("Wearing"), Kind.Quiet) { act("/me/equip", JSONObject().put("kind", item.kind).put("item", JSONObject.NULL)) { Shop.apply(it) } }
             owns -> pill(tr("Wear"), Kind.Primary) { act("/me/equip", JSONObject().put("kind", item.kind).put("item", item.id).put("variant", variant.id)) { Shop.apply(it); c.say(tr("{} is on", item.name)) } }
             need > 0 -> pill(grouped(item.price), Kind.Off, withOrb = true)
             else -> pill(grouped(item.price), Kind.Primary, withOrb = true) {
-                (c as Activity).ask(tr("Buy {}?", item.name), tr("{} for {} Orbs. You have {}.", variant.label, item.price, Shop.orbs), ok = tr("Buy")) {
-                    act("/shop/buy", JSONObject().put("item", item.id).put("variant", variant.id)) { Shop.apply(it); LyricLook.take(c, it); c.say(tr("{} is yours", item.name)) }
+                LyricStyle.confirmPurchase(c as Activity, item, variant, Shop.orbs) {
+                    act("/shop/buy", JSONObject().put("item", item.id).put("variant", variant.id)) {
+                        Shop.apply(it); LyricLook.take(c, it)
+                        c.say(if (backgroundLook) tr("Background purchased") else tr("{} is yours", item.name))
+                    }
                 }
             }
         }
@@ -512,11 +527,18 @@ class ShopScreen(private val c: Context, private val onChange: () -> Unit, priva
             background = roundRect(Skins.overlay(24), c.dp(16))
             setPadding(c.dp(10), c.dp(10), c.dp(10), c.dp(10))
             clipChildren = false
-            addView(stage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, c.dp(h)))
-            addView(c.label(15f, Ui.TEXT, bold = true).apply { text = item.name; setPadding(c.dp(2), c.dp(10), 0, 0) })
-            addView(c.label(12f, Ui.MUTED, lines = 2).apply { text = variant.label + if (!owns && item.variants.indices.any(::has)) tr(" · you own another colour") else ""; setPadding(c.dp(2), c.dp(2), 0, 0) })
-            addView(swatches, matchWrap)
-            addView(action, matchWrap)
+            val stageHeight = if (backgroundLook) ViewGroup.LayoutParams.WRAP_CONTENT else c.dp(h)
+            addView(stage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, stageHeight))
+            if (!backgroundLook) {
+                addView(c.label(15f, Ui.TEXT, bold = true).apply { text = item.name; setPadding(c.dp(2), c.dp(10), 0, 0) })
+                addView(c.label(12f, Ui.MUTED, lines = 2).apply { text = variant.label + if (!owns && item.variants.indices.any(::has)) tr(" · you own another colour") else ""; setPadding(c.dp(2), c.dp(2), 0, 0) })
+            }
+            if (!backgroundLook || item.variants.size > 1) addView(swatches, matchWrap)
+            if (backgroundLook) {
+                val state = if (owns) (if (wearing) tr("In use for every song") else tr("Use for every song")) else grouped(item.price) + " Orbs"
+                action.contentDescription = item.name + ", " + state
+            }
+            addView(action, matchWrap.apply { if (backgroundLook && item.variants.size == 1) topMargin = c.dp(8) })
         }
         holder.addView(card, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }

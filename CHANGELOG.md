@@ -1,3 +1,7 @@
+# Roy Music Windows 0.6.2
+
+- Ẩn tên hiển thị của nền lời bài hát trong Shop và bộ chọn. Ảnh xem trước, giá Orbs và trạng thái sở hữu không đổi.
+
 # Roy Music 0.6.1
 
 - New lyric effect Flow (free): the line being sung lights up word by word while the lines around it blur.

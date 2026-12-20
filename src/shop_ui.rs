@@ -476,6 +476,7 @@ impl App {
                     let price = prices.get(item.id.as_str()).copied().unwrap_or(item.price);
                     // Lyric looks are not worn: they are used, for every song (or one song from the lyrics).
                     let lyric = item.kind.starts_with("lyric_");
+                    let background = item.kind == "lyric_bg";
                     let effect = item.kind == "lyric_fx";
                     let wearing = if lyric { if effect { self.lyric_styles.fx == key } else { self.lyric_styles.bg == key } } else { equipped.get(&item.kind) == Some(&key) };
                     // A card lays its parts out top to bottom, even though the row of cards runs left to right.
@@ -483,33 +484,47 @@ impl App {
                         ui.set_width(card_width - 24.);
                         self.preview(ui, item, variant, card_width - 24., owned.contains(&key), wearing);
                         ui.add_space(8.);
-                        ui.horizontal(|ui| {
-                            ui.label(RichText::new(&item.name).size(15.).bold());
-                            ui.label(RichText::new(&variant.label).small().color(crate::skins::muted()));
-                        });
-                        ui.add_space(4.);
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 4.;
-                            for (i, v) in item.variants.iter().enumerate() {
-                                let (rect, response) = ui.allocate_exact_size(egui::vec2(22., 22.), egui::Sense::click());
-                                ui.painter().circle_filled(rect.center(), 8.5, hex(&v.color));
-                                // White ring: the colour shown; green ring: a colour you own.
-                                if i == choice {
-                                    ui.painter().circle_stroke(rect.center(), 10.5, egui::Stroke::new(2.0_f32, crate::skins::text()));
-                                } else if has(i) {
-                                    ui.painter().circle_stroke(rect.center(), 10.5, egui::Stroke::new(2.0_f32, crate::skins::accent()));
+                        if !background {
+                            ui.horizontal(|ui| {
+                                ui.label(RichText::new(&item.name).size(15.).bold());
+                                ui.label(RichText::new(&variant.label).small().color(crate::skins::muted()));
+                            });
+                            ui.add_space(4.);
+                        }
+                        if !background || item.variants.len() > 1 {
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 4.;
+                                for (i, v) in item.variants.iter().enumerate() {
+                                    let (rect, response) = ui.allocate_exact_size(egui::vec2(22., 22.), egui::Sense::click());
+                                    ui.painter().circle_filled(rect.center(), 8.5, hex(&v.color));
+                                    // White ring: the colour shown; green ring: a colour you own.
+                                    if i == choice {
+                                        ui.painter().circle_stroke(rect.center(), 10.5, egui::Stroke::new(2.0_f32, crate::skins::text()));
+                                    } else if has(i) {
+                                        ui.painter().circle_stroke(rect.center(), 10.5, egui::Stroke::new(2.0_f32, crate::skins::accent()));
+                                    }
+                                    if response.on_hover_text(&v.label).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                                        self.shop_choice.insert(item.id.clone(), i);
+                                    }
                                 }
-                                if response.on_hover_text(&v.label).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                                    self.shop_choice.insert(item.id.clone(), i);
-                                }
-                            }
-                        });
-                        ui.add_space(8.);
+                            });
+                            ui.add_space(8.);
+                        }
                         let wide = ui.available_width();
+                        let action = |ui: &mut egui::Ui, label: &str, with_orb, kind| {
+                            let response = pill(ui, wide, label, with_orb, kind);
+                            if background {
+                                response.widget_info(|| egui::WidgetInfo::labeled(
+                                    egui::WidgetType::Button, kind != Pill::Off,
+                                    if with_orb { format!("{}, {label} Orbs", item.name) } else { format!("{}, {label}", item.name) },
+                                ));
+                            }
+                            response
+                        };
                         if lyric && owned.contains(&key) {
                             if wearing {
-                                pill(ui, wide, tr("In use for every song"), false, Pill::Off);
-                            } else if pill(ui, wide, tr("Use for every song"), false, Pill::Primary).clicked() {
+                                action(ui, tr("In use for every song"), false, Pill::Off);
+                            } else if action(ui, tr("Use for every song"), false, Pill::Primary).clicked() {
                                 if effect { self.lyric_styles.fx = key.clone() } else { self.lyric_styles.bg = key.clone() }
                                 self.save_lyric_styles();
                             }
@@ -522,11 +537,16 @@ impl App {
                                 self.social.shop_act("/me/equip", json!({"kind": item.kind, "item": item.id, "variant": variant.id}));
                             }
                         } else if orbs < price {
-                            pill(ui, wide, &grouped(price), true, Pill::Off);
-                        } else if pill(ui, wide, &grouped(price), true, Pill::Primary).clicked() {
+                            action(ui, &grouped(price), true, Pill::Off);
+                        } else if action(ui, &grouped(price), true, Pill::Primary).clicked() {
+                            let (title, terms) = if background {
+                                (tr("Buy this background?").to_owned(), trf("Costs {} Orbs. You have {}.", &[&price, &orbs]))
+                            } else {
+                                (trf("Buy {}?", &[&item.name]), trf("{} for {} Orbs. You have {}.", &[&variant.label, &price, &orbs]))
+                            };
                             let sure = rfd::MessageDialog::new()
-                                .set_title(trf("Buy {}?", &[&item.name]))
-                                .set_description(trf("{} for {} Orbs. You have {}.", &[&variant.label, &price, &orbs]))
+                                .set_title(title)
+                                .set_description(terms)
                                 .set_buttons(rfd::MessageButtons::YesNo)
                                 .show()
                                 == rfd::MessageDialogResult::Yes;
@@ -702,8 +722,15 @@ impl App {
 
     /// The picture on a shop card: the item on a stand-in avatar, name, frame or card.
     fn preview(&self, ui: &mut egui::Ui, item: &Item, variant: &Variant, width: f32, owned: bool, wearing: bool) {
-        let height = if item.kind == "nameplate" { 76. } else { 120. };
-        let (stage, _) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
+        let height = match item.kind.as_str() {
+            "nameplate" => 76.,
+            "lyric_bg" => width * (9. / 16.),
+            _ => 120.,
+        };
+        let (stage, picture) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
+        if item.kind == "lyric_bg" {
+            picture.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Image, true, &item.name));
+        }
         ui.painter().rect_filled(stage, 12, Color32::from_rgb(0x15, 0x15, 0x1B));
         let me: HashMap<String, String> = HashMap::from([(item.kind.clone(), format!("{}:{}", item.id, variant.id))]);
         match item.kind.as_str() {

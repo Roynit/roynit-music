@@ -92,8 +92,8 @@ object LyricStyle {
                 item.id == "lbg_picture" && LyricLook.pictureFile(c).length() == 0L -> { use(); pickPicture() }
                 LyricLook.owns(c, key) -> use()
                 !Account.signedIn -> tell(tr("Sign in to your Roy account to buy this look."))
-                Shop.orbs < item.price -> tell(tr("{} costs {} Orbs. You have {}.", item.name, item.price, Shop.orbs))
-                else -> c.ask(tr("Buy {}?", item.name), tr("{} for {} Orbs. You have {}.", variant.label, item.price, Shop.orbs), ok = tr("Buy")) {
+                Shop.orbs < item.price -> tell(if (item.kind == LyricLook.BG) tr("Costs {} Orbs. You have {}.", item.price, Shop.orbs) else tr("{} costs {} Orbs. You have {}.", item.name, item.price, Shop.orbs))
+                else -> confirmPurchase(c, item, variant, Shop.orbs) {
                     Thread {
                         val reply = Account.call("POST", "/shop/buy", JSONObject().put("item", item.id).put("variant", variant.id))
                         c.runOnUiThread {
@@ -125,8 +125,10 @@ object LyricStyle {
                     orientation = LinearLayout.VERTICAL
                     setPadding(c.dp(4), 0, c.dp(4), 0)
                     addView(box, LinearLayout.LayoutParams(c.dp(132), c.dp(88)))
-                    addView(c.label(13f, Ui.TEXT, bold = true).apply { text = name; setPadding(c.dp(2), c.dp(6), 0, 0) }, LinearLayout.LayoutParams(c.dp(132), WRAP))
-                    addView(state.apply { setPadding(c.dp(2), 0, 0, 0) })
+                    if (kind != LyricLook.BG) {
+                        addView(c.label(13f, Ui.TEXT, bold = true).apply { text = name; setPadding(c.dp(2), c.dp(6), 0, 0) }, LinearLayout.LayoutParams(c.dp(132), WRAP))
+                    }
+                    addView(state.apply { setPadding(c.dp(2), if (kind == LyricLook.BG) c.dp(4) else 0, 0, 0) })
                     setOnClickListener { tap(item, variant) }
                 }
                 refresh += {
@@ -219,9 +221,27 @@ object LyricStyle {
         dialog.show()
     }
 
+    /** The chosen picture identifies a background visually. Its name is still available to TalkBack. */
+    internal fun confirmPurchase(c: Activity, item: Shop.Item, variant: Shop.Variant, orbs: Int, run: () -> Unit) {
+        if (item.kind != LyricLook.BG) {
+            c.ask(tr("Buy {}?", item.name), tr("{} for {} Orbs. You have {}.", variant.label, item.price, orbs), ok = tr("Buy"), run = run)
+            return
+        }
+        val art = FrameLayout(c).apply {
+            background = roundRect(0xFF17171C.toInt(), c.dp(12))
+            clipRounded(c.dp(12))
+            addView(preview(c, item, variant, 240, 120), FrameLayout.LayoutParams(FULL, c.dp(120)))
+        }
+        c.ask(tr("Buy this background?"), tr("Costs {} Orbs. You have {}.", item.price, orbs), content = art, ok = tr("Buy"), run = run)
+    }
+
     /** A small moving example of a look, [w]×[h] dp: drawn larger and scaled down, so it looks like the real page. */
     fun preview(c: Context, item: Shop.Item, variant: Shop.Variant, w: Int, h: Int): View {
-        fun picture(load: (ImageView) -> Unit) = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP; load(this) }
+        fun picture(load: (ImageView) -> Unit) = ImageView(c).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = item.name
+            load(this)
+        }
         fun words(text: String, color: Int) = c.label(15f, color, bold = true, lines = 2).apply { this.text = text; gravity = Gravity.CENTER }
         fun scaled(view: View, k: Float) = FrameLayout(c).apply {
             view.pivotX = 0f
