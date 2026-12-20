@@ -1,3 +1,8 @@
+# Roy Music Windows 0.6.4
+
+- Chuông Băng chia câu dài thành từng cụm ngắn theo nhịp, thay cụm đúng thời điểm và hỗ trợ tua ngược.
+- Cụm hiện tại giữ vị trí ổn định, áp dụng cả khi bật xuống dòng và giảm chuyển động.
+
 # Roy Music Windows 0.6.3
 
 - Thêm hiệu ứng lyrics Chuông Băng với chữ xanh băng, quét sáng theo nhịp và tuyết nhẹ.

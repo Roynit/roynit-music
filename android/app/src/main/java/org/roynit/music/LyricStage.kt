@@ -85,7 +85,7 @@ class LyricStage(context: Context) : View(context) {
     /** Put a whole shaped word on its beat; the full phrase only supplies its geometry, never future ink. */
     private fun frost(canvas: Canvas) {
         if (next?.let { now >= it } == true) return
-        val layout = lay(words).flatten()
+        val layout = lay(phrase()).flatten()
         val size = paint.textSize
         for ((i, p) in layout.withIndex()) {
             if (now < p.time) continue
@@ -196,13 +196,15 @@ class LyricStage(context: Context) : View(context) {
     /** Same recursive cuts as desktop, using the effect's current paint. */
     private fun phrase(): List<Word> {
         phraseStarts.clear()
-        val wrap = LyricLook.wrap(context)
+        val short = fx == FROST_ID
+        val wrap = !short && LyricLook.wrap(context)
         val latest = words.indexOfLast { now >= it.time }
         if (latest < 0) return emptyList()
         fun select(start: Int, end: Int): List<Word> {
             val part = words.subList(start, end)
             val n = part.size
-            if (n <= 1 || lay(part).size <= 1) { if (part.isNotEmpty()) phraseStarts.add(part.first()); return part }
+            val chars = part.sumOf { it.text.trim().codePointCount(0, it.text.trim().length) } + (n - 1).coerceAtLeast(0)
+            if (n <= 1 || ((!short || (n <= 6 && chars <= 32)) && lay(part).size <= 1)) { if (part.isNotEmpty()) phraseStarts.add(part.first()); return part }
             val cuts = (1 until n).filter { n < 4 || (it >= 2 && n - it >= 2) }
             fun gap(i: Int) = (part[i].time - part[i - 1].time).coerceAtLeast(0.0)
             val punctuation = cuts.filter { part[it - 1].text.trimEnd().lastOrNull()?.let { c -> c in ",.;:!?…" } == true }

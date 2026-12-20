@@ -894,6 +894,18 @@ pub fn frost_active(lines: &[Line], now: f64) -> Option<usize> {
 }
 const FROST_ICE: Color32 = Color32::from_rgb(192, 240, 254);
 
+/// Keep one short phrase until the first word of the next phrase is due.
+/// Measuring all its words reserves stable positions without painting future words.
+fn frost_phrase<'a>(words: &'a [Word], now: f64, fits: &impl Fn(&[Word]) -> bool) -> &'a [Word] {
+    let Some(latest) = words.iter().rposition(|w| now >= w.time) else { return &words[..0] };
+    let ranges = split_phrases(words, &|part| {
+        let chars = part.iter().map(|w| w.text.trim().chars().count()).sum::<usize>()
+            + part.len().saturating_sub(1);
+        part.len() <= 6 && chars <= 32 && fits(part)
+    });
+    &words[ranges.into_iter().find(|r| r.contains(&latest)).unwrap()]
+}
+
 /// Same timing/palette as the approved blue-only mockup. Only the alpha-masked stroke receives the sweep.
 fn frost_ink(x: f32, t: f32) -> Color32 {
     let shift = smooth((t - 0.035) / 0.30) * 1.35 - 0.14;
@@ -903,25 +915,12 @@ fn frost_ink(x: f32, t: f32) -> Color32 {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn paint_frost(ui: &egui::Ui, words: &[Word], now: f64, origin: egui::Pos2, width: f32, size: f32, center: bool, wrap: bool, calm: bool) -> egui::Vec2 {
+pub fn paint_frost(ui: &egui::Ui, words: &[Word], now: f64, origin: egui::Pos2, width: f32, size: f32, center: bool, _wrap: bool, calm: bool) -> egui::Vec2 {
     let font = egui::FontId::new(size, serif_bold());
-    // Pre-measure full phrases; drawing only due words keeps the position of earlier words fixed.
-    let all = words;
-    let (mut placed, used) = if wrap {
-        let mut layout = Vec::new();
-        let mut used = egui::Vec2::ZERO;
-        for range in split_phrases(all, &|part| place(ui, part, &font, width, true, egui::Pos2::ZERO).1.y <= size * 1.32) {
-            let (row, extent) = place(ui, &all[range], &font, f32::MAX, center, origin + egui::vec2(0., used.y));
-            layout.extend(row);
-            used.x = used.x.max(extent.x);
-            used.y += size * 1.32;
-        }
-        (layout, used)
-    } else { place(ui, all, &font, width, center, origin) };
-    // Reserve and centre the entire real line, including on narrow phones/side panes. Later
-    // words only affect their invisible slots; previous ones neither move nor disappear.
-    let middle = (used.y - size * 1.32).max(0.) / 2.;
-    for word in &mut placed { word.pos.y -= middle; }
+    let phrase = frost_phrase(words, now, &|part| {
+        place(ui, part, &font, width, true, egui::Pos2::ZERO).1.y <= size * 1.32
+    });
+    let (placed, used) = place(ui, phrase, &font, width, center, origin);
     let painter = ui.painter();
     for (i, word) in placed.iter().enumerate() {
         if now < word.time { continue; }
@@ -1672,6 +1671,57 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn frost_shows_only_the_phrase_whose_words_are_due() {
+        let words: Vec<_> = ["alpha", "beta", "gamma,", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa", "lambda", "mu"]
+            .iter().enumerate().map(|(i, text)| Word { time: 1. + i as f64 * 0.5, text: (*text).into(), end: None }).collect();
+        assert!(frost_phrase(&words, 0.999, &|_| true).is_empty());
+        assert!(frost_phrase(&[], 1., &|_| true).is_empty());
+        for capacity in [2, 4, 100] {
+            let fits = |part: &[Word]| part.len() <= capacity;
+            for index in 0..words.len() {
+                let at = words[index].time;
+                let phrase = frost_phrase(&words, at, &fits);
+                assert!(phrase.iter().any(|word| word.time == at));
+                assert!(phrase.len() <= 6 && phrase.len() <= capacity);
+                assert!(phrase.iter().map(|w| w.text.chars().count()).sum::<usize>() + phrase.len() - 1 <= 32);
+                let before = frost_phrase(&words, at - 0.00001, &fits);
+                if phrase[0].time == at && index > 0 {
+                    assert!(before.iter().all(|word| word.time < at));
+                    assert!(phrase.iter().all(|word| word.time >= at));
+                }
+                let held = frost_phrase(&words, at + 0.49, &fits);
+                assert_eq!(held[0].time, phrase[0].time);
+            }
+            // Seeking backwards reselects the early phrase without retaining later words.
+            let _ = frost_phrase(&words, 100., &fits);
+            assert_eq!(frost_phrase(&words, 1., &fits)[0].time, 1.);
+        }
+        assert_eq!(frost_phrase(&words, 2., &|_| true).last().unwrap().text, "gamma,");
+    }
+
+    #[test]
+    fn frost_layout_is_one_short_row_with_both_wrap_settings() {
+        let ctx = egui::Context::default();
+        install_fonts(&ctx);
+        let words: Vec<_> = (0..12).map(|i| Word { time: i as f64, text: format!("word{i}"), end: None }).collect();
+        let _ = ctx.run(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                for width in [120., 320., 900.] {
+                    for now in [-0.01, 0., 3., 7., 11., 2.] {
+                        for wrap in [false, true] {
+                            for calm in [false, true] {
+                                let size = paint_frost(ui, &words, now, egui::pos2(450., 80.), width, 24., true, wrap, calm);
+                                assert!(size.y <= 24. * 1.32 + 0.01);
+                                assert!(size.x <= width);
+                            }
+                        }
+                    }
+                }
+            });
+        });
+    }
+
     use super::*;
 
     #[test]
